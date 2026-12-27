@@ -1,0 +1,66 @@
+:root {
+  /* 暖调杂志编辑风 × 深空暗色文字 */
+  --cf-paper: #f6f1e7;
+  --cf-paper-2: #efe7d8;
+  --cf-card: #fffdf8;
+  --cf-ink: #2a2420;
+  --cf-ink-2: #5c5148;
+  --cf-ink-3: #8a7d70;
+  --cf-ink-4: #b6a999;
+  --cf-clay: #b5462c;
+  --cf-clay-dark: #9c3a23;
+  --cf-clay-deeper: #85311e;
+  --cf-clay-soft: #f3e4dc;
+  --cf-olive: #5f6b3a;
+  --cf-olive-soft: #e7eadb;
+  --cf-amber: #b07b22;
+  --cf-amber-soft: #f5ebd6;
+  --cf-danger: #8e2a20;
+  --cf-danger-soft: #f5e2de;
+  --cf-line: rgba(42, 36, 32, 0.08);
+  --cf-line-strong: rgba(42, 36, 32, 0.14);
+  --cf-shadow: 0 18px 40px -24px rgba(42, 36, 32, 0.28), 0 2px 6px rgba(42, 36, 32, 0.04);
+  --cf-shadow-soft: 0 12px 28px -22px rgba(42, 36, 32, 0.25);
+  --cf-radius-xl: 28px;
+  --cf-radius-lg: 20px;
+  --cf-radius-md: 14px;
+  --cf-radius-sm: 10px;
+  --cf-font-serif: 'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', serif;
+  --cf-font-sans: 'Plus Jakarta Sans', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --cf-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Element Plus 主题映射到暖调色板 */
+  --el-color-primary: #b5462c;
+  --el-color-primary-light-3: #c9715c;
+  --el-color-primary-light-5: #d99687;
+  --el-color-primary-light-7: #e8bfb5;
+  --el-color-primary-light-8: #f0d3cc;
+  --el-color-primary-light-9: #f8e9e4;
+  --el-color-primary-dark-2: #9c3a23;
+  --el-color-success: #5f6b3a;
+  --el-color-success-light-9: #eef1e4;
+  --el-color-warning: #b07b22;
+  --el-color-warning-light-9: #f8f0df;
+  --el-color-danger: #8e2a20;
+  --el-color-danger-light-9: #f7e8e5;
+  --el-color-error: #8e2a20;
+  --el-text-color-primary: #2a2420;
+  --el-text-color-regular: #5c5148;
+  --el-text-color-secondary: #8a7d70;
+  --el-text-color-placeholder: #b6a999;
+  --el-bg-color: #fffdf8;
+  --el-bg-color-page: #f6f1e7;
+  --el-bg-color-overlay: #fffdf8;
+  --el-fill-color-blank: #fffdf8;
+  --el-fill-color-light: #f3ede2;
+  --el-fill-color-lighter: #f8f3ea;
+  --el-fill-color-dark: #ece4d5;
+  --el-border-color: rgba(42, 36, 32, 0.14);
+  --el-border-color-light: rgba(42, 36, 32, 0.1);
+  --el-border-color-lighter: rgba(42, 36, 32, 0.07);
+  --el-border-radius-base: 10px;
+  --el-border-radius-small: 8px;
+  --el-font-family: 'Plus Jakarta Sans', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --el-box-shadow-light: 0 12px 30px -18px rgba(42, 36, 32, 0.25);
+  --el-box-shadow: 0 20px 40px -24px rgba(42, 36, 32, 0.3);
+}

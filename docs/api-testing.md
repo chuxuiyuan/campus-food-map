@@ -1,0 +1,332 @@
+# 校园美食地图 · 后端接口测试顺序与示例请求（v0.2.0-test）
+
+> 适用目录：`server/`　|　技术栈：NestJS 11 + TypeScript + TypeORM 0.3 + PostgreSQL
+> 本地开发使用 PostgreSQL 16；生产使用 Supabase PostgreSQL（`DATABASE_URL` + SSL），两者表结构与行为一致。
+> 约定：接口统一前缀 `/api`；除根路径 `/health` 返回 `{ "status": "ok", ... }` 外，所有 JSON 响应统一为 `{ "code": ..., "message": "...", "data": ... }`。
+
+## 一、启动与准备
+
+```bash
+cd server
+cp .env.example .env          # 本地开发配置，填写自己的 ADMIN_PASSWORD；.env 已被 .gitignore 忽略，不要提交
+npm install
+npm run migration:run         # 建表：admins / categories / shops / dishes / rankings / ranking_items
+npm run seed                  # 初始化管理员（读取 ADMIN_PASSWORD）、8 个分类、10 家示例店铺
+npm run start:dev             # http://localhost:3000/api，Swagger http://localhost:3000/api/docs
+```
+
+生产构建：
+
+```bash
+npm run build                 # 产物 dist/
+npm run start:prod            # node dist/main.js
+```
+
+准备 shell 变量（示例地址按实际替换）：
+
+```bash
+export BASE=http://localhost:3000
+export API=$BASE/api
+export ADMIN_USERNAME=admin
+export ADMIN_PASSWORD='<与后端启动时一致的管理员密码>'
+```
+
+## 二、接口测试顺序
+
+按以下顺序测试，可覆盖健康检查、公开只读、鉴权、上传、CRUD、上下架与修改密码；后一步会使用前一步拿到的 ID / Token。
+
+### 0. 健康检查（无需 Token）
+
+```bash
+curl -i $BASE/health
+curl -i $API/health
+```
+
+根路径 `/health`（供 Render 探活）返回 `200`：
+
+```json
+{ "status": "ok", "service": "campus-food-map-server", "version": "0.2.0-test", "time": "2026-12-28T02:00:00.000Z" }
+```
+
+`/api/health` 返回 `200` 与统一结构：
+
+```json
+{ "code": 0, "message": "ok", "data": { "status": "ok", "service": "campus-food-map-server", "version": "0.2.0-test", "time": "2026-12-28T02:00:00.000Z" } }
+```
+
+### 1. 公开分类
+
+```bash
+curl -s $API/categories
+```
+
+预期：`code=0`，`data` 为 8 个 `active` 分类，按 `sort` 升序；停用分类不出现。
+
+```bash
+curl -s "$API/categories" | python3 -m json.tool | head -30
+```
+
+### 2. 公开店铺列表（仅 `published`）
+
+```bash
+curl -s "$API/shops?pageSize=100"
+curl -s "$API/shops?keyword=黄焖鸡"
+curl -s "$API/shops?categoryId=1&sort=price&order=asc&page=1&pageSize=10"
+```
+
+预期：
+
+- `data.total=8`，只含 `status='published'` 且分类为 `active` 的店铺；
+- 种子数据中的 `pending` 店铺「三食堂麻辣香锅」与 `offline` 店铺「西门手作煎饼」不出现在结果中；
+- `price` / `rating` 为数字，`category` 与 `dishes` 正常返回。
+
+### 3. 公开店铺详情与隐藏状态验证（无需 Token）
+
+```bash
+curl -i $API/shops/1
+curl -s "$API/shops?keyword=三食堂麻辣香锅"       # 预期 total=0
+curl -s "$API/shops?keyword=西门手作煎饼"         # 预期 total=0
+```
+
+待审核 / 已下架店铺调用 `GET /api/shops/:id` 返回 `404 {"code":404,"message":"店铺不存在或已下架","data":null}`。
+
+### 4. 管理接口未授权校验
+
+```bash
+curl -i $API/admin/shops
+curl -i $API/admin/categories
+curl -i $API/admin/dashboard
+curl -i -X POST $API/upload
+curl -i $API/auth/profile
+```
+
+预期全部返回 `401 {"code":401,"message":"未登录或登录已过期","data":null}`。
+
+### 5. 管理员登录并保存 Token
+
+```bash
+curl -s -X POST $API/auth/login \
+  -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$ADMIN_USERNAME\",\"password\":\"$ADMIN_PASSWORD\"}"
+```
+
+预期 `200`，`data.admin` 仅含 `id / username / role / createdAt / updatedAt`，**不包含 `password_hash`**。保存 Token：
+
+```bash
+export TOKEN=$(curl -s -X POST $API/auth/login \
+  -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$ADMIN_USERNAME\",\"password\":\"$ADMIN_PASSWORD\"}" \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["data"]["token"])')
+export AUTH="Authorization: Bearer $TOKEN"
+```
+
+错误密码返回 `401`（不区分账号不存在与密码错误）：
+
+```bash
+curl -i -X POST $API/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"wrong-password"}'
+```
+
+### 6. 当前管理员信息
+
+```bash
+curl -s -H "$AUTH" $API/auth/profile
+```
+
+预期返回当前管理员，无 `password_hash`。
+
+### 7. 管理后台数据概览
+
+```bash
+curl -s -H "$AUTH" $API/admin/dashboard
+```
+
+预期：`shopTotal=10`、`published=8`、`pending=1`、`offline=1`、`categoryTotal=8`；`recentShops` 为最近新增的 5 条店铺（按 `createdAt` 倒序，含 `createdAt`）。
+
+### 8. 分类管理 CRUD
+
+```bash
+# 新增
+curl -s -X POST $API/admin/categories -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"name":"接口测试分类","icon":"test","sort":50}'
+```
+
+```bash
+export CAT_ID=$(curl -s -H "$AUTH" $API/admin/categories \
+  | python3 -c 'import sys,json; d=json.load(sys.stdin)["data"]; print(next(c["id"] for c in d if c["name"]=="接口测试分类"))')
+
+# 编辑为停用
+curl -s -X PUT $API/admin/categories/$CAT_ID -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"name":"接口测试分类2","status":"inactive"}'
+
+# 管理端列表（含停用分类与 shopCount）
+curl -s -H "$AUTH" $API/admin/categories
+
+# 停用后不出现在公开分类
+curl -s $API/categories
+
+# 删除空分类（仅 super_admin）
+curl -s -X DELETE $API/admin/categories/$CAT_ID -H "$AUTH"
+```
+
+预期：重复分类名返回 `409`；删除仍有店铺的分类返回 `409`；普通 `admin` 删除分类返回 `403`。
+
+### 9. 图片上传（字段名必须是 `file`）
+
+```bash
+curl -s -X POST $API/upload -H "$AUTH" \
+  -F "file=@/path/to/test.jpg"
+```
+
+预期 `200`：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "url": "http://localhost:3000/uploads/202612/<uuid>.jpg",
+    "filename": "202612/<uuid>.jpg",
+    "size": 102400,
+    "mime": "image/jpeg",
+    "maxSize": 5242880
+  }
+}
+```
+
+约束与失败用例：
+
+```bash
+# 错误字段名（不是 file）→ 400，提示字段名应为 file
+curl -i -X POST $API/upload -H "$AUTH" -F "image=@/path/to/test.jpg"
+
+# 非图片 → 400
+curl -i -X POST $API/upload -H "$AUTH" -F "file=@/path/to/note.txt"
+
+# 超过 5MB → 413，提示“图片大小不能超过 5MB”
+curl -i -X POST $API/upload -H "$AUTH" -F "file=@/path/to/over-5mb.png"
+
+# 未登录 → 401
+curl -i -X POST $API/upload -F "file=@/path/to/test.jpg"
+```
+
+仅允许 `jpg / jpeg / png / webp`，并同时校验 MIME、扩展名与文件头魔数；单文件上限默认 5MB（`MAX_FILE_SIZE` 只能调小，不能超过 5MB）；存储文件名统一使用 `YYYYMM/<uuid>.<ext>`，不采用用户原始文件名。
+
+### 10. 店铺 CRUD 与上下架
+
+```bash
+# 新增（默认 pending）
+curl -s -X POST $API/admin/shops -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "name": "接口测试店铺",
+  "categoryId": 1,
+  "location": "测试楼一层",
+  "price": 18.5,
+  "rating": 4.2,
+  "businessHours": "09:00-21:00",
+  "tags": ["测试", "新店"],
+  "description": "仅用于接口测试",
+  "dishes": [
+    { "name": "测试招牌菜", "price": 18.5, "description": "招牌", "sort": 0 },
+    { "name": "测试小食", "price": 5, "description": "", "sort": 1 }
+  ]
+}'
+```
+
+```bash
+export SHOP_ID=$(curl -s -H "$AUTH" "$API/admin/shops?keyword=接口测试店铺" \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["data"]["list"][0]["id"])')
+
+# pending 时公开接口不可见
+curl -i $API/shops/$SHOP_ID                    # 404
+curl -s "$API/shops?keyword=接口测试店铺"       # total=0
+
+# 管理端可见
+curl -s -H "$AUTH" $API/admin/shops/$SHOP_ID
+
+# 上架
+curl -s -X PATCH $API/admin/shops/$SHOP_ID/status -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"status":"published"}'
+curl -s $API/shops/$SHOP_ID                    # 200
+
+# 编辑（dishes 传入则整体替换）
+curl -s -X PUT $API/admin/shops/$SHOP_ID -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"name":"接口测试店铺（已编辑）","price":20,"rating":4.8,"dishes":[{"name":"仅一道菜","price":20}]}'
+
+# 下架
+curl -s -X PATCH $API/admin/shops/$SHOP_ID/status -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"status":"offline"}'
+curl -i $API/shops/$SHOP_ID                    # 404
+
+# 删除（级联删除菜品）
+curl -s -X DELETE $API/admin/shops/$SHOP_ID -H "$AUTH"
+curl -i -H "$AUTH" $API/admin/shops/$SHOP_ID   # 404
+```
+
+校验相关断言：
+
+- 空店铺名、评分 `>5`、非法状态值 → `400`；
+- 分类不存在 → `400`；
+- 未带 Token → `401`；
+- 公开列表 / 详情始终只返回 `published` 店铺。
+
+### 11. 修改密码
+
+```bash
+# 原密码错误 → 400
+curl -i -X POST $API/auth/change-password -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"oldPassword":"wrong","newPassword":"NewPass@123456"}'
+
+# 新密码不合规 → 400
+curl -i -X POST $API/auth/change-password -H "$AUTH" -H 'Content-Type: application/json' \
+  -d "{\"oldPassword\":\"$ADMIN_PASSWORD\",\"newPassword\":\"short\"}" 
+
+# 修改成功
+curl -s -X POST $API/auth/change-password -H "$AUTH" -H 'Content-Type: application/json' \
+  -d "{\"oldPassword\":\"$ADMIN_PASSWORD\",\"newPassword\":\"NewPass123456\"}"
+
+# 用新密码登录
+curl -s -X POST $API/auth/login -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$ADMIN_USERNAME\",\"password\":\"NewPass123456\"}" 
+```
+
+新密码需 8–64 位且同时包含字母与数字；密码以 bcrypt 哈希保存。修改后旧 Token 在过期前仍有效，前端应在修改成功后清理 Token 并要求重新登录。测试完成后可再次调用把密码改回。
+
+### 12. 数据导入导出（可选）
+
+```bash
+curl -s -H "$AUTH" $API/admin/data/export
+curl -s -X POST $API/admin/data/import -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"shops":[{"name":"导入测试店铺","category":"小吃","price":9.9,"rating":3.9,"status":"published"}],"overwrite":true}'
+```
+
+### 13. Swagger 文档
+
+```bash
+curl -I $BASE/api/docs
+curl -s $BASE/api/docs-json | head -c 200
+curl -I $BASE/docs              # 302 -> /api/docs
+```
+
+Swagger UI 可右上角 Authorize 输入登录返回的 Token 调试所有管理接口。`SWAGGER_ENABLED=false` 时文档关闭（`/api/docs` 返回 404）；非生产环境默认开启，生产默认关闭。
+
+### 14. 自动化冒烟测试
+
+后端运行在 `3000` 端口且数据库为刚初始化状态时：
+
+```bash
+ADMIN_USERNAME=admin ADMIN_PASSWORD='<后端管理员密码>' npm run test:e2e
+```
+
+当前脚本共 **82 项断言**，覆盖：根路径 `/health` 与 `/api/health`、未知路由 404、公开分类与店铺、搜索/筛选/排序/分页、未授权 `401`、登录与 JWT、`password_hash` 不泄露、分类 CRUD、店铺 CRUD 与上下架、数据概览（含最近新增）、PNG/JPG/WEBP 上传、安全唯一文件名、错误字段名、伪造魔数、5MB 限制、导入导出、修改密码与 Swagger（`/api/docs`）。脚本会临时创建并清理测试数据，建议在测试库执行。
+
+## 三、快速排障
+
+| 现象 | 排查 |
+|---|---|
+| `npm run start:dev` 连接数据库失败 | 确认 PostgreSQL 已启动（`docker compose up -d postgres`）且 `.env` 的 `DB_*` 正确 |
+| 401 | Token 是否过期、请求头是否为 `Authorization: Bearer <token>` |
+| 公开列表为空 / 只有示例数据 | 是否执行 `npm run seed`；店铺是否已 `PATCH .../status` 为 `published`；分类是否为 `active` |
+| 上传 413 | 单文件超过 5MB；检查反向代理（Render / Nginx）请求体上限 |
+| 上传 400 且提示格式不符 | 字段名必须为 `file`；仅允许真实 JPG/JPEG/PNG/WEBP，且要同时匹配扩展名与 MIME |
+| 生产环境上传 500 | 必须配置 `PUBLIC_BASE_URL` 或使用 Render 自动注入的 `RENDER_EXTERNAL_URL`，且不能为 `localhost` / `127.0.0.1` |
+| 管理接口 403 | 当前账号角色不足（例如删除分类仅 `super_admin`） |

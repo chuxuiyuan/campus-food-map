@@ -1,0 +1,258 @@
+# 版本更新说明
+
+## v0.2.0-test 部署准备与云端执行记录（2026-12-28）
+
+### 新增部署产物
+
+- `server/sql/schema.sql`：正式建表 SQL（6 张表、约束、索引、触发器，可重复执行，不含管理员密码）
+- `server/sql/seed-demo.sql`：8 个测试分类 + 10 家示例店铺（8 published / 1 pending / 1 offline）+ 21 条菜品，可重复执行
+- `render.yaml`：Render Blueprint（`server/` 根目录、`/health` 健康检查、免费计划与全部环境变量占位）
+- `docs/deploy-status-v0.2.0-test.md`：本地验证结果、云平台阻塞原因与补齐凭据后的执行步骤
+- `app/.env.production`：注释改为中文描述，移除注释中的回环地址字样；接口仍为 HTTPS 占位，待替换为真实 Render 域名
+
+### 本地复验（全部通过）
+
+- 全新 PostgreSQL 16 执行 `schema.sql` + `seed-demo.sql` 并重复执行：6 表、18 约束、11 索引、8 分类 / 10 店铺（8/1/1）/ 21 菜品 / 0 管理员，幂等
+- 生产模式（`DATABASE_URL` + `NODE_ENV=production` + 关闭 Swagger）连接该库：首次启动自动创建 `super_admin`（bcrypt `$2b$10$`，长度 60）；`/health`、`/api/shops`（8 家已上架）、登录、数据概览、CORS 白名单、HTTPS 上传地址全部通过
+- 后端 82 项断言通过；接口与安全验收 30/30 通过
+- 管理后台构建通过，浏览器端到端 22/22 通过（含上传、新增、上下架、编辑、删除二次确认、刷新保持登录、退出）
+- 用户端 H5 端到端 15/15 通过（列表、分类、搜索、详情、收藏、断网缓存、无缓存示例、无 `<web-view>`、无本地调试地址）
+- 关键字扫描：`app/src` 全 0；App/H5 构建产物无 `127.0.0.1`/`localhost`/`41485`，`web-view` 仅 UniApp 运行时定义；`admin/dist` 的 `localhost` 仅来自 Axios 内部
+- App 配置：版本 `0.2.0` / `v0.2.0-test`、`versionCode 200`、首页 `pages/index/index`、仅 `INTERNET` 权限、`usesCleartextTraffic=false`
+
+### 云端阻塞（未执行）
+
+- 环境无 GitHub / Supabase / Render / Cloudflare / DCloud 凭据：`gh` 未登录、Supabase API 401、Render API 401、Cloudflare API 403
+- 未创建线上资源、未生成线上地址、未执行 APK 云打包（按「线上测试未通过不打包」停止）；所需凭据与后续命令见 `docs/deploy-status-v0.2.0-test.md`
+
+## v0.2.0-test 第一阶段验收（2026-12-28）
+
+### 验收中发现并修复
+
+- `server/src/database/data-source.ts`：移除 `DB_PASSWORD` 的 `'postgres'` 硬编码回退，未设置 `DB_PASSWORD`（且未配置 `DATABASE_URL`）时启动即报错；`server/.env.example` 与 `docs/deploy.md` 同步说明该变量为必填
+- `server/src/auth/dto/login.dto.ts`：用户名 / 密码缺失或超长的校验提示改为中文（原 `MaxLength` 为英文提示）
+- 验收脚本自身时序与定位问题（非应用缺陷，未改动业务逻辑）：数据概览首次渲染值为 0 需等待数据返回；ElMessage 旧消息文本复用导致上架等待提前通过；断网拦截范围过宽误伤 Vite 模块；H5 60 秒自动同步间隔导致断网场景需点击「刷新数据」触发；uni-app 本地存储为 `{ type, data }` 包装格式；失效 Token 场景需新开页面触发完整加载
+
+### 验收结果（全部通过）
+
+- 后端 82 项接口回归通过；另做 55 项验收接口与安全实测通过（未登录访问 9 个管理 / 认证 / 上传接口均 401、普通 admin 删除分类 403、SQL 注入与排序注入被参数化或枚举校验拦截、公开接口仅 published、所有响应无 password_hash、缺失 DB_PASSWORD 与弱 JWT_SECRET 均拒绝启动）
+- 管理后台端到端 32/32：登录、数据概览、店铺新增（含上传与选择已上架）、公开接口可查、下架后公开不可见、重新上架、编辑、删除二次确认（取消保留 / 确认删除）、分类 CRUD、修改密码并改回、刷新与直接打开 `#/shops`、退出登录、未登录与失效 Token 自动跳登录
+- UniApp H5 端到端 25/25：8 家线上店铺、分类筛选、搜索、详情 `GET /api/shops/:id`、收藏与收藏页、本地缓存 8 家、断网后点击刷新显示「离线缓存 · 最后同步」、清缓存后回退 10 家内置示例且不白屏、设置页显示 `v0.2.0-test` 与接口地址
+- 生产模式（`NODE_ENV=production`）：`/health` 200、`/api/shops` 200、`/api/docs` 与 `/docs` 404、CORS 仅放行 `CORS_ORIGIN` 白名单、未登录管理接口 401、管理员登录 200
+- 构建：`server`、`admin`（含 `_redirects`）、`app` 的 `build:h5` / `build:app` 全部成功；H5 生产包在接口失败时回退 10 家内置示例、不白屏
+- 关键地址扫描：`app/src` 的 `web-view` / `127.0.0.1` / `localhost` / `41485` / `index.html` 命中数均为 0；App / H5 产物中 `127.0.0.1` / `localhost` / `41485` 为 0（`web-view` 仅为 UniApp 运行时组件定义，`index.html` 为 `_redirects` 的 SPA 回退配置）
+
+## v0.2.0-test 后端安全加固、Swagger、上传配置与后台页面补齐（2026-12-28）
+
+### 安全修复
+
+- 移除写死的开发 JWT 密钥：新增 `server/src/common/config/jwt-secret.ts`（`resolveJwtSecret`），生产环境缺失 `JWT_SECRET` 直接启动失败，开发环境缺失时生成进程级随机密钥并告警
+- `seed.ts` 不再写死默认管理员密码：必须通过 `ADMIN_PASSWORD` 提供 8–64 位且含字母和数字的密码，否则报错退出；`server/.env.example` 的 `ADMIN_PASSWORD` 留空
+- `.env.example` 仅保留占位值，仓库内不包含真实 `.env`、真实密钥或数据库地址；生产环境仍强制校验 `JWT_SECRET` 长度与示例值
+
+### 后端
+
+- 健康检查：根路径 `GET /health` 改为直接返回 `{ status: 'ok', service, version, time }`；`GET /api/health` 保持统一响应 `{ code, message, data }`
+- 统一错误处理：JWT 过期 / 无效分别返回明确的 401 文案；未知路由 404 转为「接口不存在」；403 转为「当前账号无权执行该操作」；上传超限与字段错误转为中文提示且不泄露堆栈
+- 上传接口：`MAX_FILE_SIZE` 接入 Multer（默认 5MB，可下调、不可超过 5MB），响应 `maxSize` 为实际生效值；文件名为 `YYYYMM/<uuid>.<ext>`，三重校验 MIME / 扩展名 / 魔数；生产要求 HTTPS 的公网访问地址
+- Swagger：由 `SWAGGER_ENABLED` 控制（未设置时非生产开启、生产关闭），仅挂载 `/api/docs`，`/docs` 302 跳转；登录、分类、店铺、上传、数据概览均补充接口说明与 JWT Authorize
+- 数据概览：`GET /api/admin/dashboard` 的 `recentShops` 按 `createdAt DESC, id DESC` 取 5 条，返回 `createdAt` 与 `categoryName`
+- 冒烟测试扩展到 82 项：新增根 `/health` 原始结构、未知接口 404、dashboard 最近新增字段、UUID 文件名与 `maxSize`、Swagger 端点与重定向断言；`ADMIN_PASSWORD` 改为必须由环境变量提供
+
+### 管理后台
+
+- 新增独立「修改密码」页 `admin/src/views/Password.vue`（路由 `/password`、侧边导航），修改成功后自动退出并跳转登录
+- 原「数据与安全」页更名为「数据与备份」，移除内嵌改密表单
+- 数据概览「最近新增的店铺」改用 `createdAt` 展示；新建店铺成功提示按实际状态显示（避免选「已上架」仍提示待审核）
+- 登录页提示首次登录后前往「修改密码」页更新初始密码
+
+### 用户端
+
+- `app/src/api/request.js` 的私有网段判断移除 `localhost` / `127.0.0.1` 字面量，`app/src` 中 `web-view`、`127.0.0.1`、`localhost`、`41485`、`index.html` 命中数为 0
+- H5 实测通过局域网 IP 访问接口，保留收藏、断网缓存与无缓存 10 家内置示例回退；生产 H5 构建产物在接口不可达时同样回退内置示例，不白屏
+
+### 文档与验证
+
+- 同步 `README.md` 与 `docs/` 下的 `api.md`、`api-testing.md`、`database.md`、`deploy.md`、`deploy-free.md`、`PRD.md`、`project-structure.md`、`testing.md`、`cloud-build-v0.2.0-test.md`
+- 验证结果：后端 `npm run build` 通过，`npm run test:e2e` 82 项断言全部通过；普通 `admin` 删除分类 403 实测通过；生产模式实例 `/health`、Swagger 关闭、CORS 白名单、上传 `maxSize=1048576` 与超限 413 复测通过；管理后台构建通过并完成 25 个功能点 E2E；用户端 H5 22/22 通过；`build:app`、`build:h5` 通过
+
+## v0.2.0-test 后端完善与接口验证（2026-12-28）
+
+- 统一健康检查响应：根路径 `GET /health` 与 `GET /api/health` 均返回 `{ code, message, data }`，`data` 为 `{ status, service, version, time }`
+- 上传接口错误提示：超过 5MB 返回 `413` 且提示「图片大小不能超过 5MB」；表单字段名不是 `file` 返回 `400` 且提示「上传字段名应为 file 且仅支持单张图片」
+- 上传生产环境地址保护：`NODE_ENV=production` 时必须配置 `PUBLIC_BASE_URL` 或 `RENDER_EXTERNAL_URL`，且禁止使用 `localhost` / `127.0.0.1`，避免线上返回调试地址
+- `seed` 脚本不再在控制台打印明文管理员密码
+- 新增 [`docs/api-testing.md`](api-testing.md)：按顺序给出健康检查、公开接口、401 校验、登录、分类 CRUD、上传、店铺 CRUD 与上下架、修改密码、Swagger 的 curl 示例
+- 冒烟测试扩展到 76 项：新增根路径 `/health` 统一结构、JPG/WEBP 上传、字段名错误、5MB 中文提示断言
+- 验证：`npm run build`、`npm run start:dev` 正常；76 项断言全部通过（真实 PostgreSQL 16）
+
+## v0.2.0-test Android 云打包适配（2026-12-28）
+
+- `app/src/manifest.json`：`versionName` 统一为 `v0.2.0-test`、`versionCode 200`；Android 权限仅保留 `INTERNET`；`usesCleartextTraffic` 改为 `false`；图标改为 5 个密度独立文件，新增 hdpi/xhdpi/xxhdpi 自定义启动图
+- `app/src/static/`：新增 `icon-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi.png`、`splash-hdpi/xhdpi/xxhdpi.png`
+- `app/src/api/request.js`、`app/vite.config.js`：开发期局域网 HTTP 判断改为编译期常量 `__ALLOW_HTTP_DEV_API__`，生产构建剔除；App 产物 `web-view` / `127.0.0.1` / `localhost` / `41485` 命中数为 0
+- 修复店铺卡片 `@tap` 被原生事件覆盖导致点击进详情时 `id=[object Object]` 的问题：事件改名 `select`，首页与收藏页改用 `@select="goDetail"`
+- 版本统一：`app/package.json`、`utils/constants.js`（`APP_VERSION`）与设置页显示 `v0.2.0-test`
+- 验证：后端 `/health`、`/api/shops` 正常；无头浏览器 20 项端到端断言通过（列表 / 分类 / 搜索 / 详情 / 收藏 / 断网缓存 / 无缓存示例）；`npm run build:app`、`npm run build:h5` 通过
+- 云打包：HBuilderX 5.39 CLI 实测返回 `user not login`，未产出 APK；需登录 DCloud 账号、重新获取真实 AppID 并替换 `.env.production` 的线上 HTTPS 域名后执行，详见 `docs/cloud-build-v0.2.0-test.md`
+
+## v0.2.1-test 部署适配（2026-12-28，免费云部署）
+
+适配 GitHub + Supabase PostgreSQL + Render + Cloudflare Pages 免费部署方案，详见 `docs/deploy-free.md`。
+
+### 后端
+
+- `data-source.ts`：支持 `DATABASE_URL`（优先于 `DB_HOST` 等），远程数据库默认启用 SSL，连接池上限默认 5（`DB_POOL_MAX` 可调）
+- `main.ts`：新增根路径 `GET /health`（Render 健康检查 / 探活）；Swagger 同时挂载 `/docs` 与 `/api/docs`；生产环境严格 CORS 白名单（`CORS_ORIGIN` 优先、兼容旧 `CORS_ORIGINS`，忽略 `*`，不放行 `localhost`/`127.0.0.1`）；生产环境强制校验 `JWT_SECRET`（≥32 位且非示例值）；开启 `trust proxy`
+- 新增 `AdminBootstrapService`：首次启动检查 `admins` 表，为空时使用 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 创建 `super_admin`，bcrypt 哈希入库；不写入公开 SQL
+- `upload.controller.ts`：`PUBLIC_BASE_URL` 未配置时回退 Render 的 `RENDER_EXTERNAL_URL`
+- 示例数据复制到 `server/data/sample-shops.json`，`seed` 自动查找，兼容仅部署 `server/` 目录
+- `server/.env.example` 补充 `DATABASE_URL`、`DB_SSL`、`CORS_ORIGIN` 及 Render 生产示例；`package.json` 增加 `engines.node >= 20`
+
+### 管理后台
+
+- 新增 `admin/public/_redirects`（`/* /index.html 200`），构建自动复制到 `dist/_redirects`
+- 店铺表单封面支持直接填写外链图片 URL（HTTPS 推荐），并保留下载 / 上传；校验地址以 `https://`、`http://` 或 `/uploads/` 开头
+- `.env.example` 补充 Cloudflare Pages 环境变量说明
+
+### 用户端
+
+- 新增 `app/public/_redirects`，`vite.config.js` 构建钩子复制到 H5 产物根目录
+- `vite.config.js` 生产构建校验：`VITE_API_BASE_URL` 必须为 HTTPS，禁止 `localhost` / `127.0.0.1`，防止调试地址进入正式包
+- `api/request.js`：正式构建（`PROD`）忽略并拒绝非 HTTPS 接口地址，设置页不允许保存 `http://`；缺协议时公网地址默认补 `https://`、局域网地址补 `http://`
+- `.env.development` 改为 `.env.development.example` 模板（本地 `.env.development` 不再入库）；`.env.production` 使用 Render HTTPS 占位地址；`.env.example` 说明开发 / 生产填写方式
+- 更新 `.gitignore`：忽略所有 `dist/`、`.env`、`.env.local`、`.env.*.local`、`app/.env.development`、`uploads/` 等
+
+### 文档与验证
+
+- 新增 `docs/deploy-free.md`：平台部署步骤、环境变量示例、健康检查与 CORS 说明、`_redirects`、部署检查清单、免费方案限制与故障排查
+- 同步 `README.md`、`docs/database.md`（建表 SQL 可重复执行、管理员安全创建说明）、`docs/api.md`、`docs/deploy.md`、`docs/project-structure.md`、`docs/testing.md`
+- 验证：后端 `npm run build`、72 项接口断言通过；根 `/health`、`/api/health`、`/docs`、`/api/docs` 返回 200；生产模式 CORS 白名单与首次启动创建管理员（`$2b$10$` 哈希）通过；`DATABASE_URL` 迁移与 seed 通过；管理后台 / H5 产物均包含 `_redirects`；H5 生产构建拒绝 HTTP 及本地地址
+
+## v0.2.1-test（2026-12-28）
+
+修复 Android 测试包打开显示 `http://127.0.0.1:<随机端口>/index.html` 与 `net::ERR_HTTP_RESPONSE_CODE_FAILURE` 的问题。
+
+### 根因
+
+- v0.1 / v0.2 初版为在无 HBuilderX 环境下直出 APK，使用了自建 Android WebView 壳（`app/android/`）：`MainActivity` 通过 `AssetsHttpServer` 在 `127.0.0.1` 随机端口加载内嵌 H5 的 `index.html`。这不是 UniApp 原生运行方式，本地服务失败时 WebView 报 `ERR_HTTP_RESPONSE_CODE_FAILURE`（用户看到的端口 41485 即该随机端口）。
+- 排查确认 `app/src` 中无 `<web-view>`，`pages.json` 首页为 `pages/index/index`，页面数据已通过 `uni.request` 请求 NestJS API；问题仅来自 WebView 壳。
+
+### 修复
+
+- 删除 `app/android/` 壳工程、`dist/` 下 2 个旧壳 APK 及文档中的相关引用；`app/` 恢复为纯 UniApp 原生工程
+- 接口地址改为环境变量配置：移除 `http://localhost:3000/api` 硬编码默认值；新增 `app/.env.development`（开发：电脑局域网 IP）、`app/.env.production`（正式：HTTPS 域名）、`app/.env.example`（复制为 `.env.local` 覆盖）；未配置时请求直接失败并回退缓存 / 示例数据
+- 内置示例数据迁移至 `app/src/data/sample-shops.json`，不再跨出 `app/` 引用仓库根目录 `data/`
+- 设置页适配「未配置接口地址」的显示与提示；版本号升至 `v0.2.1-test`
+- `manifest.json`：`versionName 0.2.1-test` / `versionCode 3`；`usesCleartextTraffic: true`（测试包允许局域网 HTTP，正式发布建议 `false`）；`minSdkVersion 23` / `targetSdkVersion 34`；H5 devServer 端口 `5174`
+- `package.json` 脚本改为 `dev:h5` / `build:h5` / `dev:app` / `build:app`（`uni -p app`）
+- 后端非生产环境 CORS 放行局域网私有网段来源（`10.x` / `172.16-31.x` / `192.168.x` 任意端口），便于手机浏览器与 H5 调试
+- `vite.config.js` 增加 `server.host: 0.0.0.0`、`port: 5174`
+- 重写 `docs/deploy.md`（环境变量、H5 运行与部署、HBuilderX 真机调试、Android 云打包步骤），同步 `README.md`、`docs/testing.md`、`docs/project-structure.md`、`docs/api.md`、`docs/PRD.md`
+
+### 验证
+
+- `npm run build:h5` 通过；默认产物内联 `.env.production` 的 HTTPS 地址，源码与产物均无 `localhost` / `127.0.0.1` 硬编码
+- `npm run build:app` 通过，生成 `app/dist/build/app/`
+- 后端 `npm run test:e2e`：72 项断言通过；局域网 Origin 请求返回对应 CORS 允许头
+- H5 联调（无头 Chromium）：线上同步 8 家、详情正常、离线回退缓存并显示「离线缓存 · 最后同步 …」、无缓存回退 10 家内置示例，无控制台错误
+
+### 说明
+
+- 仓库不再自带 APK；Android 测试包请按 `docs/deploy.md` 使用 HBuilderX 真机运行或云打包（DCloud 公共测试证书）。安装前请先卸载旧壳测试包（签名 / 包名可能不同）
+- 首次真机运行 / 云打包前需在 `src/manifest.json` 重新获取 AppID（`__UNI__000000` 为占位值）
+
+## v0.2.0-test（2026-12-28）
+
+管理后台与后端上线；用户端改为 REST API + 本地缓存，保留收藏、随机推荐与 JSON 导入导出。
+
+### 后端（`server/`，NestJS 11 + TypeORM 0.3 + PostgreSQL 16）
+
+- 6 张表迁移（`admins`、`categories`、`shops`、`dishes`、`rankings`、`ranking_items`），`synchronize: false` 只走迁移；`updated_at` 触发器与常用索引；幂等种子脚本（管理员、8 个分类、10 家示例店铺：8 上架 / 1 待审核 / 1 下架）
+- 管理员登录（bcrypt cost 10）、JWT（HS256，7 天）、`GET /api/auth/profile`、`POST /api/auth/change-password`
+- 全局守卫链：限流（120 次/分钟，登录 10 次/分钟）→ JWT 鉴权（`@Public()` 白名单）→ 角色校验；启动日志打印 `Mapped {/api/...}`
+- 分类管理：公开 `GET /api/categories`（仅 `active`）；管理端 CRUD、重名 409、分类下有店铺拒绝删除（409，仅 `super_admin` 可删除）
+- 店铺管理：公开列表 / 详情只返回 `published` 且分类 `active`，支持关键词、分类、排序、分页；管理端分页（含状态筛选）、新增（默认 `pending`）、编辑（事务内整体替换推荐菜）、删除、上下架
+- 图片上传：`POST /api/upload`，`FileInterceptor` 内存存储 + 5MB 限制、MIME / 扩展名 / 魔数三重校验，落盘 `uploads/YYYYMM/uuid.ext`，静态前缀 `/uploads`
+- 数据导出 / 导入（`/api/admin/data/export|import`）与仪表盘统计（`/api/admin/dashboard`）
+- 统一响应 `{code,message,data}`、统一错误过滤（400/401/403/404/409/413/429/500）、参数校验 `whitelist + forbidNonWhitelisted`
+- Swagger：`/docs`（Bearer Authorize）、`/docs-json`；`npm run test:e2e` 72 项冒烟断言
+
+### 管理后台（`admin/`，Vue 3 + Element Plus + Pinia + Vite）
+
+- 登录页（非对称暖调 hero + 双层边框登录卡、密码可见切换、回车提交）、路由守卫与 401 自动回登录
+- 仪表盘：已上架大卡 + 店铺总数 / 待审核 / 已下架 / 分类数 + 最近更新店铺
+- 店铺管理：搜索 / 分类 / 状态筛选、分页表格、新增 / 编辑抽屉（封面上传预览、推荐菜动态行、标签、上下架状态）、上下架、删除二次确认
+- 分类管理：卡片列表、新增 / 编辑弹窗、删除确认
+- 数据页：JSON 导出、JSON 导入（文件 / 粘贴 / overwrite）、修改密码、系统信息
+- 沿用暖调杂志编辑风：暖纸白画布、陶土红 + 橄榄绿、Noto Serif SC 标题、顶部悬浮胶囊导航、纸纹颗粒；通过 CSS 变量覆写 Element Plus 主题
+
+### 用户端（`app/`，UniApp Vue 3 + Vite）
+
+- 新增 `api/request.js`（baseUrl 优先级：设置页 > 环境变量；v0.2.1 已移除 `localhost` 硬编码默认值，超时 5s，统一解包 `{code,data}`）、`api/shop.js`（自动翻页拉取全量 100 条/页）、`utils/sync.js`
+- 启动 / 刷新时同步线上已上架店铺与分类：成功写 `campus_food_shops` + `campus_food_meta`（`source=api`、`syncedAt`、`apiBase`）+ `campus_food_categories`；失败读取缓存并提示离线；无缓存回退内置示例
+- 详情页按 id 请求 `GET /api/shops/:id`，成功回写缓存，失败回退缓存；推荐菜展示名称与价格
+- 收藏独立存储 `campus_food_favorites`（仅存 id），读取店铺时注入 `isFavorite`；收藏页只显示已上架且在缓存中的收藏店铺
+- 首页顶部状态提示（线上数据 / 本地导入 / 离线缓存 / 内置示例）与状态点；「刷新数据」与下拉刷新强制同步；v0.2 移除用户端新增 / 编辑 / 删除入口与 `edit` 页面（店铺维护在管理后台）
+- 设置页重做：数据状态卡、「刷新线上数据」、「设置接口地址」（含恢复默认、校验提示）、导出收藏 JSON（`campus-food-favorites-YYYYMMDD.json`）、导入 JSON 文件 / 粘贴 / 剪贴板、「清除店铺缓存」（收藏保留）、关于（版本 `v0.2.0-test`、接口地址、最后同步、收藏数量）
+- JSON 导入合并到本地缓存并标记 `source=import`，60 秒内首页不自动覆盖，之后或手动刷新以线上为准
+- 悬浮胶囊导航移除「新增店铺」按钮，菜单底部显示「线上数据 · 离线缓存 · 版本号」
+
+### Android 测试包
+
+- `app/android/` 版本更新：`versionCode=2`、`versionName=0.2.0-test`，默认输出 `dist/campus-food-map-v0.2.0-test.apk`
+- 测试证书改为持久保存 `app/android/test-keystore.jks`，重复构建签名一致（SHA-256 `eddb6dc1…f80c7`）
+- 包内 H5 更新为 v0.2 用户端（334 个文件）；签名 v2/v3、`aapt dump badging`、包内 H5 手机视口加载均校验通过
+
+### 文档与工程
+
+- 新增 `docs/database.md`、`docs/api.md`（v0.2 全量设计）、`docker-compose.yml`
+- `README.md`、`docs/deploy.md`、`docs/testing.md`、`docs/project-structure.md`、`docs/PRD.md` 同步至 v0.2；新增管理后台与 v0.2 用户端预览截图至 `docs/previews/`
+- `docs/api.md` 第五节的用户端同步策略更新为「单页 100 条自动翻页、60 秒自动同步间隔、导入 60 秒内不被覆盖」
+
+### 已知限制
+
+- 榜单仅保留 `rankings` / `ranking_items` 表，v0.2 不提供榜单页面与接口；评价、投票、举报未开发
+- 历史说明：v0.2.0 初版使用自签名 WebView 壳 APK 且默认接口地址硬编码为 `http://localhost:3000/api`；v0.2.1 已移除壳 APK 与硬编码，改为 HBuilderX 云打包 + 环境变量配置
+- 用户端在线上同步成功后会以线上 `published` 数据覆盖本地缓存，本地导入的店铺仅作离线 / 备份用途
+
+## v0.1.0-test（2026-12-27）
+
+本地测试版，仅包含 UniApp 用户端，未启用后端与管理后台。
+
+- 店铺列表、店铺详情、新增/编辑/删除（本地存储 `campus_food_shops`）
+- 搜索（店名、位置、推荐菜、标签）、8 分类筛选、综合/评分/价格升序/价格降序排序
+- 收藏与取消收藏、收藏列表页
+- 「今天吃什么」随机推荐（仅从当前筛选结果抽取，支持再抽一次与跳转详情）
+- JSON 导出、文件/粘贴文本导入与逐条校验、恢复示例数据、清除本地数据二次确认
+- 交付 H5 静态包与 Android 测试包：直出可安装 `dist/campus-food-map-v0.1.0-test.apk`（自签名测试证书，内嵌 H5，支持原生 JSON 导入导出），同时保留 HBuilderX + DCloud 公共测试证书云打包配置与操作手册
+
+### UI 重构（暖调杂志编辑风）
+
+- 画布改为暖纸白 `#F6F1E7`，文字改为深自然暗色墨色 `#2A2420`（不使用纯黑），主色为陶土红 `#B5462C` + 橄榄绿 `#5F6B3A`，叠加极淡固定纸纹颗粒（opacity 0.03）
+- 排版：标题 Noto Serif SC，正文 Plus Jakarta Sans + Noto Sans SC（`@fontsource` 本地打包，按 unicode-range 切片按需加载）；价格、评分、时间、计数统一 `tabular-nums`
+- 导航由底部 TabBar 改为顶部居中悬浮毛玻璃胶囊（Fluid Island）：手机端汉堡图标变形为 `X` 并展开全屏毛玻璃菜单，条目错落入场；桌面端胶囊内展开内联链接
+- 卡片、内容面板、图片框改为双层嵌套边框（Double-Bezel）；主按钮改为内嵌圆形图标底托的药丸按钮（Button-in-Button）
+- 首页改为「左核心大字 + 右定制视觉」非对称首屏，目录区按「重点大卡 7 列 + 次级卡片 5 列」交替排布；桌面端区块上下留白 96px，手机端折叠单列
+- 全部图标替换为 1.5px 超细线性 SVG（`components/cf-icon`），移除原有位图 TabBar 图标与 Emoji 图标
+- 结构与交互仍遵循 Ant Design 规范：间距 4n、控件高度 32/40/52、点击热区 ≥ 40px、表单校验与二次确认语义
+- 设计预览见 `docs/previews/`
+
+### Android 测试包（直出）
+
+- 新增 `app/android/` 壳工程（AndroidManifest、MainActivity、AssetsHttpServer、各密度图标、启动页与 `build-apk.sh`）
+- 通过 Android SDK 34 构建并签名 `dist/campus-food-map-v0.1.0-test.apk`（约 17 MB，minSdk 26 / targetSdk 34，APK v2/v3 签名）
+- 应用内本地 HTTP 服务加载内嵌 H5，保证 `localStorage` 持久化；原生桥接 `.json` 文件选择器导入与公共下载目录导出；浅色状态栏、暖纸白启动页
+- 完成 `apksigner verify`、`aapt dump badging`、包内资源完整性及手机视口 + JS 桥模拟验证
+- 签名采用自签名测试证书（DCloud 公共测试证书须经 HBuilderX 云打包签发），仅用于测试人员安装
+
+### 已知限制
+
+- 数据仅保存在当前设备本地，不同设备不自动同步；清除浏览器/应用数据会丢失店铺
+- 直出 APK 支持系统文件选择器导入；HBuilderX 云打包版以粘贴 JSON / 读取剪贴板导入
+- 测试版 APK 仅用于测试人员安装，不作为正式版发布
+
+## 后续计划
+
+- `v0.3.0`：榜单模块（创建、添加店铺、排序、推荐理由、草稿 / 发布 / 下线；公开只读已发布榜单）
+- `v0.4.0`：评价、投票、举报、公告与数据统计

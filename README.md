@@ -1,0 +1,185 @@
+# 校园美食地图 · v0.2.0-test
+
+收录校内食堂窗口、校内小吃与周边餐饮。系统由三端组成：
+
+| 模块                | 技术栈                                     | 目录        | 默认地址                                         |
+| ----------------- | --------------------------------------- | --------- | -------------------------------------------- |
+| 用户端（H5 + Android） | UniApp（Vue 3 + Vite，原生页面）               | `app/`    | H5 开发 `http://localhost:5174`                |
+| 管理后台              | Vue 3 + Element Plus + Vite + Pinia     | `admin/`  | 开发 `http://localhost:5173`                   |
+| 后端 API            | NestJS 11 + TypeORM 0.3 + PostgreSQL 16 | `server/` | `http://localhost:3000/api`（Swagger `/docs`） |
+
+**v0.2 范围**：管理员登录（JWT）、分类管理、店铺增删改查、上下架、图片上传（≤5MB，jpg/jpeg/png/webp）、JSON 导入导出、Swagger；公开接口**只返回** `published` 且分类启用的店铺，管理接口全部 JWT 鉴权。用户端通过 `uni.request` 请求 REST API 并缓存到本地，离线时读取缓存；保留收藏、随机推荐与 JSON 导入导出。榜单仅预留 `rankings` / `ranking_items` 表，评价 / 投票 / 举报 / 榜单页面不在 v0.2 范围内。
+
+> **v0.2.0-test 打包基线说明（含 v0.2.1 修复）**：移除了 v0.1/v0.2 初版中基于 WebView + 本地 HTTP 服务的 Android 壳工程（它会加载 `http://127.0.0.1:<随机端口>/index.html`，导致 `net::ERR_HTTP_RESPONSE_CODE_FAILURE`）。当前 `app/` 是纯 UniApp 原生工程：首页为 `pages/index/index`，没有 `<web-view>`，数据通过 `uni.request` 访问 NestJS API；接口地址全部由环境变量配置。Android 安装包请使用 HBuilderX 真机运行或云打包生成（见下文与 `docs/deploy.md`）。
+>
+> **免费云部署（v0.2）**：GitHub → Supabase PostgreSQL → Render（NestJS）→ Cloudflare Pages（管理后台 / H5 两个独立站点）的完整步骤、环境变量示例、CORS 配置、`_redirects` 与部署检查清单见 [`docs/deploy-free.md`](docs/deploy-free.md)。仓库已内置可直接使用的 `server/sql/schema.sql`、`server/sql/seed-demo.sql` 与 `render.yaml`；本地验证结果与云端凭据阻塞记录见 [`docs/deploy-status-v0.2.0-test.md`](docs/deploy-status-v0.2.0-test.md)。
+
+## 本地运行步骤
+
+### 0. 环境要求
+
+- Node.js 20+（验证环境 Node 22）与 npm
+- PostgreSQL 16（可用 Docker；也可使用本机 PostgreSQL，建库 `campus_food`）。本地与生产 Supabase 使用同一套 PostgreSQL 表结构与查询，当前未启用 SQLite 分支
+- Android 真机调试 / 云打包：安装 [HBuilderX](https://www.dcloud.io/hbuilderx.html)（App 开发版）并登录 DCloud 账号
+
+### 1. 启动 PostgreSQL
+
+```bash
+docker compose up -d postgres
+```
+
+`docker-compose.yml` 提供 `postgres:16-alpine`：`postgres / postgres`，端口 `5432`，库名 `campus_food`。不使用 Docker 时：
+
+```bash
+docker run -d --name campus-pg \
+  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=campus_food \
+  -p 5432:5432 -v campus_pgdata:/var/lib/postgresql/data postgres:16-alpine
+```
+
+### 2. 启动后端（NestJS）
+
+```bash
+cd server
+cp .env.example .env          # 填写自己的 ADMIN_PASSWORD、JWT_SECRET 等；不要提交 .env
+npm install
+npm run migration:run         # 建表（synchronize: false，只走迁移）
+npm run seed                  # 初始化管理员、8 个分类、10 家示例店铺（8 上架 / 1 待审核 / 1 下架）；需要 ADMIN_PASSWORD
+npm run start:dev             # 启动 http://localhost:3000/api
+```
+
+- 健康检查：`GET /health`（根路径，Render 探活）返回 `{ status: 'ok', service, version, time }`；`GET /api/health` 返回统一结构 `{ code, message, data }`
+- Swagger UI：<http://localhost:3000/api/docs>（旧 `/docs` 会重定向到 `/api/docs`；右上角 Authorize 填登录返回的 `token` 即可调试管理接口），OpenAPI JSON：`/api/docs-json`；是否开放由 `SWAGGER_ENABLED` 控制，生产默认关闭
+- 生产构建：`npm run build && npm run start:prod`（`synchronize` 固定为 `false`，使用迁移）
+- 上传文件写入 `server/uploads/YYYYMM/`，通过 `http://localhost:3000/uploads/...` 访问；单张上限由 `MAX_FILE_SIZE` 配置，默认且最大 5MB
+- 接口冒烟测试：`ADMIN_PASSWORD=<你的管理员密码> npm run test:e2e`（82 项断言，要求后端运行在 3000 端口且管理员密码与运行环境一致；会临时写入并清理测试数据，建议在测试库上执行）；接口测试顺序与 curl 示例见 [`docs/api-testing.md`](docs/api-testing.md)
+- CORS：生产环境仅放行 `CORS_ORIGIN` 白名单（兼容旧 `CORS_ORIGINS`；`CORS_ORIGIN` 优先），禁止 `*` 与 `localhost`；非生产环境额外放行 `localhost` / `127.0.0.1` 与局域网私有网段
+
+### 3. 启动管理后台（Vue 3 + Element Plus）
+
+```bash
+cd admin
+cp .env.example .env          # 留空则走 Vite 代理 /api、/uploads -> http://127.0.0.1:3000
+npm install
+npm run dev                   # http://localhost:5173
+```
+
+- 登录账号：`ADMIN_USERNAME`（默认 `admin`）/ `ADMIN_PASSWORD`（由你配置，不在源码中写死）；首次登录后请在「修改密码」页更新密码
+- 页面：登录、数据概览（含最近新增店铺）、店铺管理（分页 / 搜索 / 筛选、新增/编辑抽屉、封面上传、推荐菜、上下架、删除二次确认）、分类管理、数据与备份（JSON 导出 / 导入）、修改密码、退出登录
+- 生产构建：`npm run build`（产物 `admin/dist/`，`base: './'`；部署时用 `VITE_API_BASE_URL` 指向后端地址）
+
+### 4. 用户端 H5
+
+接口地址由环境变量 `VITE_API_BASE_URL` 配置（**不再硬编码 localhost**）：
+
+| 文件                                                          | 何时生效                              | 说明                                                          |
+| ----------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------- |
+| `app/.env.development`（由 `.env.development.example` 复制，不入库） | `npm run dev:h5` / HBuilderX 真机运行 | 开发环境，填**电脑局域网 IP**，如 `http://192.168.1.100:3000/api`        |
+| `app/.env.production`                                       | `npm run build:h5` / 云打包发行        | 正式环境，**必须 HTTPS**，如 `https://your-backend.onrender.com/api` |
+| `app/.env.local`（自行创建，不入库）                                  | 当前机器所有模式                          | 覆盖上述值，适合临时切换接口地址；生产构建前不要保留局域网 HTTP 地址                       |
+
+
+
+```bash
+cd app
+cp .env.development.example .env.development   # 修改为本机实际局域网 IP（后端电脑 IP）；或复制 .env.example 为 .env.local
+npm install
+npm run dev:h5                # http://localhost:5174（已监听 0.0.0.0，局域网可访问）
+npm run build:h5              # 产物 app/dist/build/h5/
+```
+
+- 接口地址优先级：**设置页保存的地址** > `VITE_API_BASE_URL` > 未配置（直接回退缓存 / 示例数据）
+- 启动时通过 `uni.request` 拉取全部已上架店铺（100 条/页自动翻页）并写入缓存（`campus_food_shops` + `campus_food_meta`）；请求失败读取缓存并显示「离线缓存」，无缓存回退内置示例数据
+- 详情页按 `id` 请求 `GET /api/shops/:id`，失败回退缓存；收藏独立存 `campus_food_favorites`（仅本地）
+- 设置页：刷新线上数据、设置接口地址、导出收藏 JSON、导入 JSON（文件 / 粘贴 / 剪贴板）、清除店铺缓存、查看版本
+- 规则细节见 `docs/api.md` 第五节
+
+### 5. Android 真机调试与云打包（HBuilderX）
+
+`app/` 是 UniApp CLI 工程（源码在 `app/src/`），HBuilderX 支持直接导入整个 `app/` 目录进行真机运行与云打包。APK 必须通过 HBuilderX 生成，本仓库不再包含自建 WebView 壳 APK。
+
+**真机调试**
+
+1. 手机开启「开发者选项 → USB 调试」，USB 连接电脑（或同一 Wi-Fi），与后端电脑处于同一局域网
+2. HBuilderX → 文件 → 导入 → 从本地目录导入 → 选择 `campus-food-map/app`（整个目录，不是 `src`）
+3. 打开 `app/src/manifest.json` → 基础配置 → 重新获取 AppID（替换占位值 `__UNI__000000`）
+4. 确认 `app/.env.development`（由 `.env.development.example` 复制）的 `VITE_API_BASE_URL` 为 `http://<电脑局域网IP>:3000/api`；手机浏览器访问 `http://<电脑IP>:3000/api/health` 应返回 `{"code":0,"message":"ok","data":{"status":"ok",...}}`
+5. HBuilderX → 运行 → 运行到手机或模拟器 → 选择 Android 设备（运行到 Android App 基座），首次会自动安装调试基座
+6. 真机页面为原生 UniApp 页面，首页为 `pages/index/index`；数据由 `uni.request` 请求 NestJS API，成功后显示 8 家线上店铺
+
+**Android 云打包（DCloud 公共测试证书）**
+
+1. 修改 `app/.env.production`：线上包填 Render 的 HTTPS 地址（如 `https://your-backend.onrender.com/api`）；生产构建会强制校验 HTTPS，`localhost` / `127.0.0.1` 与局域网 HTTP 地址会被拦截
+2. `manifest.json` 确认版本（当前 `versionName v0.2.0-test` / `versionCode 200`）、图标与启动页；权限仅保留 `INTERNET`，`usesCleartextTraffic: false`（正式测试包仅允许 HTTPS）
+3. HBuilderX → 发行 → 原生 App-云打包 → 勾选 Android → 证书选择「使用 DCloud 公用测试证书」→ 打包
+4. 下载生成的 APK（可命名为 `campus-food-map-v0.2.0-test.apk`），仅用于测试分发；正式发布请使用自有证书并重新打包
+5. 详细步骤、环境变量说明与常见问题见 `docs/deploy.md`；免费线上部署（Render + Supabase + Cloudflare Pages）见 `docs/deploy-free.md`；本次打包前检查与阻塞项见 [`docs/cloud-build-v0.2.0-test.md`](docs/cloud-build-v0.2.0-test.md)
+
+> 说明：`npm run build:app` 只生成 App 离线打包资源（`app/dist/build/app/`，用于离线打包或 CI），本身不会产出 APK；生成可安装 APK 需 HBuilderX 云打包或离线 SDK 打包。
+
+## 默认账号与安全
+
+| 端              | 账号      | 密码             | 说明                                                  |
+| -------------- | ------- | -------------- | --------------------------------------------------- |
+| 管理后台 / Swagger | `ADMIN_USERNAME`（默认 `admin`） | `ADMIN_PASSWORD`（自行配置） | `super_admin`，由首次启动或 `npm run seed` 使用环境变量创建；源码与 `.env.example` 均不写死可用密码，登录后请修改 |
+
+- 密码 bcrypt（cost 10）存储，`password_hash` 默认不查询、不返回
+- JWT（HS256，`JWT_EXPIRES_IN=7d`）；未配置 `JWT_SECRET` 时开发环境仅生成进程级随机密钥并告警（不写死），生产环境必须配置 ≥32 位随机值
+- 全局守卫链：限流（120 次/分钟，登录 10 次/分钟）→ JWT 鉴权（`@Public()` 白名单）→ 角色校验（删除分类仅 `super_admin`）
+- 公开接口：`GET /api/health`、`GET /api/categories`、`GET /api/shops`、`GET /api/shops/:id`（仅 `published` 且分类 `active`）
+- 管理接口：`/api/auth/login`、`/api/auth/profile`、`/api/auth/change-password`、`/api/admin/*`、`/api/upload`（需 `Authorization: Bearer <token>`）
+- 图片上传三重校验：MIME + 扩展名 + 文件魔数（JPEG / PNG / WEBP），单文件 ≤ 5MB
+- 完整接口清单与错误码见 `docs/api.md`，表结构见 `docs/database.md`
+
+## 用户端功能（v0.2）
+
+- 店铺目录：搜索（店名 / 位置 / 推荐菜 / 标签）、分类筛选（来自线上分类，失败回退内置 8 类）、综合 / 评分 / 人均价格排序
+- 店铺详情：推荐菜（含价格）、简介、标签、档案、收藏
+- 收藏（本地 `campus_food_favorites`，仅存 id；已下架店铺不展示）
+- 「今天吃什么」随机推荐：仅从当前筛选结果中抽取
+- JSON 导入导出：导出收藏 `campus-food-favorites-YYYYMMDD.json`；导入合并到本地缓存（重复 id 覆盖）
+- 顶部状态提示：线上数据 / 本地导入 / 离线缓存 / 内置示例
+- v0.2 起用户端不提供新增 / 编辑 / 删除，店铺维护统一在管理后台完成
+
+## 视觉与交互
+
+用户端与管理后台延续**暖调杂志编辑风**，交互遵循 Ant Design 规范（间距 4n、控件高度 32/40/52、点击热区 ≥ 40px、二次确认与空状态语义）。
+
+| 用途            | 色值                                            | 说明                   |
+| ------------- | --------------------------------------------- | -------------------- |
+| 画布 / 次级面 / 卡片 | `#F6F1E7` / `#EFE7D8` / `#FFFDF8`             | 暖纸白、米色外层边框底、卡片主面     |
+| 文字层级          | `#2A2420` / `#5C5148` / `#8A7D70` / `#B6A999` | 深自然暗色墨色（禁用纯黑 `#000`） |
+| 主色 1 陶土红      | `#B5462C`（悬停 `#9C3A23`、按下 `#85311E`）          | 主行动按钮、强调数据           |
+| 主色 2 橄榄绿      | `#5F6B3A`                                     | 分类标签、收藏态、成功语义        |
+| 语义色           | 危险 `#8E2A20`、琥珀 `#B07B22`                     | 删除类操作、评分等数据强调        |
+
+- 排版：中文标题 Noto Serif SC，正文 Plus Jakarta Sans + Noto Sans SC（`@fontsource` 本地打包，不依赖外网 CDN）；价格、评分、时间、计数统一 `tabular-nums`
+- 导航：顶部居中悬浮毛玻璃胶囊（Fluid Island）；手机端汉堡变形为 `X` 并展开全屏毛玻璃菜单；桌面端胶囊内联链接
+- 卡片与面板：双层嵌套边框（外层浅底细描边大圆角 + 内层同心圆角 + 柔和阴影）；按钮为内嵌圆形图标底托的药丸按钮
+- 图标：统一 24 网格、1.5px 描边的线性 SVG，不使用 Emoji
+- 管理后台通过 CSS 变量覆写 Element Plus 主题色（`admin/src/styles/tokens.css`）
+
+## 目录
+
+```text
+app/                   UniApp 用户端（原生页面；.env.production / .env.example / .env.development.example；public/_redirects）
+admin/                 Vue 3 + Element Plus 管理后台（源码 admin/src/，public/_redirects，构建 admin/dist/）
+server/                NestJS 后端（src/、迁移、种子、data/ 示例数据、上传目录、scripts/smoke-test.py）
+data/sample-shops.json 后端种子示例数据（用户端内置副本在 app/src/data/sample-shops.json）
+docs/                  PRD、目录结构、数据库、接口、部署打包、测试与预览截图
+docker-compose.yml     本地 PostgreSQL 16
+```
+
+## 文档索引
+
+| 文档                          | 说明                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `docs/PRD.md`               | 产品需求要点（v0.1 → v0.2）                                                                |
+| `docs/project-structure.md` | 实际项目目录与各端职责                                                                        |
+| `docs/database.md`          | PostgreSQL 表结构、索引、触发器与种子数据说明                                                       |
+| `docs/api.md`               | REST 接口清单、响应规范、鉴权与用户端访问策略                                                          |
+| `docs/deploy.md`            | 本地全栈运行、环境变量、H5 部署、真机调试与 HBuilderX 云打包手册                                            |
+| `docs/deploy-free.md`       | 免费云部署：GitHub + Supabase + Render + Cloudflare Pages、环境变量、CORS、`_redirects` 与部署检查清单 |
+| `docs/deploy-status-v0.2.0-test.md` | 部署与打包执行记录：本地验证结果、云平台凭据阻塞项与补齐凭据后的执行步骤 |
+| `docs/testing.md`           | 测试用例、验收清单与测试记录模板                                                                   |
+| `docs/previews/`            | 用户端与管理后台设计预览截图                                                                     |
+| `docs/CHANGELOG.md`         | 版本更新说明                                                                             |

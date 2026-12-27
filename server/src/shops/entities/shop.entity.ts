@@ -1,0 +1,76 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import { Category } from '../../categories/entities/category.entity';
+import { numericTransformer } from '../../common/transformers/numeric.transformer';
+import { Dish } from './dish.entity';
+
+export type ShopStatus = 'pending' | 'published' | 'offline';
+
+@Entity('shops')
+export class Shop {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({ type: 'varchar', length: 100 })
+  name: string;
+
+  @Column({ name: 'category_id', type: 'int' })
+  categoryId: number;
+
+  @ManyToOne(() => Category, (category) => category.shops, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'category_id' })
+  category: Category;
+
+  @Column({ type: 'varchar', length: 200, default: '' })
+  location: string;
+
+  @Column({
+    type: 'numeric',
+    precision: 8,
+    scale: 2,
+    default: 0,
+    transformer: numericTransformer,
+  })
+  price: number;
+
+  @Column({
+    type: 'numeric',
+    precision: 2,
+    scale: 1,
+    default: 0,
+    transformer: numericTransformer,
+  })
+  rating: number;
+
+  @Column({ name: 'business_hours', type: 'varchar', length: 100, default: '' })
+  businessHours: string;
+
+  @Column({ type: 'text', array: true, default: () => "'{}'" })
+  tags: string[];
+
+  @Column({ type: 'text', default: '' })
+  description: string;
+
+  @Column({ name: 'image_url', type: 'varchar', length: 500, default: '' })
+  imageUrl: string;
+
+  @Column({ type: 'varchar', length: 20, default: 'pending' })
+  status: ShopStatus;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
+
+  @OneToMany(() => Dish, (dish) => dish.shop, { cascade: true })
+  dishes: Dish[];
+}

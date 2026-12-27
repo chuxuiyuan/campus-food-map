@@ -1,0 +1,82 @@
+import { createRouter, createWebHashHistory } from 'vue-router'
+import AdminLayout from '../layout/AdminLayout.vue'
+import { useAuthStore } from '../store/auth.js'
+
+const routes = [
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('../views/Login.vue'),
+    meta: { public: true, title: '登录' }
+  },
+  {
+    path: '/',
+    component: AdminLayout,
+    redirect: '/dashboard',
+    children: [
+      {
+        path: 'dashboard',
+        name: 'dashboard',
+        component: () => import('../views/Dashboard.vue'),
+        meta: { title: '数据概览', requiresAuth: true }
+      },
+      {
+        path: 'shops',
+        name: 'shops',
+        component: () => import('../views/Shops.vue'),
+        meta: { title: '店铺管理', requiresAuth: true }
+      },
+      {
+        path: 'categories',
+        name: 'categories',
+        component: () => import('../views/Categories.vue'),
+        meta: { title: '分类管理', requiresAuth: true }
+      },
+      {
+        path: 'data',
+        name: 'data',
+        component: () => import('../views/DataPage.vue'),
+        meta: { title: '数据与备份', requiresAuth: true }
+      },
+      {
+        path: 'password',
+        name: 'password',
+        component: () => import('../views/Password.vue'),
+        meta: { title: '修改密码', requiresAuth: true }
+      }
+    ]
+  },
+  { path: '/:pathMatch(.*)*', redirect: '/dashboard' }
+]
+
+const router = createRouter({
+  history: createWebHashHistory(),
+  routes,
+  scrollBehavior: () => ({ top: 0 })
+})
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+  document.title = to.meta.title
+    ? `${to.meta.title} · 校园美食地图管理后台`
+    : '校园美食地图 · 管理后台'
+
+  if (to.meta.public) {
+    if (auth.token && to.path === '/login') return '/dashboard'
+    return true
+  }
+  if (!auth.token) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  if (!auth.admin) {
+    try {
+      await auth.fetchProfile()
+    } catch {
+      auth.clear()
+      return { path: '/login', query: { redirect: to.fullPath } }
+    }
+  }
+  return true
+})
+
+export default router

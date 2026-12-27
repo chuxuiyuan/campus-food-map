@@ -1,0 +1,71 @@
+{
+  "name": "校园美食地图",
+  "appid": "__UNI__000000",
+  "description": "校园美食地图 v0.2.0-test 用户端：原生 UniApp 页面，通过 uni.request 访问 NestJS API，支持本地缓存与离线读取",
+  "versionName": "v0.2.0-test",
+  "versionCode": "200",
+  "transformPx": false,
+  "app-plus": {
+    "usingComponents": true,
+    "nvueStyleCompiler": "uni-app",
+    "compilerVersion": 3,
+    "splashscreen": {
+      "alwaysShowBeforeRender": true,
+      "waiting": true,
+      "autoclose": true,
+      "delay": 0
+    },
+    "modules": {},
+    "distribute": {
+      "android": {
+        "permissions": [
+          "<uses-permission android:name=\"android.permission.INTERNET\"/>"
+        ],
+        "abiFilters": [
+          "armeabi-v7a",
+          "arm64-v8a"
+        ],
+        "minSdkVersion": 23,
+        "targetSdkVersion": 34,
+        "usesCleartextTraffic": false
+      },
+      "icons": {
+        "android": {
+          "mdpi": "static/icon-mdpi.png",
+          "hdpi": "static/icon-hdpi.png",
+          "xhdpi": "static/icon-xhdpi.png",
+          "xxhdpi": "static/icon-xxhdpi.png",
+          "xxxhdpi": "static/icon-xxxhdpi.png"
+        }
+      },
+      "apple": {},
+      "splashscreen": {
+        "androidStyle": "default",
+        "android": {
+          "hdpi": "static/splash-hdpi.png",
+          "xhdpi": "static/splash-xhdpi.png",
+          "xxhdpi": "static/splash-xxhdpi.png"
+        }
+      }
+    },
+    "screenOrientation": [
+      "portrait-primary"
+    ],
+    "statusbar": {
+      "style": "dark"
+    }
+  },
+  "h5": {
+    "title": "校园美食地图",
+    "router": {
+      "mode": "hash",
+      "base": "./"
+    },
+    "domain": "",
+    "devServer": {
+      "https": false,
+      "port": 5174
+    }
+  },
+  "vueVersion": "3"
+}

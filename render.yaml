@@ -1,0 +1,45 @@
+# 校园美食地图 v0.2.0-test · Render Blueprint
+# 用法：Render Dashboard -> New -> Blueprint -> 选择 GitHub 仓库；或手动按本文件逐项填写。
+# 说明：
+#   - 服务只部署 server/ 目录，构建命令 npm install && npm run build，启动命令 node dist/main.js
+#   - 生产环境 synchronize 固定为 false，表结构由 Supabase SQL 维护
+#   - DATABASE_URL / CORS_ORIGIN / ADMIN_PASSWORD 等敏感值标记为 sync: false，
+#     在 Render 控制台填写，不写入仓库
+services:
+  - type: web
+    name: campus-food-map-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    # --include=dev 确保 NODE_ENV=production 时仍安装 typescript 等 devDependencies 以执行 tsc
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: node dist/main.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CORS_ORIGIN
+        sync: false
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: UPLOAD_DIR
+        value: uploads
+      - key: MAX_FILE_SIZE
+        value: "5242880"
+      - key: SWAGGER_ENABLED
+        value: "false"
+      # 可选：不填时上传接口会使用 Render 自动提供的 RENDER_EXTERNAL_URL
+      # - key: PUBLIC_BASE_URL
+      #   sync: false

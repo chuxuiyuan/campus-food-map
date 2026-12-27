@@ -1,0 +1,109 @@
+-- 校园美食地图 v0.2.0-test · 正式建表 SQL（PostgreSQL 14+ / Supabase）
+-- 用法：Supabase Dashboard -> SQL Editor -> New query -> 粘贴本文件全部内容执行；可重复执行。
+-- 说明：
+--   1. 包含 admins / categories / shops / dishes / rankings / ranking_items 六张表；
+--      rankings / ranking_items 为 v0.3 榜单预留，v0.2 不开放页面与接口。
+--   2. 不包含任何管理员账号或密码；管理员由后端首次启动时读取 ADMIN_USERNAME / ADMIN_PASSWORD
+--      并以 bcrypt（cost 10）哈希写入 admins，切勿在公开 SQL 中写入明文或哈希密码。
+--   3. 示例分类与店铺见 server/sql/seed-demo.sql。
+--   4. 应用侧 synchronize 固定为 false；表结构由本 SQL 或 TypeORM 迁移维护。
+
+CREATE OR REPLACE FUNCTION set_updated_at() RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TABLE IF NOT EXISTS admins (
+  id            SERIAL PRIMARY KEY,
+  username      VARCHAR(50)  NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  role          VARCHAR(20)  NOT NULL DEFAULT 'admin'
+                CHECK (role IN ('admin', 'super_admin')),
+  created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS categories (
+  id         SERIAL PRIMARY KEY,
+  name       VARCHAR(50)  NOT NULL UNIQUE,
+  icon       VARCHAR(255) NOT NULL DEFAULT '',
+  sort       INT          NOT NULL DEFAULT 0,
+  status     VARCHAR(20)  NOT NULL DEFAULT 'active'
+             CHECK (status IN ('active', 'inactive')),
+  created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS shops (
+  id             SERIAL PRIMARY KEY,
+  name           VARCHAR(100)   NOT NULL,
+  category_id    INT            NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+  location       VARCHAR(200)   NOT NULL DEFAULT '',
+  price          NUMERIC(8, 2)  NOT NULL DEFAULT 0 CHECK (price >= 0),
+  rating         NUMERIC(2, 1)  NOT NULL DEFAULT 0 CHECK (rating >= 0 AND rating <= 5),
+  business_hours VARCHAR(100)   NOT NULL DEFAULT '',
+  tags           TEXT[]         NOT NULL DEFAULT '{}',
+  description    TEXT           NOT NULL DEFAULT '',
+  image_url      VARCHAR(500)   NOT NULL DEFAULT '',
+  status         VARCHAR(20)    NOT NULL DEFAULT 'pending'
+                 CHECK (status IN ('pending', 'published', 'offline')),
+  created_at     TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+  updated_at     TIMESTAMPTZ    NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_shops_status_category ON shops (status, category_id);
+CREATE INDEX IF NOT EXISTS idx_shops_category ON shops (category_id);
+CREATE INDEX IF NOT EXISTS idx_shops_created_at ON shops (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS dishes (
+  id          SERIAL PRIMARY KEY,
+  shop_id     INT           NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  name        VARCHAR(100)  NOT NULL,
+  price       NUMERIC(8, 2) NOT NULL DEFAULT 0 CHECK (price >= 0),
+  description TEXT          NOT NULL DEFAULT '',
+  sort        INT           NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_dishes_shop_id ON dishes (shop_id);
+
+CREATE TABLE IF NOT EXISTS rankings (
+  id           SERIAL PRIMARY KEY,
+  title        VARCHAR(100) NOT NULL,
+  type         VARCHAR(50)  NOT NULL DEFAULT '',
+  cover_url    VARCHAR(500) NOT NULL DEFAULT '',
+  description  TEXT         NOT NULL DEFAULT '',
+  status       VARCHAR(20)  NOT NULL DEFAULT 'draft'
+               CHECK (status IN ('draft', 'published', 'offline')),
+  published_at TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  updated_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_rankings_status_published ON rankings (status, published_at DESC);
+
+CREATE TABLE IF NOT EXISTS ranking_items (
+  id         SERIAL PRIMARY KEY,
+  ranking_id INT  NOT NULL REFERENCES rankings(id) ON DELETE CASCADE,
+  shop_id    INT  NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  sort       INT  NOT NULL DEFAULT 0,
+  reason     TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_ranking_shop UNIQUE (ranking_id, shop_id)
+);
+CREATE INDEX IF NOT EXISTS idx_ranking_items_ranking_sort ON ranking_items (ranking_id, sort);
+
+-- 触发器先删后建，便于在 Supabase SQL Editor 重复执行
+DROP TRIGGER IF EXISTS trg_admins_updated_at ON admins;
+CREATE TRIGGER trg_admins_updated_at BEFORE UPDATE ON admins
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_categories_updated_at ON categories;
+CREATE TRIGGER trg_categories_updated_at BEFORE UPDATE ON categories
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_shops_updated_at ON shops;
+CREATE TRIGGER trg_shops_updated_at BEFORE UPDATE ON shops
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_rankings_updated_at ON rankings;
+CREATE TRIGGER trg_rankings_updated_at BEFORE UPDATE ON rankings
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
