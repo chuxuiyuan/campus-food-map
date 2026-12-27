@@ -129,7 +129,7 @@ VITE_API_BASE_URL=https://api.example.com/api npm run build   # 产物 admin/dis
 
 1. HBuilderX → 文件 → 导入 → 从本地目录导入 → 选择 **`campus-food-map/app`** 整个目录（这是 UniApp CLI 工程，`package.json` 与 `src/` 同级；不要只导入 `src`）
 2. 如目录中没有 `node_modules`，先在 `app/` 执行 `npm install`（HBuilderX 可识别项目自带编译器）
-3. 打开 `app/src/manifest.json` → 基础配置 → 点击「重新获取 AppID」（当前 `__UNI__000000` 为占位值，真机运行/云打包前必须替换为 DCloud 分配的真实 AppID）
+3. 打开 `app/src/manifest.json` → 基础配置 → 查看/重新获取 AppID（当前已配置真实 AppID `__UNI__EE3DA10`）
 
 ### 3. 配置开发环境接口
 
@@ -157,7 +157,7 @@ VITE_API_BASE_URL=https://api.example.com/api npm run build   # 产物 admin/dis
 |---|---|---|
 | 应用名称 | `app/src/manifest.json` → `name` | 校园美食地图 |
 | 版本 | `versionName` / `versionCode` | 当前 `v0.2.0-test` / `200` |
-| AppID | `manifest.json` → `appid` | 当前为占位值 `__UNI__000000`，打包前必须在 HBuilderX 登录后「重新获取 AppID」 |
+| AppID | `manifest.json` → `appid` | 已配置真实 AppID `__UNI__EE3DA10`（更换 DCloud 账号时需重新获取） |
 | 正式接口地址 | `app/.env.production` | 必须为 HTTPS 线上域名；当前已配置 `https://campus-food-map-api-production.up.railway.app/api`（线上 20 项测试已通过） |
 | 图标 / 启动页 | `app/src/static/` | 已配置 `icon-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi.png` 与 `splash-hdpi/xhdpi/xxhdpi.png` |
 | 明文 HTTP | `manifest.json` → `app-plus.distribute.android.usesCleartextTraffic` | `false`（仅允许 HTTPS；开发调试使用标准基座与 `.env.development`） |

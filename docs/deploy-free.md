@@ -463,7 +463,7 @@ VITE_API_BASE_URL=https://<你的 Render 服务>.onrender.com/api
    - 仅配置 `android.permission.INTERNET`（无存储等无关权限）；
    - `app-plus.distribute.android.usesCleartextTraffic` 为 `false`（正式测试包仅允许 HTTPS；开发调试使用标准基座 + `.env.development`）；
    - `versionName` 为 `v0.2.0-test`，`versionCode` 为 `200`；
-   - `appid` 目前是占位值 `__UNI__000000`，**必须在 HBuilderX 中重新获取 AppID** 后才能云打包。
+   - `appid` 已配置真实值 `__UNI__EE3DA10`；更换 DCloud 账号时需在 HBuilderX 中重新获取 AppID 后再云打包。
 5. 正式包运行时也会强制 HTTPS：`app/src/api/request.js` 在正式构建（`import.meta.env.PROD`）中会忽略非 HTTPS 接口地址，设置页也不允许保存 `http://`（开发调试模式才允许填写局域网地址）。
 6. 全局检查源码无以下内容：
 

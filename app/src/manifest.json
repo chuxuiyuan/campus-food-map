@@ -1,6 +1,6 @@
 {
   "name": "校园美食地图",
-  "appid": "__UNI__000000",
+  "appid": "__UNI__EE3DA10",
   "description": "校园美食地图 v0.2.0-test 用户端：原生 UniApp 页面，通过 uni.request 访问 NestJS API，支持本地缓存与离线读取",
   "versionName": "v0.2.0-test",
   "versionCode": "200",

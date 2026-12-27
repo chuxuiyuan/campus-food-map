@@ -106,7 +106,7 @@ npm run build:h5              # 产物 app/dist/build/h5/
 
 1. 手机开启「开发者选项 → USB 调试」，USB 连接电脑（或同一 Wi-Fi），与后端电脑处于同一局域网
 2. HBuilderX → 文件 → 导入 → 从本地目录导入 → 选择 `campus-food-map/app`（整个目录，不是 `src`）
-3. 打开 `app/src/manifest.json` → 基础配置 → 重新获取 AppID（替换占位值 `__UNI__000000`）
+3. 打开 `app/src/manifest.json` → 基础配置 → 查看 AppID（当前已配置真实 AppID `__UNI__EE3DA10`；更换 DCloud 账号时需重新获取）
 4. 确认 `app/.env.development`（由 `.env.development.example` 复制）的 `VITE_API_BASE_URL` 为 `http://<电脑局域网IP>:3000/api`；手机浏览器访问 `http://<电脑IP>:3000/api/health` 应返回 `{"code":0,"message":"ok","data":{"status":"ok",...}}`
 5. HBuilderX → 运行 → 运行到手机或模拟器 → 选择 Android 设备（运行到 Android App 基座），首次会自动安装调试基座
 6. 真机页面为原生 UniApp 页面，首页为 `pages/index/index`；数据由 `uni.request` 请求 NestJS API，成功后显示 8 家线上店铺

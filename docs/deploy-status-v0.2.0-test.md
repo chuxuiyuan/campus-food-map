@@ -1,7 +1,7 @@
 # 校园美食地图 v0.2.0-test · 部署与打包执行记录
 
 > 首次执行：2026-12-28 02:40（UTC+8）｜最近更新：2026-12-28 04:15（UTC+8）
-> 结论：**线上部署与 20 项线上测试已全部通过**（接口 17/17、管理后台 7/7、H5 14/14）。后端原定 Render 因所有服务类型/区域均要求绑定信用卡（`402 Payment information is required`），在用户明确「不想绑卡」后改用 **Railway 免费实例（新加坡 `asia-southeast1`）**，其余仍为 Supabase + Cloudflare Pages。数据库当前仍使用 Supabase `eu-west-1` 项目；新加坡新项目因当前 Access Token 无建项目权限（403）尚未创建，待用户在 Dashboard 手动创建后切换。**APK 云打包尚未执行**，仅缺 DCloud 账号登录与真实 AppID；「线上测试全部通过」这一前置条件已满足。
+> 结论：**线上部署与 20 项线上测试已全部通过**（接口 17/17、管理后台 7/7、H5 14/14）。后端原定 Render 因所有服务类型/区域均要求绑定信用卡（`402 Payment information is required`），在用户明确「不想绑卡」后改用 **Railway 免费实例（新加坡 `asia-southeast1`）**，其余仍为 Supabase + Cloudflare Pages。数据库当前仍使用 Supabase `eu-west-1` 项目；新加坡新项目因当前 Access Token 无建项目权限（403）尚未创建，待用户在 Dashboard 手动创建后切换。真实 AppID 已配置为 `__UNI__EE3DA10`；**APK 云打包尚未执行**，当前仅缺 DCloud 账号在 HBuilderX 中的登录；「线上测试全部通过」这一前置条件已满足。
 
 ## 一、线上地址与云端资源
 
@@ -110,7 +110,7 @@
 
 | 事项 | 当前状态 | 需要的操作 |
 |---|---|---|
-| **APK 云打包** | 未执行；线上测试前置已满足 | 需 **DCloud 账号登录**（HBuilderX 发行或 CLI `cli pack`）与 **真实 AppID**（在 HBuilderX 导入 `app/` 后「重新获取 AppID」，替换 `__UNI__000000`）。版本 `0.2.0` / `v0.2.0-test`（`versionCode 200`），Android、公共测试证书、**原生 App 云打包**（禁止网页打包）；`pages.json` 第一页为 `pages/index/index`，权限仅 `INTERNET`，`usesCleartextTraffic=false`，接口为 Railway HTTPS。打包后用真实 Android 设备卸载旧版再安装，测试登录/列表/详情/分类/收藏/断网缓存，并确认无 `127.0.0.1/index.html` 或 `ERR_HTTP_RESPONSE_CODE_FAILURE` |
+| **APK 云打包** | 未执行；仅缺 DCloud 登录 | 真实 AppID 已配置为 `__UNI__EE3DA10`，HBuilderX 5.39 已安装并导入 `app/`，但 `cli user info` 为空、`cli pack` 返回 `user not login`；需提供 DCloud 账号密码（或扫码/短信验证）完成登录。版本 `0.2.0` / `v0.2.0-test`（`versionCode 200`），Android、公共测试证书、**原生 App 云打包**（禁止网页打包）；`pages.json` 第一页为 `pages/index/index`，权限仅 `INTERNET`，`usesCleartextTraffic=false`，接口为 Railway HTTPS。打包后用真实 Android 设备卸载旧版再安装，测试登录/列表/详情/分类/收藏/断网缓存，并确认无 `127.0.0.1/index.html` 或 `ERR_HTTP_RESPONSE_CODE_FAILURE` |
 | **Supabase 新加坡项目** | 未创建；当前仍为 `eu-west-1` | 当前 Access Token 调 `GET /v1/projects` 仅能看到旧项目，`POST /v1/projects` 返回 403（缺建项目权限）。需在 Dashboard 手动新建：Project name `campus-food-map`，Database Password（会话内已生成，未入库），Region `Southeast Asia (Singapore)` / `ap-southeast-1`，Plan `Free`；创建后执行 `server/sql/schema.sql` → `seed-demo.sql` → `schema.sql`，更新 Railway `DATABASE_URL` 为新项目 Session pooler（`aws-1-ap-southeast-1.pooler.supabase.com:5432`，`?sslmode=require`）并重部署，再用生产模式验证登录与接口；确认无误后再决定删除旧 `eu-west-1` 项目 |
 | 图片持久化 | 本地磁盘（Railway 无持久卷） | 重新部署会丢失已上传图片；正式阶段接 Supabase Storage |
 | 榜单功能 | 仅建表 `rankings` / `ranking_items` | v0.3 开发，当前无榜单页面 |
@@ -126,9 +126,9 @@
 6. **管理后台测试结果**：7/7 通过。
 7. **H5 测试结果**：14/14 通过。
 8. **线上错误信息**：正常流程无接口/脚本错误；仅 DCloud 统计请求在无头测试中被拦截。
-9. **APK 下载地址**：尚未产出（缺 DCloud 登录与真实 AppID）。
+9. **APK 下载地址**：尚未产出（AppID 已配置 `__UNI__EE3DA10`，仅缺 DCloud 登录）。
 10. **APK 安装测试结果**：未执行（依赖第 9 项）。
 11. **web-view / 127.0.0.1 / localhost / 41485**：页面与源码均无违规使用；构建产物仅运行时/依赖内部字面量，详见第二节与第三节「4. 静态检查（构建产物）」。`app/src/pages/settings/settings.vue` 输入框占位文案仍为示例域名（非实际请求地址）。
-12. **当前版本**：`v0.2.0-test`（`versionCode 200`）。
+12. **当前版本**：`v0.2.0-test`（`versionCode 200`，AppID `__UNI__EE3DA10`）。
 13. **尚未完成的功能**：APK 云打包与真机验收、Supabase 新加坡迁移、图片持久化（Supabase Storage）、榜单页面（v0.3）。
-14. **下一项任务**：获取 DCloud 登录与 AppID 完成 APK 原生云打包与真机安装测试；随后完成新加坡 Supabase 迁移与图片存储。
+14. **下一项任务**：提供 DCloud 登录完成 APK 原生云打包与真机安装测试；随后完成新加坡 Supabase 迁移与图片存储。
