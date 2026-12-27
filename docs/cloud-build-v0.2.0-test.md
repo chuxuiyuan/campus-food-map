@@ -1,5 +1,7 @@
 # 校园美食地图 v0.2.0-test · Android 云打包执行报告
 
+> **状态更新（2026-12-28 04:15 UTC+8）**：线上部署与 20 项线上测试现已全部通过（接口 17/17、管理后台 7/7、H5 14/14），后端为 Railway 新加坡节点 `https://campus-food-map-api-production.up.railway.app`，`app/.env.production` 已写入该 HTTPS 接口。APK 仍未产出，当前仅剩 **DCloud 账号登录** 与 **真实 AppID（替换 `__UNI__000000`）** 两项输入；最新进度与交付状态以 [`docs/deploy-status-v0.2.0-test.md`](deploy-status-v0.2.0-test.md) 为准，下方 02:05 的检查记录中关于「占位接口域名 / 未上线」的描述为当时状态。
+
 > 执行时间：2026-12-28 02:05:40（UTC+8）
 > 目标版本：`0.2.0` / 版本名称 `v0.2.0-test` / `versionCode 200`
 > 打包方式：HBuilderX 5.39 Linux CLI（`cli pack`），Android、DCloud 公共测试证书、正式测试包（非自定义调试基座）

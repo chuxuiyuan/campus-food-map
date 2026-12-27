@@ -1,5 +1,7 @@
 # 校园美食地图 · 免费云部署手册（deploy-free）
 
+> **当前线上实际部署说明（2026-12-28 更新）**：v0.2.0-test 已上线并通过 20 项线上测试。由于 Render 创建 Web Service 强制要求绑定信用卡（`402 Payment information is required`），后端已改用**无需绑卡的 Railway 免费实例**（新加坡 `asia-southeast1`），其余仍为 Supabase + Cloudflare Pages。实际线上地址：管理后台 <https://campus-food-map-admin.pages.dev>、H5 <https://campus-food-map-h5.pages.dev>、后端 <https://campus-food-map-api-production.up.railway.app>。Railway 部署、环境变量与测试结果见 [`docs/deploy-status-v0.2.0-test.md`](deploy-status-v0.2.0-test.md)；本手册保留为 Render 方案参考（`render.yaml` 仍可作为备用蓝图）。
+
 > 版本：v0.2.0-test（versionCode 200；已包含 v0.2.1 修复）
 > 项目：校园美食地图
 > 适用方案：GitHub 保存代码 · Supabase PostgreSQL · Render 免费 Web Service · Cloudflare Pages（H5 / 管理后台独立站点）· HBuilderX 云打包 APK

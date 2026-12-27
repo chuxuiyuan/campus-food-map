@@ -158,7 +158,7 @@ VITE_API_BASE_URL=https://api.example.com/api npm run build   # 产物 admin/dis
 | 应用名称 | `app/src/manifest.json` → `name` | 校园美食地图 |
 | 版本 | `versionName` / `versionCode` | 当前 `v0.2.0-test` / `200` |
 | AppID | `manifest.json` → `appid` | 当前为占位值 `__UNI__000000`，打包前必须在 HBuilderX 登录后「重新获取 AppID」 |
-| 正式接口地址 | `app/.env.production` | 必须为 HTTPS 线上域名；当前占位 `https://your-backend.onrender.com/api` 打包前须替换 |
+| 正式接口地址 | `app/.env.production` | 必须为 HTTPS 线上域名；当前已配置 `https://campus-food-map-api-production.up.railway.app/api`（线上 20 项测试已通过） |
 | 图标 / 启动页 | `app/src/static/` | 已配置 `icon-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi.png` 与 `splash-hdpi/xhdpi/xxhdpi.png` |
 | 明文 HTTP | `manifest.json` → `app-plus.distribute.android.usesCleartextTraffic` | `false`（仅允许 HTTPS；开发调试使用标准基座与 `.env.development`） |
 | 权限 | `manifest.json` → `app-plus.distribute.android.permissions` | 仅 `INTERNET` |

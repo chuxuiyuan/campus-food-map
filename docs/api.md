@@ -271,7 +271,7 @@
 1. 用户端为**原生 UniApp 页面**（首页 `pages/index/index`），不使用 `<web-view>`、不加载任何本地 `index.html`；所有数据通过 `uni.request` 请求 NestJS API。
 2. `baseUrl` 优先级：设置页保存的接口地址 > 环境变量 `VITE_API_BASE_URL` > 未配置（不硬编码 `localhost`/`127.0.0.1`，直接回退缓存 / 示例数据）。
    - 开发环境：`app/.env.development`（由 `.env.development.example` 复制，不入库）或 `.env.local` 填写电脑局域网 IP，如 `http://192.168.1.100:3000/api`；
-   - 正式环境：`app/.env.production` 或 Cloudflare Pages 环境变量填写 Render 的 HTTPS 地址，如 `https://your-backend.onrender.com/api`；生产构建会校验 HTTPS 且拒绝 `localhost` / `127.0.0.1`；
+   - 正式环境：`app/.env.production` 或 Cloudflare Pages 环境变量填写线上后端的 HTTPS 地址（当前为 `https://campus-food-map-api-production.up.railway.app/api`）；生产构建会校验 HTTPS 且拒绝 `localhost` / `127.0.0.1`；
    - 只填协议 + 主机 + 端口时自动补 `/api`；未配置时请求立即失败并走离线回退。
 3. 启动时 `GET /api/shops?pageSize=100&sort=default&order=desc`（服务端单页上限 100，超过 100 家时按 `page` 自动翻页取全量），同时请求 `GET /api/categories` 缓存分类名（`campus_food_categories`）：
    - 成功：写入本地缓存（`campus_food_shops`）与元信息 `campus_food_meta`（`source='api'`、`syncedAt`、`apiBase`）；

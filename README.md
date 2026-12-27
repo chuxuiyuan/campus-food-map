@@ -12,7 +12,12 @@
 
 > **v0.2.0-test 打包基线说明（含 v0.2.1 修复）**：移除了 v0.1/v0.2 初版中基于 WebView + 本地 HTTP 服务的 Android 壳工程（它会加载 `http://127.0.0.1:<随机端口>/index.html`，导致 `net::ERR_HTTP_RESPONSE_CODE_FAILURE`）。当前 `app/` 是纯 UniApp 原生工程：首页为 `pages/index/index`，没有 `<web-view>`，数据通过 `uni.request` 访问 NestJS API；接口地址全部由环境变量配置。Android 安装包请使用 HBuilderX 真机运行或云打包生成（见下文与 `docs/deploy.md`）。
 >
-> **免费云部署（v0.2）**：GitHub → Supabase PostgreSQL → Render（NestJS）→ Cloudflare Pages（管理后台 / H5 两个独立站点）的完整步骤、环境变量示例、CORS 配置、`_redirects` 与部署检查清单见 [`docs/deploy-free.md`](docs/deploy-free.md)。仓库已内置可直接使用的 `server/sql/schema.sql`、`server/sql/seed-demo.sql` 与 `render.yaml`；本地验证结果与云端凭据阻塞记录见 [`docs/deploy-status-v0.2.0-test.md`](docs/deploy-status-v0.2.0-test.md)。
+> **线上部署（v0.2.0-test，已验收）**：GitHub 公开仓库 → Supabase PostgreSQL → Railway（NestJS，新加坡 `asia-southeast1`）→ Cloudflare Pages（管理后台 / H5 两个独立站点）。线上地址：
+> - 管理后台 <https://campus-food-map-admin.pages.dev>
+> - 用户端 H5 <https://campus-food-map-h5.pages.dev>
+> - 后端 API <https://campus-food-map-api-production.up.railway.app>（健康检查 `/health`）
+>
+> 原计划使用 Render，但其创建服务强制绑定信用卡（`402 Payment information is required`），故后端改用无需绑卡的 Railway；仓库内 `render.yaml` 保留作备用蓝图。完整的线上 20 项测试结果（接口 17/17、管理后台 7/7、H5 14/14）、环境变量与剩余阻塞（APK 云打包需 DCloud 登录与真实 AppID）见 [`docs/deploy-status-v0.2.0-test.md`](docs/deploy-status-v0.2.0-test.md)。`docs/deploy-free.md` 仍保留 Render 版免费部署步骤作为参考。
 
 ## 本地运行步骤
 
@@ -47,7 +52,7 @@ npm run seed                  # 初始化管理员、8 个分类、10 家示例�
 npm run start:dev             # 启动 http://localhost:3000/api
 ```
 
-- 健康检查：`GET /health`（根路径，Render 探活）返回 `{ status: 'ok', service, version, time }`；`GET /api/health` 返回统一结构 `{ code, message, data }`
+- 健康检查：`GET /health`（根路径，云平台探活）返回 `{ status: 'ok', service, version, time }`；`GET /api/health` 返回统一结构 `{ code, message, data }`
 - Swagger UI：<http://localhost:3000/api/docs>（旧 `/docs` 会重定向到 `/api/docs`；右上角 Authorize 填登录返回的 `token` 即可调试管理接口），OpenAPI JSON：`/api/docs-json`；是否开放由 `SWAGGER_ENABLED` 控制，生产默认关闭
 - 生产构建：`npm run build && npm run start:prod`（`synchronize` 固定为 `false`，使用迁移）
 - 上传文件写入 `server/uploads/YYYYMM/`，通过 `http://localhost:3000/uploads/...` 访问；单张上限由 `MAX_FILE_SIZE` 配置，默认且最大 5MB
@@ -74,7 +79,7 @@ npm run dev                   # http://localhost:5173
 | 文件                                                          | 何时生效                              | 说明                                                          |
 | ----------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------- |
 | `app/.env.development`（由 `.env.development.example` 复制，不入库） | `npm run dev:h5` / HBuilderX 真机运行 | 开发环境，填**电脑局域网 IP**，如 `http://192.168.1.100:3000/api`        |
-| `app/.env.production`                                       | `npm run build:h5` / 云打包发行        | 正式环境，**必须 HTTPS**，如 `https://your-backend.onrender.com/api` |
+| `app/.env.production`                                       | `npm run build:h5` / 云打包发行        | 正式环境，**必须 HTTPS**；当前为 `https://campus-food-map-api-production.up.railway.app/api` |
 | `app/.env.local`（自行创建，不入库）                                  | 当前机器所有模式                          | 覆盖上述值，适合临时切换接口地址；生产构建前不要保留局域网 HTTP 地址                       |
 
 
@@ -108,7 +113,7 @@ npm run build:h5              # 产物 app/dist/build/h5/
 
 **Android 云打包（DCloud 公共测试证书）**
 
-1. 修改 `app/.env.production`：线上包填 Render 的 HTTPS 地址（如 `https://your-backend.onrender.com/api`）；生产构建会强制校验 HTTPS，`localhost` / `127.0.0.1` 与局域网 HTTP 地址会被拦截
+1. 修改 `app/.env.production`：线上包填线上 HTTPS 地址（当前为 `https://campus-food-map-api-production.up.railway.app/api`）；生产构建会强制校验 HTTPS，`localhost` / `127.0.0.1` 与局域网 HTTP 地址会被拦截
 2. `manifest.json` 确认版本（当前 `versionName v0.2.0-test` / `versionCode 200`）、图标与启动页；权限仅保留 `INTERNET`，`usesCleartextTraffic: false`（正式测试包仅允许 HTTPS）
 3. HBuilderX → 发行 → 原生 App-云打包 → 勾选 Android → 证书选择「使用 DCloud 公用测试证书」→ 打包
 4. 下载生成的 APK（可命名为 `campus-food-map-v0.2.0-test.apk`），仅用于测试分发；正式发布请使用自有证书并重新打包
@@ -178,8 +183,8 @@ docker-compose.yml     本地 PostgreSQL 16
 | `docs/database.md`          | PostgreSQL 表结构、索引、触发器与种子数据说明                                                       |
 | `docs/api.md`               | REST 接口清单、响应规范、鉴权与用户端访问策略                                                          |
 | `docs/deploy.md`            | 本地全栈运行、环境变量、H5 部署、真机调试与 HBuilderX 云打包手册                                            |
-| `docs/deploy-free.md`       | 免费云部署：GitHub + Supabase + Render + Cloudflare Pages、环境变量、CORS、`_redirects` 与部署检查清单 |
-| `docs/deploy-status-v0.2.0-test.md` | 部署与打包执行记录：本地验证结果、云平台凭据阻塞项与补齐凭据后的执行步骤 |
+| `docs/deploy-free.md`       | 免费云部署参考：GitHub + Supabase + Render + Cloudflare Pages、环境变量、CORS、`_redirects` 与部署检查清单（当前线上实际使用 Railway） |
+| `docs/deploy-status-v0.2.0-test.md` | 部署与打包执行记录：线上地址、Railway 部署、20 项线上测试结果、未完成项与 APK 阻塞 |
 | `docs/testing.md`           | 测试用例、验收清单与测试记录模板                                                                   |
 | `docs/previews/`            | 用户端与管理后台设计预览截图                                                                     |
 | `docs/CHANGELOG.md`         | 版本更新说明                                                                             |
