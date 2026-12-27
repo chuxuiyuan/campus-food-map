@@ -6,11 +6,11 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
   Unique,
+  UpdateDateColumn,
 } from 'typeorm';
 import { Ranking } from './ranking.entity';
 import { Shop } from '../../shops/entities/shop.entity';
 
-/** v0.3 预留：榜单条目，v0.2 仅建表，不开放接口 */
 @Entity('ranking_items')
 @Unique('uq_ranking_shop', ['rankingId', 'shopId'])
 export class RankingItem {
@@ -20,7 +20,7 @@ export class RankingItem {
   @Column({ name: 'ranking_id', type: 'int' })
   rankingId: number;
 
-  @ManyToOne(() => Ranking, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Ranking, (ranking) => ranking.items, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'ranking_id' })
   ranking: Ranking;
 
@@ -39,4 +39,7 @@ export class RankingItem {
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
 }

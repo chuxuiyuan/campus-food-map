@@ -12,6 +12,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { DataModule } from './data/data.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { RankingsModule } from './rankings/rankings.module';
 import { dataSourceOptions } from './database/data-source';
 import { ShopsModule } from './shops/shops.module';
 import { UploadModule } from './upload/upload.module';
@@ -27,6 +28,7 @@ import { UploadModule } from './upload/upload.module';
     UploadModule,
     DataModule,
     DashboardModule,
+    RankingsModule,
   ],
   controllers: [AppController],
   providers: [

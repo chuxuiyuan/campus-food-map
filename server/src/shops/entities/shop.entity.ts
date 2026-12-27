@@ -8,11 +8,12 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { Admin } from '../../admins/entities/admin.entity';
 import { Category } from '../../categories/entities/category.entity';
 import { numericTransformer } from '../../common/transformers/numeric.transformer';
 import { Dish } from './dish.entity';
 
-export type ShopStatus = 'pending' | 'published' | 'offline';
+export type ShopStatus = 'pending' | 'published' | 'rejected' | 'offline';
 
 @Entity('shops')
 export class Shop {
@@ -64,6 +65,19 @@ export class Shop {
 
   @Column({ type: 'varchar', length: 20, default: 'pending' })
   status: ShopStatus;
+
+  @Column({ name: 'review_note', type: 'text', default: '' })
+  reviewNote: string;
+
+  @Column({ name: 'reviewed_at', type: 'timestamptz', nullable: true })
+  reviewedAt: Date | null;
+
+  @Column({ name: 'reviewed_by', type: 'int', nullable: true })
+  reviewedBy: number | null;
+
+  @ManyToOne(() => Admin, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'reviewed_by' })
+  reviewedByAdmin?: Admin | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

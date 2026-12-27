@@ -1,8 +1,8 @@
--- 校园美食地图 v0.2.0-test · 正式建表 SQL（PostgreSQL 14+ / Supabase）
+-- 校园美食地图 v0.3.0 · 正式建表 SQL（PostgreSQL 14+ / Supabase）
 -- 用法：Supabase Dashboard -> SQL Editor -> New query -> 粘贴本文件全部内容执行；可重复执行。
 -- 说明：
 --   1. 包含 admins / categories / shops / dishes / rankings / ranking_items 六张表；
---      rankings / ranking_items 为 v0.3 榜单预留，v0.2 不开放页面与接口。
+--      v0.3 启用店铺审核（pending / published / rejected / offline）与榜单管理（draft / published / offline）。
 --   2. 不包含任何管理员账号或密码；管理员由后端首次启动时读取 ADMIN_USERNAME / ADMIN_PASSWORD
 --      并以 bcrypt（cost 10）哈希写入 admins，切勿在公开 SQL 中写入明文或哈希密码。
 --   3. 示例分类与店铺见 server/sql/seed-demo.sql。
@@ -48,7 +48,10 @@ CREATE TABLE IF NOT EXISTS shops (
   description    TEXT           NOT NULL DEFAULT '',
   image_url      VARCHAR(500)   NOT NULL DEFAULT '',
   status         VARCHAR(20)    NOT NULL DEFAULT 'pending'
-                 CHECK (status IN ('pending', 'published', 'offline')),
+                 CHECK (status IN ('pending', 'published', 'rejected', 'offline')),
+  review_note    TEXT           NOT NULL DEFAULT '',
+  reviewed_at    TIMESTAMPTZ    NULL,
+  reviewed_by    INT            NULL REFERENCES admins(id) ON DELETE SET NULL,
   created_at     TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
   updated_at     TIMESTAMPTZ    NOT NULL DEFAULT NOW()
 );
@@ -67,18 +70,17 @@ CREATE TABLE IF NOT EXISTS dishes (
 CREATE INDEX IF NOT EXISTS idx_dishes_shop_id ON dishes (shop_id);
 
 CREATE TABLE IF NOT EXISTS rankings (
-  id           SERIAL PRIMARY KEY,
-  title        VARCHAR(100) NOT NULL,
-  type         VARCHAR(50)  NOT NULL DEFAULT '',
-  cover_url    VARCHAR(500) NOT NULL DEFAULT '',
-  description  TEXT         NOT NULL DEFAULT '',
-  status       VARCHAR(20)  NOT NULL DEFAULT 'draft'
-               CHECK (status IN ('draft', 'published', 'offline')),
-  published_at TIMESTAMPTZ,
-  created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-  updated_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+  id          SERIAL PRIMARY KEY,
+  title       VARCHAR(100) NOT NULL,
+  cover_image VARCHAR(500) NOT NULL DEFAULT '',
+  description TEXT         NOT NULL DEFAULT '',
+  status      VARCHAR(20)  NOT NULL DEFAULT 'draft'
+              CHECK (status IN ('draft', 'published', 'offline')),
+  sort        INT          NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_rankings_status_published ON rankings (status, published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_rankings_status_sort ON rankings (status, sort DESC, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS ranking_items (
   id         SERIAL PRIMARY KEY,
@@ -87,6 +89,7 @@ CREATE TABLE IF NOT EXISTS ranking_items (
   sort       INT  NOT NULL DEFAULT 0,
   reason     TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT uq_ranking_shop UNIQUE (ranking_id, shop_id)
 );
 CREATE INDEX IF NOT EXISTS idx_ranking_items_ranking_sort ON ranking_items (ranking_id, sort);
@@ -106,6 +109,10 @@ CREATE TRIGGER trg_shops_updated_at BEFORE UPDATE ON shops
 
 DROP TRIGGER IF EXISTS trg_rankings_updated_at ON rankings;
 CREATE TRIGGER trg_rankings_updated_at BEFORE UPDATE ON rankings
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_ranking_items_updated_at ON ranking_items;
+CREATE TRIGGER trg_ranking_items_updated_at BEFORE UPDATE ON ranking_items
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- Supabase 安全加固：关闭 PostgREST（anon / authenticated）对业务表的直接访问；

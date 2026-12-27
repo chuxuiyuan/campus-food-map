@@ -39,5 +39,6 @@ export const ICON_PATHS = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   shield: '<path d="M12 3.5 19 6v5.4c0 4.4-2.8 7.6-7 9.1-4.2-1.5-7-4.7-7-9.1V6l7-2.5Z"/><path d="m9 12 2.2 2.2L15.2 10"/>',
   file: '<path d="M6.5 3.5h7l4 4v13h-11v-17Z"/><path d="M13.5 3.5v4h4"/><path d="M9 12h6M9 15.5h6"/>',
-  move: '<path d="M8 7h11M8 12h11M8 17h11"/><circle cx="4.5" cy="7" r="0.8"/><circle cx="4.5" cy="12" r="0.8"/><circle cx="4.5" cy="17" r="0.8"/>'
+  move: '<path d="M8 7h11M8 12h11M8 17h11"/><circle cx="4.5" cy="7" r="0.8"/><circle cx="4.5" cy="12" r="0.8"/><circle cx="4.5" cy="17" r="0.8"/>',
+  award: '<circle cx="12" cy="9" r="5"/><path d="M8.6 13.4 7 21l5-2.6L17 21l-1.6-7.6"/><path d="m10.2 9 1.3 1.3 2.4-2.5"/>'
 }

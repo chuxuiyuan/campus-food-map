@@ -1,8 +1,10 @@
 # 校园美食地图 · 免费云部署手册（deploy-free）
 
-> **当前线上实际部署说明（2026-12-28 更新）**：v0.2.0-test 已上线并通过 20 项线上测试。由于 Render 创建 Web Service 强制要求绑定信用卡（`402 Payment information is required`），后端已改用**无需绑卡的 Railway 免费实例**（新加坡 `asia-southeast1`），其余仍为 Supabase + Cloudflare Pages。实际线上地址：管理后台 <https://campus-food-map-admin.pages.dev>、H5 <https://campus-food-map-h5.pages.dev>、后端 <https://campus-food-map-api-production.up.railway.app>。Railway 部署、环境变量与测试结果见 [`docs/deploy-status-v0.2.0-test.md`](deploy-status-v0.2.0-test.md)；本手册保留为 Render 方案参考（`render.yaml` 仍可作为备用蓝图）。
+> **v0.3.0 部署说明（2026-12-28 更新）**：本版本新增**店铺后台审核**（`pending / published / rejected / offline`）与**榜单管理系统**（`draft / published / offline`）。从 v0.2 升级必须先在 Supabase 执行正式迁移 SQL `server/sql/migrations/20261228_v0_3_0_shop_review_and_rankings.sql`（或执行新版 `server/sql/schema.sql`），再重新部署 Railway 后端、管理后台与 H5；上线后依次验证审核接口、榜单接口与管理后台 / H5 页面，全部通过后再云打包 APK。完整步骤见本文末「[十一、v0.3.0 升级部署](#十一v030-升级部署从-v02-到-v03)」。v0.3.0 线上测试结果见 [`docs/deploy-status-v0.3.0.md`](./deploy-status-v0.3.0.md)。
 
-> 版本：v0.2.0-test（versionCode 200；已包含 v0.2.1 修复）
+> **v0.2.0-test 线上部署说明（2026-12-28 更新）**：v0.2.0-test 已上线并通过 20 项线上测试。由于 Render 创建 Web Service 强制要求绑定信用卡（`402 Payment information is required`），后端已改用**无需绑卡的 Railway 免费实例**（新加坡 `asia-southeast1`），其余仍为 Supabase + Cloudflare Pages。实际线上地址：管理后台 <https://campus-food-map-admin.pages.dev>、H5 <https://campus-food-map-h5.pages.dev>、后端 <https://campus-food-map-api-production.up.railway.app>。Railway 部署、环境变量与测试结果见 [`docs/deploy-status-v0.2.0-test.md`](deploy-status-v0.2.0-test.md)；本手册保留为 Render 方案参考（`render.yaml` 仍可作为备用蓝图）。
+
+> 版本：v0.3.0（versionCode 300）
 > 项目：校园美食地图
 > 适用方案：GitHub 保存代码 · Supabase PostgreSQL · Render 免费 Web Service · Cloudflare Pages（H5 / 管理后台独立站点）· HBuilderX 云打包 APK
 > 接口协议：线上统一使用 **HTTPS**
@@ -386,10 +388,11 @@ curl -s -o /dev/null -D - -X OPTIONS \
 按顺序在 `https://<admin项目>.pages.dev` 验证：
 
 1. 打开登录页，使用 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 登录（首次登录后到「修改密码」页修改密码并重新登录）。
-2. 新增店铺 → 保存（默认 `pending`，可在弹窗内切换 `published`）→ 在 Render 的 `/api/shops` 中能查到已上架店铺。
+2. 新增店铺 → 保存（新增**固定为 `pending`**，不会直接公开）→ 在「店铺审核」页查看完整信息后点击「审核通过」→ 在 `/api/shops` 中才能查到该店铺；「驳回」必须填写原因。
 3. 编辑店铺 → 修改名称/价格/推荐菜 → 保存。
 4. 新增图片：在「封面图片」直接粘贴 HTTPS 外链 URL 保存；或测试上传（≤5MB，jpg/jpeg/png/webp）。
-5. 上架 / 下架切换：下架后 `/api/shops` 不再返回该店铺；待审核店铺同样不返回。
+5. 上架 / 下架切换与重新审核：已上架店铺编辑保存后会回到 `pending` 并从 `/api/shops` 隐藏，需重新审核通过；「下架」后 `/api/shops` 不再返回该店铺；待审核 / 已驳回店铺同样不返回。
+5.1. 榜单管理：新建榜单（默认草稿）→ 详情页添加已上架店铺（下拉只列出 `published` 店铺，重复添加会被拒绝）→ 修改推荐理由 / 上移下移 → 发布前检查（标题、至少一个店铺、全部已上架）→ 发布后公开 `/api/rankings` 可见；下线 / 删除前有二次确认。
 6. 分类管理：新增、编辑、排序；有店铺的分类删除会被拒绝（409）。
 7. 退出登录 → 再次访问应跳转登录页。
 8. 在任意页面按 F5 刷新 → 正常显示，不出现 404。
@@ -436,7 +439,8 @@ curl -s -o /dev/null -D - -X OPTIONS \
 2. 分类筛选、关键词搜索、排序正常。
 3. 点击店铺进入详情页，推荐菜、营业时间、标签显示正常。
 4. 断网 / 接口不可达时刷新：显示本地缓存并提示「离线缓存 · 最后同步 …」；清除站点数据后再断网访问：显示内置示例数据。
-5. 设置页 →「设置接口地址」显示当前线上 HTTPS 接口地址；可查看版本 `v0.2.0-test`。
+5. 设置页 →「设置接口地址」显示当前线上 HTTPS 接口地址；可查看版本 `v0.3.0`。
+5.1. 榜单模块：首页显示「校园榜单」（热门 / 最新 / 全部榜单入口）；榜单列表支持下拉刷新、上拉加载；榜单详情展示店铺名称、分类、位置、价格、评分、推荐理由，点击进入店铺详情；断网时读取榜单缓存并提示，无缓存时显示空态而非整页空白。
 6. 手机浏览器（或 DevTools 手机视口）检查：无横向滚动，悬浮胶囊导航与全屏菜单正常。
 7. 收藏、随机推荐、导出收藏 JSON、JSON 导入、清除店铺缓存均正常。
 8. 如页面仍显示示例数据：确认 Cloudflare 构建环境变量已设置并在修改后**重新触发一次部署**（Vite 环境变量在构建期内联）。
@@ -462,8 +466,8 @@ VITE_API_BASE_URL=https://<你的 Render 服务>.onrender.com/api
 4. 检查 `app/src/manifest.json`：
    - 仅配置 `android.permission.INTERNET`（无存储等无关权限）；
    - `app-plus.distribute.android.usesCleartextTraffic` 为 `false`（正式测试包仅允许 HTTPS；开发调试使用标准基座 + `.env.development`）；
-   - `versionName` 为 `v0.2.0-test`，`versionCode` 为 `200`；
-   - `appid` 已配置真实值 `__UNI__EE3DA10`；更换 DCloud 账号时需在 HBuilderX 中重新获取 AppID 后再云打包。
+   - `versionName` 为 `v0.3.0`，`versionCode` 为 `300`（v0.2 时为 `v0.2.0-test` / `200`）；
+   - `appid` 已配置真实值 `__UNI__EE3DA10`；更换 DCloud 账号时需在 HBuilderX 中重新获取 AppID 后再云打包；
 5. 正式包运行时也会强制 HTTPS：`app/src/api/request.js` 在正式构建（`import.meta.env.PROD`）中会忽略非 HTTPS 接口地址，设置页也不允许保存 `http://`（开发调试模式才允许填写局域网地址）。
 6. 全局检查源码无以下内容：
 
@@ -528,6 +532,7 @@ grep -rho "https://[^\"' ]*api" app/dist/build/h5/assets/*.js | sort -u
 
 - [ ] 项目已创建，数据库密码已妥善保存
 - [ ] 六张表已创建（SQL Editor 执行 `docs/database.md` 建表 SQL，或本地 `npm run migration:run`）
+- [ ] **v0.3.0**：已执行迁移 SQL `server/sql/migrations/20261228_v0_3_0_shop_review_and_rankings.sql`，`shops` 新增 `review_note / reviewed_at / reviewed_by`，`rankings` / `ranking_items` 结构与唯一约束 `uq_ranking_shop` 已更新，历史 `published` 店铺保持上架
 - [ ] 管理员未写入公开 SQL；Render 首次启动日志显示已用 bcrypt 创建默认管理员
 - [ ] 已在管理后台修改默认管理员密码
 - [ ] 已执行一次 JSON 导出备份 / `pg_dump` 手动备份
@@ -549,6 +554,8 @@ grep -rho "https://[^\"' ]*api" app/dist/build/h5/assets/*.js | sort -u
 - [ ] 管理员可以登录、退出登录
 - [ ] 新增店铺后公开接口 `/api/shops` 可以查询（状态为 `published`）
 - [ ] 编辑店铺、上架 / 下架正常；下架与待审核店铺不在公开接口显示
+- [ ] **v0.3.0**：店铺审核页可查看待审核 / 已驳回列表、完整信息、通过、驳回（原因必填）、下架、重新提交；已上架店铺编辑提示「修改后需重新审核」并回到待审核；概览显示待审核数量
+- [ ] **v0.3.0**：榜单管理可新建 / 编辑 / 删除、添加（仅已上架店铺）/ 移除店铺、修改推荐理由、上移下移 / 拖拽排序、上传封面、发布前检查、发布 / 下线、状态筛选与标题搜索、列表显示店铺数量
 - [ ] 分类管理正常；有店铺的分类无法删除
 - [ ] 封面支持 HTTPS 外链；上传图片功能正常（注意 Render 免费磁盘重启后上传文件会丢失）
 - [ ] 刷新页面不出现 404（`_redirects` 已部署，hash 路由正常）
@@ -557,6 +564,8 @@ grep -rho "https://[^\"' ]*api" app/dist/build/h5/assets/*.js | sort -u
 
 - [ ] 独立 Pages 项目：Root=`app`，Build=`npm run build:h5`，Output=`dist/build/h5`，环境变量 `VITE_API_BASE_URL` 指向 Render `/api`
 - [ ] 店铺列表、分类筛选、关键词搜索、店铺详情正常
+- [ ] **v0.3.0**：首页「校园榜单」（热门 / 最新 / 入口）、榜单列表（下拉刷新、上拉加载）、榜单详情（推荐理由、点击店铺进详情）正常，只显示已发布榜单与已上架店铺
+- [ ] **v0.3.0**：断网时榜单列表 / 详情读取缓存并提示；无缓存显示空态，不整页空白
 - [ ] 网络异常时读取本地缓存并提示离线；无缓存时显示内置示例数据
 - [ ] 手机端显示正常（无横向滚动、导航与菜单可用）
 - [ ] 设置页显示线上 HTTPS 接口地址与版本号
@@ -607,4 +616,101 @@ grep -rho "https://[^\"' ]*api" app/dist/build/h5/assets/*.js | sort -u
 | H5 构建失败提示「生产构建要求 HTTPS」 | 检查 `.env.production`、`.env.local` 与 Cloudflare 环境变量，全部改为 `https://` 开头；删除残留的局域网 HTTP 配置 |
 | Render 构建报 `tsc: not found` | Build Command 使用 `npm install --include=dev && npm run build` |
 | 上传图片后一段时间地址失效 | Render 免费磁盘不持久化；改用 HTTPS 外链图片，或后续迁移 Supabase Storage |
+
+---
+
+## 十一、v0.3.0 升级部署（从 v0.2 到 v0.3）
+
+> 线上地址沿用：后端 Railway `https://campus-food-map-api-production.up.railway.app`、管理后台 `https://campus-food-map-admin.pages.dev`、H5 `https://campus-food-map-h5.pages.dev`、数据库 Supabase（`DATABASE_URL` 指向的现有项目）。顺序不可颠倒：**先迁移数据库，再部署后端，最后部署两个前端并做线上测试，全部通过后再云打包 APK**。
+
+### 1. 数据库正式迁移（Supabase）
+
+1. 打开 Supabase 控制台 → **SQL Editor → New query**。
+2. 复制仓库 `server/sql/migrations/20261228_v0_3_0_shop_review_and_rankings.sql` 全文执行（等价内容见 `docs/database.md` 第四节；全新库直接执行 `server/sql/schema.sql`）。
+3. 迁移脚本只做增量变更，不插入管理员、不写入任何密码：
+   - `shops` 增加 `review_note`、`reviewed_at`、`reviewed_by` 及外键 `fk_shops_reviewed_by`（`admins(id) ON DELETE SET NULL`）；
+   - 历史 `published` 店铺保持上架，其余历史状态保持不变；
+   - `rankings` 增加 `cover_image`、`sort`、`updated_at`，旧 `type / cover_url / published_at` 数据迁移后清理；
+   - `ranking_items` 增加 `updated_at` 与唯一约束 `uq_ranking_shop (ranking_id, shop_id)`，重复数据先行去重；
+   - 补齐 `set_updated_at` 触发器（`rankings`、`ranking_items`）。
+4. 在 Table Editor 核对 `shops`、`rankings`、`ranking_items` 三张表的新列与索引；公开 SQL 中不写管理员密码。
+5. 迁移前建议先用管理后台「数据与备份 → 导出 JSON」或 `pg_dump` 备份。
+
+```bash
+# 方式二：本地用 psql 执行（连接串使用 Supabase Session pooler）
+psql "postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require" \
+  -f server/sql/migrations/20261228_v0_3_0_shop_review_and_rankings.sql
+```
+
+### 2. 重新部署后端（Railway）
+
+```bash
+cd server
+npm run build                       # 确认编译通过
+railway up --service campus-food-map-api --detach   # 在 server/ 目录上传，沿用已配置的环境变量
+```
+
+- 确认环境变量无新增必填项；`synchronize` 仍固定为 `false`（只走迁移/SQL），生产环境 `SWAGGER_ENABLED` 默认关闭。
+- 部署完成后验证：
+
+```bash
+BACKEND=https://campus-food-map-api-production.up.railway.app
+curl -s "$BACKEND/health"                          # version 应为 "0.3.0"
+curl -s "$BACKEND/api/rankings?page=1&pageSize=10" # {"code":0,...}
+curl -s -o /dev/null -w "%{http_code}\n" "$BACKEND/api/admin/shops?status=pending"  # 未带 Token → 401
+```
+
+### 3. 重新部署管理后台与 H5（Cloudflare Pages）
+
+```bash
+# 管理后台：必须以内联的线上接口地址重新构建（否则 baseURL 会回退为 /api）
+cd admin
+VITE_API_BASE_URL=https://campus-food-map-api-production.up.railway.app/api npm run build
+grep -rl "campus-food-map-api-production.up.railway.app" dist/assets | head -1   # 应能匹配到产物
+
+# H5：读取 app/.env.production（已配置 Railway HTTPS 地址），生产构建校验通过
+cd ../app
+npm run build:h5
+grep -rl "campus-food-map-api-production.up.railway.app" dist/build/h5/assets | head -1
+```
+
+```bash
+# 部署到 Cloudflare Pages（两个独立项目）
+wrangler pages deploy admin/dist --project-name campus-food-map-admin --branch main --commit-dirty=true
+wrangler pages deploy app/dist/build/h5 --project-name campus-food-map-h5 --branch main --commit-dirty=true
+```
+
+- 部署产物应包含 `_redirects`；H5 产物不得出现 `127.0.0.1` / `localhost` / `41485`（`web-view` 仅允许出现在 UniApp 运行时组件名清单中）。
+
+### 4. 线上测试（全部通过后再打包 APK）
+
+| 类别 | 检查要点 | 结果 |
+|---|---|---|
+| 线上接口·审核 | 未登录访问审核接口 401；新增店铺固定 `pending`（带 `status` 400）；待审核店铺不出现在 `/api/shops`；`GET /api/admin/shops?status=pending` 可筛选；驳回原因必填 / 空白 / 超长 400；驳回后公开不可见、管理端显示原因；已驳回店铺编辑后回到 `pending` 并清空原因；`resubmit` 幂等；`approve` 记录审核人与时间、公开可见且重复通过 400；已上架编辑转 `pending` 并从公开隐藏；`offline` 后需 `resubmit` 才能 `approve`；已上架不可直接驳回 400；榜单只能添加 `published` 店铺 | 见 `docs/deploy-status-v0.3.0.md` |
+| 线上接口·榜单 | 管理端全部接口未登录 401；新建默认 `draft`/`sort=0`，直接传 `published` 400；管理列表状态筛选 / 标题搜索 / 分页 / `itemCount`；添加不存在店铺 404、未上架店铺 400、重复添加 400；修改理由与排序；三种批量排序写法；标题为空 / 无店铺 / 含下架店铺发布均 400 且提示原因；发布后公开列表与详情可见（只含已上架店铺、按 `sort` 升序）；下线后公开 404，再发布恢复；删除榜单级联条目；删除店铺同步清理榜单条目；公开列表 `sortBy=sort\|latest` 排序与分页 | 见 `docs/deploy-status-v0.3.0.md` |
+| 线上管理后台 UI | 概览待审核数量 / 榜单统计；店铺审核页 Tab、完整信息、通过确认、驳回原因必填、已驳回显示原因、编辑已上架提示重新审核、下架 / 重新提交 / 删除二次确认；榜单列表店铺数量、状态筛选、标题搜索、新建上传封面、添加店铺下拉仅已上架、上移下移、修改推荐理由、发布前检查、发布 / 下线 / 删除二次确认；Console 与接口无错误 | 见 `docs/deploy-status-v0.3.0.md` |
+| 线上 H5 UI | 首页热门 / 最新 / 入口；榜单列表分页与下拉刷新、上拉加载；详情字段与顺序、推荐理由、点击店铺进详情；断网缓存与 toast；无缓存空态；无 `web-view` / `iframe` / `127.0.0.1` / `localhost` / `41485` / `index.html`；Console 与页面无错误 | 见 `docs/deploy-status-v0.3.0.md` |
+| 数据清理 | 测试用店铺与榜单在测试结束后删除，保留线上历史 8 家已上架店铺与示例分类 | — |
+
+完整命令与逐项输出记录见 [`docs/deploy-status-v0.3.0.md`](./deploy-status-v0.3.0.md)。
+
+### 5. Android APK 云打包（线上测试通过后）
+
+1. 确认 `app/src/manifest.json`：`versionName` 为 `v0.3.0`、`versionCode` 为 `300`、appid `__UNI__EE3DA10`、仅 `INTERNET` 权限、`usesCleartextTraffic: false`、`app/.env.production` 为 Railway HTTPS 地址。
+2. 使用 HBuilderX CLI（无界面环境加 `xvfb-run -a` 与 `LD_LIBRARY_PATH=/opt/HBuilderX`），DCloud 账号需完成**手机号验证**：
+
+```bash
+export LD_LIBRARY_PATH=/opt/HBuilderX
+xvfb-run -a /opt/HBuilderX/cli user info
+# 使用云端证书（DCloud 公用测试证书已下线，改用云端证书 androidpacktype 3）
+xvfb-run -a /opt/HBuilderX/cli pack \
+  --project /workspace/campus-food-map/app \
+  --platform android \
+  --android.packagename com.campus.foodmap \
+  --android.androidpacktype 3 \
+  --ignoreWarnings true
+```
+
+3. 也可在 HBuilderX 图形界面 **发行 → 原生 App-云打包**：平台勾选 Android，证书选择云端证书 / 自有证书，打包类型正式版，提交后等待云端完成并下载 APK。
+4. 安装验收：先卸载旧版（签名不同）；打开后首页为原生 UniApp 页面、能拉取线上 HTTPS 接口、无 `127.0.0.1:41485/index.html`、断网显示缓存、无缓存显示示例数据；首页显示「校园榜单」并可进入榜单列表 / 详情；设置页显示 `v0.3.0` 与线上 HTTPS 接口地址。详见 `docs/cloud-build-v0.2.0-test.md` 与 v0.3.0 部署记录。
 | 首次请求很慢 / 502 | Render 免费实例休眠唤醒需要时间，等待后重试；`curl --max-time 90` 验证 |

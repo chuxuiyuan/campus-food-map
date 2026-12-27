@@ -20,6 +20,27 @@ export function deleteShop(id) {
   return request.delete(`/admin/shops/${id}`)
 }
 
+/** 兼容旧状态接口：published / offline / pending */
 export function updateShopStatus(id, status) {
   return request.patch(`/admin/shops/${id}/status`, { status })
+}
+
+/** 审核通过：pending / rejected → published */
+export function approveShop(id) {
+  return request.patch(`/admin/shops/${id}/approve`)
+}
+
+/** 审核驳回：reviewNote 必填 */
+export function rejectShop(id, reviewNote) {
+  return request.patch(`/admin/shops/${id}/reject`, { reviewNote })
+}
+
+/** 下架：状态变为 offline */
+export function offlineShop(id) {
+  return request.patch(`/admin/shops/${id}/offline`)
+}
+
+/** 重新提交审核：rejected / offline → pending */
+export function resubmitShop(id) {
+  return request.patch(`/admin/shops/${id}/resubmit`)
 }

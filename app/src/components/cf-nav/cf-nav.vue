@@ -88,12 +88,14 @@ const version = APP_VERSION
 
 const items = [
   { key: 'home', label: '首页' },
+  { key: 'rankings', label: '榜单' },
   { key: 'favorite', label: '收藏' },
   { key: 'settings', label: '设置' }
 ]
 
 const ROUTES = {
   home: '/pages/index/index',
+  rankings: '/pages/rankings/index',
   favorite: '/pages/favorite/favorite',
   settings: '/pages/settings/settings'
 }

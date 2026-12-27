@@ -5,7 +5,9 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { AuthAdmin } from '../common/decorators/current-admin.decorator';
 import { Category } from '../categories/entities/category.entity';
+import { RankingItem } from '../rankings/entities/ranking-item.entity';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
 import { Dish } from './entities/dish.entity';
@@ -37,6 +39,9 @@ export class ShopsService {
     const qb = this.shopRepository
       .createQueryBuilder('shop')
       .leftJoinAndSelect('shop.category', 'category');
+    if (!options.onlyPublished) {
+      qb.leftJoinAndSelect('shop.reviewedByAdmin', 'reviewedByAdmin');
+    }
 
     if (options.onlyPublished) {
       qb.andWhere('shop.status = :published', { published: 'published' });
@@ -71,7 +76,9 @@ export class ShopsService {
     const dishMap = await this.loadDishes(shops.map((s) => s.id));
 
     return {
-      list: shops.map((shop) => this.serialize(shop, dishMap.get(shop.id) || [])),
+      list: shops.map((shop) =>
+        this.serialize(shop, dishMap.get(shop.id) || [], !options.onlyPublished),
+      ),
       total,
       page,
       pageSize,
@@ -94,18 +101,12 @@ export class ShopsService {
       throw new NotFoundException('店铺不存在或已下架');
     }
     const dishes = await this.loadDishes([id]);
-    return this.serialize(shop, dishes.get(id) || []);
+    return this.serialize(shop, dishes.get(id) || [], false);
   }
 
   /** 管理端详情 */
   async findOneAdmin(id: number) {
-    const shop = await this.shopRepository.findOne({
-      where: { id },
-      relations: ['category'],
-    });
-    if (!shop) throw new NotFoundException('店铺不存在');
-    const dishes = await this.loadDishes([id]);
-    return this.serialize(shop, dishes.get(id) || []);
+    return this.loadAdminShop(id);
   }
 
   async create(dto: CreateShopDto) {
@@ -120,7 +121,11 @@ export class ShopsService {
       tags: dto.tags ?? [],
       description: dto.description ?? '',
       imageUrl: dto.imageUrl ?? '',
-      status: dto.status ?? 'pending',
+      // 新增店铺一律进入待审核，必须由管理员审核通过后才公开
+      status: 'pending',
+      reviewNote: '',
+      reviewedAt: null,
+      reviewedBy: null,
     });
     const saved = await this.shopRepository.save(shop);
     if (dto.dishes && dto.dishes.length) {
@@ -138,12 +143,18 @@ export class ShopsService {
     return this.findOneAdmin(saved.id);
   }
 
+  /**
+   * 编辑店铺：
+   * - 已通过（published）或已驳回（rejected）的店铺被编辑后重新进入 pending，等待再次审核；
+   * - 编辑内容不会直接改变公开状态；已下架（offline）保持下架，待审核保持待审核。
+   */
   async update(id: number, dto: UpdateShopDto) {
     const shop = await this.shopRepository.findOne({ where: { id } });
     if (!shop) throw new NotFoundException('店铺不存在');
     if (dto.categoryId !== undefined) await this.assertCategory(dto.categoryId);
 
     await this.dataSource.transaction(async (manager) => {
+      const shouldResubmit = shop.status === 'published' || shop.status === 'rejected';
       Object.assign(shop, {
         name: dto.name ?? shop.name,
         categoryId: dto.categoryId ?? shop.categoryId,
@@ -154,8 +165,13 @@ export class ShopsService {
         tags: dto.tags ?? shop.tags,
         description: dto.description ?? shop.description,
         imageUrl: dto.imageUrl ?? shop.imageUrl,
-        status: dto.status ?? shop.status,
       });
+      if (shouldResubmit) {
+        shop.status = 'pending';
+        shop.reviewNote = '';
+        shop.reviewedAt = null;
+        shop.reviewedBy = null;
+      }
       await manager.save(Shop, shop);
       if (dto.dishes !== undefined) {
         await manager.delete(Dish, { shopId: id });
@@ -178,17 +194,84 @@ export class ShopsService {
   }
 
   async remove(id: number) {
-    const result = await this.shopRepository.delete(id);
-    if (!result.affected) throw new NotFoundException('店铺不存在');
+    await this.dataSource.transaction(async (manager) => {
+      const shop = await manager.findOne(Shop, { where: { id } });
+      if (!shop) throw new NotFoundException('店铺不存在');
+      // 删除店铺时同步清理榜单条目（数据库外键同样为 ON DELETE CASCADE）
+      await manager.delete(RankingItem, { shopId: id });
+      await manager.delete(Shop, id);
+    });
     return { deleted: true };
   }
 
-  async updateStatus(id: number, status: ShopStatus) {
-    const shop = await this.shopRepository.findOne({ where: { id } });
-    if (!shop) throw new NotFoundException('店铺不存在');
-    shop.status = status;
+  /** 审核通过：pending / rejected → published，记录 reviewed_at、reviewed_by */
+  async approve(id: number, admin: AuthAdmin) {
+    const shop = await this.findShopOrFail(id);
+    if (shop.status === 'published') {
+      throw new BadRequestException('该店铺已通过审核，无需重复操作');
+    }
+    if (shop.status === 'offline') {
+      throw new BadRequestException('已下架店铺需先重新提交审核，再审核通过');
+    }
+    shop.status = 'published';
+    shop.reviewNote = '';
+    shop.reviewedAt = new Date();
+    shop.reviewedBy = admin.id;
     await this.shopRepository.save(shop);
     return this.findOneAdmin(id);
+  }
+
+  /** 审核驳回：必须填写驳回原因，记录 reviewed_at、reviewed_by */
+  async reject(id: number, admin: AuthAdmin, reviewNote: string) {
+    const note = typeof reviewNote === 'string' ? reviewNote.trim() : '';
+    if (!note) throw new BadRequestException('请填写驳回原因');
+    const shop = await this.findShopOrFail(id);
+    if (shop.status === 'published') {
+      throw new BadRequestException('已上架店铺请先下架，再执行驳回');
+    }
+    if (shop.status === 'offline') {
+      throw new BadRequestException('已下架店铺不能驳回，需先重新提交审核');
+    }
+    shop.status = 'rejected';
+    shop.reviewNote = note;
+    shop.reviewedAt = new Date();
+    shop.reviewedBy = admin.id;
+    await this.shopRepository.save(shop);
+    return this.findOneAdmin(id);
+  }
+
+  /** 下架：状态变为 offline，从公开接口隐藏 */
+  async offline(id: number, admin: AuthAdmin) {
+    const shop = await this.findShopOrFail(id);
+    if (shop.status === 'offline') return this.findOneAdmin(id);
+    shop.status = 'offline';
+    shop.reviewedAt = new Date();
+    shop.reviewedBy = admin.id;
+    await this.shopRepository.save(shop);
+    return this.findOneAdmin(id);
+  }
+
+  /** 重新提交审核：rejected / offline → pending；pending 幂等返回，published 无需提交 */
+  async resubmit(id: number) {
+    const shop = await this.findShopOrFail(id);
+    if (shop.status === 'published') {
+      throw new BadRequestException('已上架店铺无需重新提交审核');
+    }
+    if (shop.status === 'pending') return this.findOneAdmin(id);
+    shop.status = 'pending';
+    shop.reviewNote = '';
+    shop.reviewedAt = null;
+    shop.reviewedBy = null;
+    await this.shopRepository.save(shop);
+    return this.findOneAdmin(id);
+  }
+
+  /** 兼容旧状态接口：published → 审核通过；offline → 下架；pending → 重新提交审核 */
+  async updateStatus(id: number, status: ShopStatus, admin: AuthAdmin) {
+    if (status === 'published') return this.approve(id, admin);
+    if (status === 'offline') return this.offline(id, admin);
+    if (status === 'pending') return this.resubmit(id);
+    throw new BadRequestException('该状态请使用对应的审核接口');
   }
 
   /** 供数据导入使用：按 id 更新或按名称覆盖 */
@@ -211,7 +294,7 @@ export class ShopsService {
       categoryId = created.id;
     }
 
-    const status: ShopStatus = ['pending', 'published', 'offline'].includes(input?.status)
+    const status: ShopStatus = ['pending', 'published', 'rejected', 'offline'].includes(input?.status)
       ? input.status
       : 'pending';
     const tags = Array.isArray(input?.tags)
@@ -289,10 +372,29 @@ export class ShopsService {
         description: shop.description,
         imageUrl: shop.imageUrl,
         status: shop.status,
+        reviewNote: shop.reviewNote || '',
+        reviewedAt: shop.reviewedAt,
+        reviewedBy: shop.reviewedBy,
         createdAt: shop.createdAt,
         updatedAt: shop.updatedAt,
       };
     });
+  }
+
+  private async findShopOrFail(id: number) {
+    const shop = await this.shopRepository.findOne({ where: { id } });
+    if (!shop) throw new NotFoundException('店铺不存在');
+    return shop;
+  }
+
+  private async loadAdminShop(id: number) {
+    const shop = await this.shopRepository.findOne({
+      where: { id },
+      relations: ['category', 'reviewedByAdmin'],
+    });
+    if (!shop) throw new NotFoundException('店铺不存在');
+    const dishes = await this.loadDishes([id]);
+    return this.serialize(shop, dishes.get(id) || [], true);
   }
 
   private async assertCategory(categoryId: number) {
@@ -316,8 +418,8 @@ export class ShopsService {
     return map;
   }
 
-  private serialize(shop: Shop, dishes: Dish[]) {
-    return {
+  private serialize(shop: Shop, dishes: Dish[], includeReview = false) {
+    const base: Record<string, any> = {
       id: shop.id,
       name: shop.name,
       categoryId: shop.categoryId ?? shop.category?.id,
@@ -342,5 +444,12 @@ export class ShopsService {
       createdAt: shop.createdAt,
       updatedAt: shop.updatedAt,
     };
+    if (includeReview) {
+      base.reviewNote = shop.reviewNote || '';
+      base.reviewedAt = shop.reviewedAt || null;
+      base.reviewedBy = shop.reviewedBy ?? null;
+      base.reviewedByName = shop.reviewedByAdmin?.username || null;
+    }
+    return base;
   }
 }

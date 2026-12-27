@@ -21,6 +21,23 @@
       }
     },
     {
+      "path": "pages/rankings/index",
+      "style": {
+        "navigationBarTitleText": "校园榜单",
+        "enablePullDownRefresh": true,
+        "onReachBottomDistance": 80,
+        "backgroundTextStyle": "dark"
+      }
+    },
+    {
+      "path": "pages/rankings/detail",
+      "style": {
+        "navigationBarTitleText": "榜单详情",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark"
+      }
+    },
+    {
       "path": "pages/settings/settings",
       "style": {
         "navigationBarTitleText": "设置"

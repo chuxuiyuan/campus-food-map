@@ -268,6 +268,16 @@ select {
   background: var(--cf-paper-2);
 }
 
+.status-tag--rejected {
+  color: var(--cf-danger);
+  background: var(--cf-danger-soft);
+}
+
+.status-tag--draft {
+  color: var(--cf-amber);
+  background: var(--cf-amber-soft);
+}
+
 /* Element Plus 适配 */
 .el-button {
   border-radius: 999px;

@@ -94,7 +94,7 @@ async function bootstrap() {
   mkdirSync(uploadDir, { recursive: true });
   app.useStaticAssets(uploadDir, { prefix: '/uploads' });
 
-  // 根路径健康检查：Render 探活直接请求 GET /health，返回 { status: 'ok', ... }
+  // 根路径健康检查：Railway 探活直接请求 GET /health，返回 { status: 'ok', ... }
   // 业务接口统一使用 { code, message, data }；/api/health 仍返回统一响应结构
   app.getHttpAdapter().getInstance().get('/health', (_req: any, res: any) => {
     res.status(200).json(buildHealthPayload());
@@ -123,9 +123,9 @@ async function bootstrap() {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('校园美食地图 API')
       .setDescription(
-        'v0.2.0-test：公开接口（只读取已上架店铺与启用分类）、管理员认证（JWT）与后台管理接口。点击右上角 Authorize 输入 Bearer Token 后即可调试管理接口。',
+        'v0.3.0：公开接口（只读取已通过审核店铺、启用分类与已发布榜单）、管理员认证（JWT）、店铺审核与榜单管理接口。点击右上角 Authorize 输入 Bearer Token 后即可调试管理接口。',
       )
-      .setVersion('0.2.0-test')
+      .setVersion('0.3.0')
       .addBearerAuth(
         { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
         'bearer',

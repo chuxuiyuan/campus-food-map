@@ -27,6 +27,24 @@ const routes = [
         meta: { title: '店铺管理', requiresAuth: true }
       },
       {
+        path: 'review',
+        name: 'review',
+        component: () => import('../views/ShopReview.vue'),
+        meta: { title: '店铺审核', requiresAuth: true }
+      },
+      {
+        path: 'rankings',
+        name: 'rankings',
+        component: () => import('../views/Rankings.vue'),
+        meta: { title: '榜单管理', requiresAuth: true }
+      },
+      {
+        path: 'rankings/:id',
+        name: 'rankingDetail',
+        component: () => import('../views/RankingDetail.vue'),
+        meta: { title: '榜单详情', requiresAuth: true }
+      },
+      {
         path: 'categories',
         name: 'categories',
         component: () => import('../views/Categories.vue'),

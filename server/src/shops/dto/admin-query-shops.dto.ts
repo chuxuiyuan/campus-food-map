@@ -6,12 +6,12 @@ import { ShopStatus } from '../entities/shop.entity';
 export class AdminQueryShopsDto extends QueryShopsDto {
   @ApiPropertyOptional({
     example: 'pending',
-    enum: ['pending', 'published', 'offline'],
-    description: '按状态筛选（管理端可见全部状态）',
+    enum: ['pending', 'published', 'rejected', 'offline'],
+    description: '按状态筛选：pending 待审核 / published 已通过 / rejected 已驳回 / offline 已下架',
   })
   @IsOptional()
-  @IsIn(['pending', 'published', 'offline'], {
-    message: 'status 仅支持 pending / published / offline',
+  @IsIn(['pending', 'published', 'rejected', 'offline'], {
+    message: 'status 仅支持 pending / published / rejected / offline',
   })
   status?: ShopStatus;
 }

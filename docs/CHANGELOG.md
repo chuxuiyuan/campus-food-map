@@ -1,5 +1,50 @@
 # 版本更新说明
 
+## v0.3.0 店铺后台审核与榜单管理系统（2026-12-28）
+
+### 数据库与迁移
+
+- `server/sql/schema.sql`：`shops` 新增 `review_note`、`reviewed_at`、`reviewed_by`（外键 `fk_shops_reviewed_by`）；`rankings` 新结构 `title / cover_image / description / status(draft,published,offline) / sort / created_at / updated_at`；`ranking_items` 新增 `updated_at`、唯一约束 `uq_ranking_shop (ranking_id, shop_id)` 与查询索引；补齐 `set_updated_at` 触发器
+- 新增正式迁移 SQL `server/sql/migrations/20261228_v0_3_0_shop_review_and_rankings.sql`：增量迁移、历史 `published` 店铺保持上架、旧榜单字段数据迁移并清理、不含管理员密码；生产关闭 `synchronize`
+- `docs/database.md` 更新为 v0.3.0 完整版（ER 图、审核状态流转、榜单结构、全量建表 SQL、v0.2→v0.3 迁移说明与安全规则）
+
+### 后端（NestJS）
+
+- 店铺审核状态机：新增固定 `pending`（请求体传 `status` 400）；新增 `PATCH /api/admin/shops/:id/approve|reject|offline|resubmit`；驳回 `reviewNote` 必填（1–500）；编辑 `published` / `rejected` 自动回到 `pending` 并清空审核信息；`offline` 幂等；`/status` 兼容映射；管理端列表与详情返回 `reviewNote / reviewedAt / reviewedBy / reviewedByName`
+- 榜单模块：公开 `GET /api/rankings`（仅 `published`，分页，`sortBy=sort|latest`）与 `GET /api/rankings/:id`（仅 `published`，只含已上架且分类启用店铺，按 `ranking_items.sort` 升序，否则 404）
+- 榜单管理接口（全部 JWT）：`GET/POST /api/admin/rankings`、`GET/PUT/DELETE /api/admin/rankings/:id`、`PATCH /api/admin/rankings/:id/status`、`POST /api/admin/rankings/:id/items`、`PUT/DELETE /api/admin/rankings/:id/items/:itemId`、`PATCH /api/admin/rankings/:id/items/sort`（支持 `items` / `itemIds` / `orderedIds`）
+- 业务校验：新建榜单默认 `draft`、直接传 `published` 400；添加店铺检查存在（404）、仅 `published`（400）、重复（400）；发布校验标题非空、至少一个店铺、全部 `published`（400 并列出店铺名）；删除榜单事务内删条目；删除店铺同步清理 `ranking_items`
+- 数据概览新增 `rejected`、`rankingTotal`、`publishedRankings`；`/health` 版本更新为 `"0.3.0"`；Swagger 版本 `0.3.0`
+- 统一响应 `{ code, message, data }` 与错误码 `400/401/403/404/409/500`，不返回管理员密码哈希、JWT 密钥与内部堆栈
+
+### 管理后台（Vue 3 + Element Plus）
+
+- 新增「店铺审核」页：概览待审核 / 已驳回数量与快捷入口、待审核 / 已驳回 Tab 计数、按状态筛选、查看完整信息抽屉、审核通过确认弹窗（展示完整信息）、驳回原因输入框必填、已驳回显示原因、下架、重新提交、删除 / 下架二次确认
+- 店铺编辑：已上架提示「修改后需重新审核」、已驳回提示「修改后将重新提交审核」，保存前二次确认；编辑保存后回到待审核
+- 新增「榜单管理」页与榜单详情页：列表（店铺数量、封面缩略图 / 占位、状态筛选、标题搜索、分页）、新建 / 编辑（封面上传）、发布前检查（标题 / 店铺数量 / 店铺状态逐项展示，不通过时禁用确认发布）、发布 / 下线、删除二次确认、添加店铺下拉仅列出 `published` 店铺、移除店铺、修改推荐理由、上移下移 / 拖拽排序
+- 表格列宽压缩，修复 1440 宽度下店铺审核 / 店铺管理页横向溢出；榜单列表默认每页 20 条并在新建后回到第一页
+
+### UniApp 用户端（H5 + App）
+
+- 新增榜单列表 `pages/rankings/index`（下拉刷新、上拉加载、分页 10 条、失败读缓存、无缓存空态、H5 滚动兜底监听）与榜单详情 `pages/rankings/detail`（封面 / 占位、简介、入选数量、店铺条目名称 / 分类 / 位置 / 价格 / 评分 / 推荐理由、点击进入店铺详情、离线读取缓存并标记「离线缓存」、无缓存空态「重新加载」）
+- 首页新增「校园榜单」模块：热门榜单 3 张卡片、最新榜单 3 条、全部榜单入口；无榜单时显示「榜单即将上线」空态；同步逻辑与店铺同步节流（60 秒）协同
+- 新增 `api/ranking.js`、`utils/rankings.js`（缓存键 `campus_food_rankings`、`campus_food_rankings_meta`、`campus_food_ranking_detail_<id>`），详情页只保留 `published` 店铺条目并按 `sort` 排序
+- 版本升级：`app/package.json`、`manifest.json`（`versionName: v0.3.0`、`versionCode: 300`）；`admin/package.json` 同步 `0.3.0`
+- 测试中发现并修复的真实缺陷：榜单详情页首次进入因 `loading` 守卫导致一直停在「正在加载榜单…」；H5 实际滚动容器为 `document.body` 导致 `onReachBottom` 不触发上拉加载；榜单详情断网时来源误显示「线上数据」而非「离线缓存」
+
+### 测试与构建（本地）
+
+- `server`、`admin`、`app` 均构建通过（`npm run build` / `npm run build:h5` / `npm run build:app`）
+- 接口验收 36/36 通过（店铺审核 14 项 + 榜单 20 项 + 全局检查 2 项）
+- 管理后台 UI 端到端 18/18 通过；H5 端到端 14/14 通过；控制台与页面错误 0
+- 全局扫描：源码无 `web-view`；`admin/dist`、H5 与 App 构建产物无 `127.0.0.1` / `41485`，`localhost` 仅框架/Axios 内部，`web-view` 仅 UniApp 运行时组件清单，`index.html` 仅 `_redirects` 回退配置
+
+### 文档
+
+- `docs/api.md` 更新为 v0.3.0（公开榜单接口、审核与榜单管理接口、校验规则、错误码、Swagger 标签、用户端榜单缓存策略）
+- `docs/deploy-free.md` 增加「十一、v0.3.0 升级部署」章节（迁移 SQL、Railway / Cloudflare Pages 重部署、线上测试表、云端证书云打包）
+- `README.md` 更新为 v0.3.0 范围、页面与接口说明
+
 ## v0.2.0-test 部署准备与云端执行记录（2026-12-28）
 
 ### 新增部署产物

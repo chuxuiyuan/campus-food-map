@@ -3,7 +3,6 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
-  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -76,17 +75,6 @@ export class CreateShopDto {
   @IsString()
   @MaxLength(500)
   imageUrl?: string;
-
-  @ApiPropertyOptional({
-    example: 'pending',
-    enum: ['pending', 'published', 'offline'],
-    description: '状态，默认 pending（待审核）',
-  })
-  @IsOptional()
-  @IsIn(['pending', 'published', 'offline'], {
-    message: 'status 仅支持 pending / published / offline',
-  })
-  status?: 'pending' | 'published' | 'offline';
 
   @ApiPropertyOptional({ type: [CreateDishDto], description: '菜品列表（传入则整体替换）' })
   @IsOptional()

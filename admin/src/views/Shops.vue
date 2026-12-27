@@ -4,9 +4,10 @@
       <div>
         <div class="eyebrow">CATALOG</div>
         <h1>店铺管理</h1>
-        <p>维护店铺资料、菜品、图片与上下架状态。新建店铺默认「待审核」，上架后才会出现在用户端。</p>
+        <p>维护店铺资料、菜品、图片与审核状态。新建店铺默认「待审核」；编辑已通过或已驳回的店铺后将重新进入待审核，审核通过后才会出现在用户端。</p>
       </div>
       <div class="page-head__actions">
+        <CfButton label="店铺审核" icon="shield" variant="soft" @click="router.push('/review')" />
         <CfButton label="刷新型录" icon="refresh" variant="ghost" :loading="loading" @click="load" />
         <CfButton label="新增店铺" icon="plus" variant="primary" @click="openCreate" />
       </div>
@@ -52,7 +53,8 @@
               @change="applySearch"
             >
               <el-option label="待审核" value="pending" />
-              <el-option label="已上架" value="published" />
+              <el-option label="已通过" value="published" />
+              <el-option label="已驳回" value="rejected" />
               <el-option label="已下架" value="offline" />
             </el-select>
 
@@ -74,7 +76,7 @@
             :header-cell-style="{ padding: '10px 0' }"
             :cell-style="{ padding: '12px 0' }"
           >
-            <el-table-column label="店铺" min-width="200">
+            <el-table-column label="店铺" min-width="180">
               <template #default="{ row }">
                 <div class="shop-cell">
                   <strong>{{ row.name }}</strong>
@@ -83,19 +85,19 @@
               </template>
             </el-table-column>
 
-            <el-table-column label="分类" width="112">
+            <el-table-column label="分类" width="92">
               <template #default="{ row }">
                 <span class="cat-chip">{{ row.category?.name || '未分类' }}</span>
               </template>
             </el-table-column>
 
-            <el-table-column label="人均" width="92">
+            <el-table-column label="人均" width="82">
               <template #default="{ row }">
                 <span class="num">¥{{ row.price }}</span>
               </template>
             </el-table-column>
 
-            <el-table-column label="评分" width="88">
+            <el-table-column label="评分" width="78">
               <template #default="{ row }">
                 <span class="rating num">
                   <AppIcon name="star" :size="13" />
@@ -104,31 +106,63 @@
               </template>
             </el-table-column>
 
-            <el-table-column label="状态" width="104">
+            <el-table-column label="状态" width="96">
               <template #default="{ row }">
                 <span class="status-tag" :class="`status-tag--${row.status}`">{{ statusLabel(row.status) }}</span>
               </template>
             </el-table-column>
 
-            <el-table-column label="更新时间" width="148">
+            <el-table-column label="审核信息" min-width="156">
+              <template #default="{ row }">
+                <div class="review-cell">
+                  <template v-if="row.status === 'rejected'">
+                    <span class="review-cell__reason" :title="row.reviewNote">{{ row.reviewNote || '未填写原因' }}</span>
+                    <small class="num">{{ formatTime(row.reviewedAt) }}</small>
+                  </template>
+                  <template v-else-if="row.reviewedAt">
+                    <span>{{ row.reviewedByName || '管理员' }} 已审核</span>
+                    <small class="num">{{ formatTime(row.reviewedAt) }}</small>
+                  </template>
+                  <span v-else class="review-cell__none">—</span>
+                </div>
+              </template>
+            </el-table-column>
+
+            <el-table-column label="更新时间" width="132">
               <template #default="{ row }">
                 <span class="time-cell num">{{ formatTime(row.updatedAt) }}</span>
               </template>
             </el-table-column>
 
-            <el-table-column label="操作" width="140" fixed="right">
+            <el-table-column label="操作" width="264" fixed="right">
               <template #default="{ row }">
-                <div class="row-actions">
+                <div class="row-actions row-actions--review">
+                  <button
+                    v-if="row.status === 'pending' || row.status === 'rejected'"
+                    type="button"
+                    class="act act--ok"
+                    @click="approveRow(row)"
+                  >通过</button>
+                  <button
+                    v-if="row.status === 'pending' || row.status === 'rejected'"
+                    type="button"
+                    class="act act--danger"
+                    @click="openRejectDialog(row)"
+                  >驳回</button>
+                  <button
+                    v-if="row.status === 'published'"
+                    type="button"
+                    class="act"
+                    @click="offlineRow(row)"
+                  >下架</button>
+                  <button
+                    v-if="row.status === 'rejected' || row.status === 'offline'"
+                    type="button"
+                    class="act act--soft"
+                    @click="resubmitRow(row)"
+                  >重新提交</button>
                   <button type="button" class="cf-icon-btn" title="编辑" @click="openEdit(row)">
                     <AppIcon name="edit" :size="15" />
-                  </button>
-                  <button
-                    type="button"
-                    class="cf-icon-btn"
-                    :title="row.status === 'published' ? '下架' : '上架'"
-                    @click="toggleStatus(row)"
-                  >
-                    <AppIcon :name="row.status === 'published' ? 'arrowDown' : 'arrowUp'" :size="15" />
                   </button>
                   <button type="button" class="cf-icon-btn cf-icon-btn--danger" title="删除" @click="removeShop(row)">
                     <AppIcon name="trash" :size="15" />
@@ -173,6 +207,42 @@
         class="shop-form"
         v-loading="detailLoading"
       >
+        <el-alert
+          v-if="editingId && originalStatus === 'published'"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="review-tip"
+          title="修改后需重新审核"
+          description="保存后店铺将回到「待审核」并从用户端隐藏，需管理员再次审核通过后才会重新公开。"
+        />
+        <el-alert
+          v-else-if="editingId && originalStatus === 'rejected'"
+          type="error"
+          :closable="false"
+          show-icon
+          class="review-tip"
+          title="修改后将重新提交审核"
+          :description="`驳回原因：${originalReviewNote || '未填写'}。保存后状态变为待审核。`"
+        />
+        <el-alert
+          v-else-if="editingId && originalStatus === 'offline'"
+          type="info"
+          :closable="false"
+          show-icon
+          class="review-tip"
+          title="店铺当前已下架"
+          description="保存修改不会改变下架状态，可在列表中点击「重新提交」后再走审核流程。"
+        />
+        <el-alert
+          v-else-if="!editingId"
+          type="info"
+          :closable="false"
+          show-icon
+          class="review-tip"
+          title="新建店铺需审核"
+          description="创建后状态为「待审核」，需管理员在「店铺审核」中通过后才会出现在用户端。"
+        />
         <div class="form-grid">
           <el-form-item label="店铺名称" prop="name" class="span-2">
             <el-input v-model="form.name" maxlength="100" placeholder="例如：一食堂黄焖鸡" />
@@ -189,12 +259,13 @@
             </el-select>
           </el-form-item>
 
-          <el-form-item label="状态" prop="status">
-            <el-select v-model="form.status" style="width: 100%">
-              <el-option label="待审核（公开不可见）" value="pending" />
-              <el-option label="已上架（用户端可见）" value="published" />
-              <el-option label="已下架（用户端不可见）" value="offline" />
-            </el-select>
+          <el-form-item v-if="editingId" label="当前状态">
+            <div class="status-readonly">
+              <span class="status-tag" :class="`status-tag--${originalStatus}`">{{ statusLabel(originalStatus) }}</span>
+              <span v-if="originalStatus === 'rejected'" class="status-readonly__reason">
+                {{ originalReviewNote || '未填写驳回原因' }}
+              </span>
+            </div>
           </el-form-item>
 
           <el-form-item label="位置" prop="location">
@@ -332,27 +403,60 @@
         </div>
       </template>
     </el-drawer>
+
+    <!-- 审核驳回对话框 -->
+    <el-dialog
+      v-model="rejectVisible"
+      title="审核驳回"
+      width="min(460px, 92vw)"
+      :close-on-click-modal="false"
+      destroy-on-close
+    >
+      <p class="reject-dialog__shop">店铺：<strong>{{ rejectTarget?.name || '' }}</strong></p>
+      <el-form label-position="top">
+        <el-form-item label="驳回原因（必填）" required :error="rejectError">
+          <el-input
+            v-model="rejectNote"
+            type="textarea"
+            :rows="4"
+            maxlength="500"
+            show-word-limit
+            placeholder="请说明驳回原因，便于店铺修改后重新提交"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="drawer-footer">
+          <CfButton label="取消" icon="close" variant="ghost" @click="rejectVisible = false" />
+          <CfButton label="确认驳回" icon="close" variant="primary" :loading="rejectSaving" @click="submitReject" />
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AppIcon from '../components/AppIcon.vue'
 import CfButton from '../components/CfButton.vue'
 import { listCategories } from '../api/categories.js'
 import {
+  approveShop,
   createShop,
   deleteShop,
   getShop,
   listShops,
-  updateShop,
-  updateShopStatus
+  offlineShop,
+  rejectShop,
+  resubmitShop,
+  updateShop
 } from '../api/shops.js'
 import { uploadImage } from '../api/data.js'
 
 const route = useRoute()
+const router = useRouter()
 
 const loading = ref(false)
 const list = ref([])
@@ -374,8 +478,16 @@ const saving = ref(false)
 const uploading = ref(false)
 const detailLoading = ref(false)
 const editingId = ref(null)
+const originalStatus = ref('')
+const originalReviewNote = ref('')
 const formRef = ref()
 const fileInputRef = ref()
+
+const rejectVisible = ref(false)
+const rejectTarget = ref(null)
+const rejectNote = ref('')
+const rejectError = ref('')
+const rejectSaving = ref(false)
 
 let uidSeed = 0
 const emptyForm = () => ({
@@ -388,7 +500,6 @@ const emptyForm = () => ({
   tagsText: '',
   description: '',
   imageUrl: '',
-  status: 'pending',
   dishes: []
 })
 const form = reactive(emptyForm())
@@ -401,7 +512,7 @@ const rules = {
 }
 
 function statusLabel(status) {
-  return { published: '已上架', pending: '待审核', offline: '已下架' }[status] || status
+  return { published: '已通过', pending: '待审核', rejected: '已驳回', offline: '已下架' }[status] || status
 }
 
 function formatTime(value) {
@@ -460,12 +571,16 @@ function resetForm(data = {}) {
 
 function openCreate() {
   editingId.value = null
+  originalStatus.value = ''
+  originalReviewNote.value = ''
   resetForm()
   drawerVisible.value = true
 }
 
 async function openEdit(row) {
   editingId.value = row.id
+  originalStatus.value = row.status || ''
+  originalReviewNote.value = row.reviewNote || ''
   resetForm({
     name: row.name,
     categoryId: row.categoryId ?? row.category?.id ?? null,
@@ -476,7 +591,6 @@ async function openEdit(row) {
     tagsText: (row.tags || []).join(', '),
     description: row.description || '',
     imageUrl: row.imageUrl || '',
-    status: row.status,
     dishes: (row.dishes || []).map((d) => ({
       uid: ++uidSeed,
       name: d.name,
@@ -488,6 +602,8 @@ async function openEdit(row) {
   detailLoading.value = true
   try {
     const detail = await getShop(row.id)
+    originalStatus.value = detail.status || row.status || ''
+    originalReviewNote.value = detail.reviewNote || row.reviewNote || ''
     resetForm({
       name: detail.name,
       categoryId: detail.categoryId ?? detail.category?.id ?? null,
@@ -498,7 +614,6 @@ async function openEdit(row) {
       tagsText: (detail.tags || []).join(', '),
       description: detail.description || '',
       imageUrl: detail.imageUrl || '',
-      status: detail.status,
       dishes: (detail.dishes || []).map((d) => ({
         uid: ++uidSeed,
         name: d.name,
@@ -566,7 +681,6 @@ function buildPayload() {
       .slice(0, 20),
     description: form.description.trim(),
     imageUrl: form.imageUrl.trim(),
-    status: form.status,
     dishes: form.dishes.map((d, index) => ({
       name: d.name.trim(),
       price: Number(d.price) || 0,
@@ -597,10 +711,16 @@ async function submitForm() {
   try {
     if (editingId.value) {
       await updateShop(editingId.value, payload)
-      ElMessage.success('店铺已更新')
+      if (originalStatus.value === 'published') {
+        ElMessage.success('已保存并重新提交审核，等待管理员审核')
+      } else if (originalStatus.value === 'rejected') {
+        ElMessage.success('已修改并重新提交审核')
+      } else {
+        ElMessage.success('店铺已更新')
+      }
     } else {
       await createShop(payload)
-      ElMessage.success(editingId.value ? '店铺已更新' : `店铺已创建（${statusLabel(payload.status)}）`)
+      ElMessage.success('店铺已创建，等待审核')
     }
     drawerVisible.value = false
     await Promise.all([load(), loadCategories()])
@@ -611,28 +731,88 @@ async function submitForm() {
   }
 }
 
-async function toggleStatus(row) {
-  const isPublished = row.status === 'published'
-  const target = isPublished ? 'offline' : 'published'
-  const title = isPublished ? '下架店铺' : '上架店铺'
-  const message = isPublished
-    ? `下架「${row.name}」后，用户端将立即不可见。确定下架吗？`
-    : `上架「${row.name}」后，用户端将立即可见。确定上架吗？`
+async function approveRow(row) {
   try {
-    await ElMessageBox.confirm(message, title, {
-      confirmButtonText: isPublished ? '确认下架' : '确认上架',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
+    await ElMessageBox.confirm(
+      `审核通过「${row.name}」后，店铺将立即在用户端公开显示。确定通过吗？`,
+      '审核通过',
+      { confirmButtonText: '确认通过', cancelButtonText: '取消', type: 'warning' }
+    )
   } catch {
     return
   }
   try {
-    await updateShopStatus(row.id, target)
-    ElMessage.success(isPublished ? '已下架' : '已上架')
+    await approveShop(row.id)
+    ElMessage.success('审核已通过，店铺已公开展示')
     await load()
   } catch {
     // 拦截器已提示
+  }
+}
+
+async function offlineRow(row) {
+  try {
+    await ElMessageBox.confirm(
+      `下架「${row.name}」后，用户端将立即不可见。确定下架吗？`,
+      '下架店铺',
+      { confirmButtonText: '确认下架', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await offlineShop(row.id)
+    ElMessage.success('店铺已下架')
+    await load()
+  } catch {
+    // 拦截器已提示
+  }
+}
+
+async function resubmitRow(row) {
+  try {
+    await ElMessageBox.confirm(
+      `将「${row.name}」重新提交审核？状态会变为「待审核」，等待管理员再次审核。`,
+      '重新提交审核',
+      { confirmButtonText: '确认提交', cancelButtonText: '取消', type: 'info' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await resubmitShop(row.id)
+    ElMessage.success('已重新提交审核')
+    await load()
+  } catch {
+    // 拦截器已提示
+  }
+}
+
+function openRejectDialog(row) {
+  rejectTarget.value = row
+  rejectNote.value = ''
+  rejectError.value = ''
+  rejectVisible.value = true
+}
+
+async function submitReject() {
+  if (rejectSaving.value || !rejectTarget.value) return
+  const note = rejectNote.value.trim()
+  if (!note) {
+    rejectError.value = '请填写驳回原因'
+    return
+  }
+  rejectError.value = ''
+  rejectSaving.value = true
+  try {
+    await rejectShop(rejectTarget.value.id, note)
+    ElMessage.success('已驳回该店铺')
+    rejectVisible.value = false
+    await load()
+  } catch {
+    // 拦截器已提示
+  } finally {
+    rejectSaving.value = false
   }
 }
 
@@ -663,7 +843,7 @@ async function removeShop(row) {
 
 onMounted(async () => {
   const statusFromQuery = route.query.status
-  if (typeof statusFromQuery === 'string' && ['pending', 'published', 'offline'].includes(statusFromQuery)) {
+  if (typeof statusFromQuery === 'string' && ['pending', 'published', 'rejected', 'offline'].includes(statusFromQuery)) {
     filters.status = statusFromQuery
   }
   await Promise.all([loadCategories(), load()])
@@ -893,5 +1073,116 @@ onMounted(async () => {
     grid-row: 1;
     grid-column: 3;
   }
+}
+
+.review-tip {
+  margin-bottom: 16px;
+}
+
+.review-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--cf-ink-2);
+}
+
+.review-cell__reason {
+  color: var(--cf-danger);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.review-cell small {
+  font-size: 11px;
+  color: var(--cf-ink-3);
+}
+
+.review-cell__none {
+  color: var(--cf-ink-4);
+}
+
+.row-actions--review {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.act {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cf-line-strong);
+  background: transparent;
+  color: var(--cf-ink-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.act:hover {
+  border-color: var(--cf-ink);
+  color: var(--cf-ink);
+}
+
+.act--ok {
+  border-color: var(--cf-olive);
+  color: var(--cf-olive);
+  background: var(--cf-olive-soft);
+}
+
+.act--ok:hover {
+  color: #fffdf8;
+  background: var(--cf-olive);
+}
+
+.act--danger {
+  border-color: var(--cf-danger);
+  color: var(--cf-danger);
+  background: var(--cf-danger-soft);
+}
+
+.act--danger:hover {
+  color: #fffdf8;
+  background: var(--cf-danger);
+}
+
+.act--soft {
+  border-color: var(--cf-amber);
+  color: var(--cf-amber);
+  background: var(--cf-amber-soft);
+}
+
+.act--soft:hover {
+  color: #fffdf8;
+  background: var(--cf-amber);
+}
+
+.status-readonly {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.status-readonly__reason {
+  font-size: 12px;
+  color: var(--cf-danger);
+  line-height: 1.6;
+}
+
+.reject-dialog__shop {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--cf-ink-2);
+}
+
+.reject-dialog__shop strong {
+  color: var(--cf-ink);
 }
 </style>

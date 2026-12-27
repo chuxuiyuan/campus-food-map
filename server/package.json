@@ -1,7 +1,7 @@
 {
   "name": "campus-food-map-server",
-  "version": "0.2.0-test",
-  "description": "校园美食地图 v0.2 后端：NestJS + TypeORM + PostgreSQL",
+  "version": "0.3.0",
+  "description": "校园美食地图 v0.3 后端：NestJS + TypeORM + PostgreSQL",
   "private": true,
   "engines": {
     "node": ">=20"

@@ -93,6 +93,93 @@
       </view>
     </view>
 
+    <!-- ── 校园榜单：热门 / 最新 / 入口 ── -->
+    <view class="cf-container cf-section home-rankings">
+      <view class="home-rankings__head">
+        <view class="home-rankings__title-block">
+          <text class="cf-eyebrow">RANKINGS</text>
+          <text class="cf-title home-rankings__title">校园榜单</text>
+        </view>
+        <view class="home-rankings__entry" @click="goRankings">
+          <text>全部榜单</text>
+          <cf-icon name="arrowRight" :size="15" color="var(--cf-clay)" />
+        </view>
+      </view>
+
+      <template v-if="hotRankings.length || latestRankings.length">
+        <view v-if="hotRankings.length" class="home-rankings__block">
+          <view class="home-rankings__block-head">
+            <text class="home-rankings__block-title">热门榜单</text>
+            <text class="home-rankings__block-sub">按推荐权重</text>
+          </view>
+          <view class="home-rankings__cards">
+            <view
+              v-for="(item, index) in hotRankings"
+              :key="`hot-${item.id}`"
+              class="mini-ranking"
+              @click="goRanking(item.id)"
+            >
+              <view class="mini-ranking__bezel">
+                <view class="mini-ranking__inner">
+                  <view class="mini-ranking__cover" :class="{ 'is-empty': !item.coverImage }">
+                    <image
+                      v-if="item.coverImage"
+                      class="mini-ranking__img"
+                      :src="item.coverImage"
+                      mode="aspectFill"
+                    />
+                    <text v-else class="mini-ranking__mark">榜</text>
+                    <text class="mini-ranking__rank cf-num">{{ String(index + 1).padStart(2, '0') }}</text>
+                  </view>
+                  <text class="mini-ranking__title">{{ item.title }}</text>
+                  <text class="mini-ranking__count cf-num">{{ item.itemCount }} 家店铺</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <view v-if="latestRankings.length" class="home-rankings__block">
+          <view class="home-rankings__block-head">
+            <text class="home-rankings__block-title">最新榜单</text>
+            <text class="home-rankings__block-sub">刚刚更新</text>
+          </view>
+          <view class="home-rankings__list">
+            <view
+              v-for="item in latestRankings"
+              :key="`latest-${item.id}`"
+              class="latest-ranking"
+              @click="goRanking(item.id)"
+            >
+              <view class="latest-ranking__body">
+                <text class="latest-ranking__title">{{ item.title }}</text>
+                <text class="latest-ranking__desc">
+                  {{ item.description || '点击查看完整榜单与推荐理由' }}
+                </text>
+              </view>
+              <view class="latest-ranking__side">
+                <text class="latest-ranking__count cf-num">{{ item.itemCount }} 家</text>
+                <cf-icon name="arrowRight" :size="15" color="var(--cf-clay)" />
+              </view>
+            </view>
+          </view>
+        </view>
+      </template>
+
+      <view v-else class="home-rankings__empty" @click="goRankings">
+        <view class="home-rankings__empty-inner">
+          <view class="home-rankings__empty-mark">
+            <cf-icon name="spark" :size="20" color="var(--cf-ink-3)" />
+          </view>
+          <view class="home-rankings__empty-text">
+            <text class="home-rankings__empty-title">榜单即将上线</text>
+            <text class="home-rankings__empty-desc">管理员发布的校园榜单会出现在这里，点此前往榜单页看看</text>
+          </view>
+          <cf-icon name="arrowRight" :size="16" color="var(--cf-ink-3)" />
+        </view>
+      </view>
+    </view>
+
     <!-- ── 目录区：分类 + 排序 + 重点大卡 / 次级卡片 ── -->
     <view class="cf-container cf-section catalog">
       <view class="catalog__head">
@@ -215,6 +302,7 @@ import { formatShortTime } from '../../utils/format.js'
 import { filterAndSortShops } from '../../utils/filter.js'
 import { pickRandomShop } from '../../utils/random.js'
 import { rhythmClass } from '../../utils/rhythm.js'
+import { getHomeRankings, getRankingsMeta, syncRankingsCache } from '../../utils/rankings.js'
 
 const shops = ref([])
 const keyword = ref('')
@@ -230,6 +318,10 @@ const pickedShop = ref(null)
 const meta = ref(getMeta())
 const offline = ref(false)
 const syncing = ref(false)
+
+const hotRankings = ref([])
+const latestRankings = ref([])
+const rankingsMeta = ref(getRankingsMeta())
 
 let lastAttemptAt = 0
 let offlineNotified = false
@@ -264,24 +356,55 @@ function loadShops() {
   }
 }
 
+function loadRankings() {
+  const { hot, latest } = getHomeRankings()
+  hotRankings.value = hot
+  latestRankings.value = latest
+  rankingsMeta.value = getRankingsMeta()
+}
+
 async function refresh(force = false) {
   if (syncing.value) return
-  if (!force) {
-    if (Date.now() - lastAttemptAt < SYNC_STALE_MS) return
-    const metaTime = meta.value.syncedAt ? new Date(meta.value.syncedAt).getTime() : 0
-    const recentMeta = metaTime && Date.now() - metaTime < SYNC_STALE_MS
-    // 刚同步过线上数据、或刚导入本地 JSON 时，短时间内不自动覆盖
-    if (recentMeta && (meta.value.source === 'api' || meta.value.source === 'import')) return
+  const now = Date.now()
+  const metaTime = meta.value.syncedAt ? new Date(meta.value.syncedAt).getTime() : 0
+  const recentMeta = metaTime && now - metaTime < SYNC_STALE_MS
+  // 刚同步过线上数据、或刚导入本地 JSON 时，短时间内不自动覆盖
+  const skipShops =
+    !force &&
+    (now - lastAttemptAt < SYNC_STALE_MS ||
+      (recentMeta && (meta.value.source === 'api' || meta.value.source === 'import')))
+  const rankingMetaTime = rankingsMeta.value.syncedAt
+    ? new Date(rankingsMeta.value.syncedAt).getTime()
+    : 0
+  const skipRankings = !force && Boolean(rankingMetaTime) && now - rankingMetaTime < SYNC_STALE_MS
+
+  if (skipShops && skipRankings) return
+
+  if (skipShops) {
+    // 店铺数据刚同步过，只补充榜单同步，不影响店铺状态
+    await syncRankingsCache()
+    loadRankings()
+    return
   }
-  lastAttemptAt = Date.now()
+
+  lastAttemptAt = now
   syncing.value = true
-  const result = await syncShops()
+  const [result, rankingResult] = await Promise.all([
+    syncShops(),
+    skipRankings ? Promise.resolve({ ok: true, skipped: true }) : syncRankingsCache()
+  ])
   syncing.value = false
   offline.value = !result.ok && result.meta.source === 'api'
   loadShops()
+  loadRankings()
   if (result.ok) {
     offlineNotified = false
-    if (force) uni.showToast({ title: `已同步 ${result.count} 家店铺`, icon: 'success' })
+    if (force) {
+      const title = rankingResult.ok
+        ? `已同步 ${result.count} 家店铺`
+        : `已同步 ${result.count} 家店铺，榜单同步失败`
+      uni.showToast({ title, icon: rankingResult.ok ? 'success' : 'none' })
+    }
     return
   }
   if (force) {
@@ -323,8 +446,18 @@ function goDetail(id) {
   uni.navigateTo({ url: `/pages/detail/detail?id=${encodeURIComponent(id)}` })
 }
 
+function goRankings() {
+  uni.navigateTo({ url: '/pages/rankings/index' })
+}
+
+function goRanking(id) {
+  if (!id) return
+  uni.navigateTo({ url: `/pages/rankings/detail?id=${encodeURIComponent(String(id))}` })
+}
+
 onShow(() => {
   loadShops()
+  loadRankings()
   refresh(false)
 })
 
@@ -505,6 +638,288 @@ onPullDownRefresh(async () => {
 
   &__caption-label {
     font-size: 13px;
+    color: var(--cf-ink-3);
+  }
+}
+
+/* ── 校园榜单 ───────────────────────────────────────────── */
+.home-rankings {
+  padding-top: 8px;
+
+  &__head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 22px;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 8px;
+  }
+
+  &__entry {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 14px;
+    border-radius: $cf-radius-pill;
+    background: var(--cf-clay-tint);
+    font-size: 13px;
+    color: var(--cf-clay);
+    white-space: nowrap;
+
+    &:active {
+      opacity: 0.8;
+    }
+  }
+
+  &__block {
+    margin-bottom: 26px;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  &__block-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  &__block-title {
+    @include cf-serif;
+    font-size: 18px;
+    color: var(--cf-ink);
+  }
+
+  &__block-sub {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--cf-ink-3);
+  }
+
+  &__cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  &__empty {
+    &-inner {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 16px;
+      border-radius: $cf-radius-inner;
+      background: var(--cf-surface);
+      box-shadow: $cf-shadow-inner;
+    }
+
+    &-mark {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 42px;
+      height: 42px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: var(--cf-paper-deep);
+    }
+
+    &-text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    &-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--cf-ink);
+    }
+
+    &-desc {
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--cf-ink-3);
+    }
+  }
+
+  @media (min-width: 768px) {
+    padding-top: 16px;
+
+    &__cards {
+      gap: 16px;
+    }
+
+    &__head {
+      margin-bottom: 28px;
+    }
+
+    &__block {
+      margin-bottom: 34px;
+    }
+  }
+}
+
+.mini-ranking {
+  display: block;
+  min-width: 0;
+
+  &__bezel {
+    height: 100%;
+    @include cf-bezel-outer('sm');
+    transition: transform 0.4s $cf-ease-out;
+  }
+
+  &:active &__bezel {
+    transform: scale(0.98);
+  }
+
+  &__inner {
+    @include cf-bezel-inner('sm');
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 9px;
+  }
+
+  &__cover {
+    position: relative;
+    width: 100%;
+    height: 78px;
+    border-radius: $cf-radius-inner-sm;
+    overflow: hidden;
+    background: var(--cf-paper-deep);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  &__mark {
+    @include cf-serif;
+    font-size: 26px;
+    color: var(--cf-clay);
+    opacity: 0.75;
+  }
+
+  &__rank {
+    position: absolute;
+    left: 5px;
+    top: 5px;
+    padding: 1px 6px;
+    border-radius: $cf-radius-pill;
+    background: rgba(255, 253, 248, 0.88);
+    font-size: 9px;
+    color: var(--cf-ink);
+    letter-spacing: 0.04em;
+  }
+
+  &__title {
+    margin-top: 9px;
+    @include cf-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--cf-ink);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  &__count {
+    margin-top: auto;
+    padding-top: 6px;
+    font-size: 10px;
+    color: var(--cf-ink-3);
+  }
+
+  @media (min-width: 768px) {
+    &__cover {
+      height: 120px;
+    }
+
+    &__title {
+      font-size: 15px;
+    }
+
+    &__inner {
+      padding: 11px;
+    }
+  }
+}
+
+.latest-ranking {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: $cf-radius-inner;
+  background: var(--cf-surface);
+  box-shadow: $cf-shadow-inner;
+  transition: transform 0.4s $cf-ease-out;
+
+  &:active {
+    transform: scale(0.994);
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  &__title {
+    @include cf-serif;
+    font-size: 16px;
+    line-height: 1.35;
+    color: var(--cf-ink);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+
+  &__desc {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--cf-ink-3);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  &__side {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  &__count {
+    font-size: 11px;
     color: var(--cf-ink-3);
   }
 }

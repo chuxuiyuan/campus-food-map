@@ -43,8 +43,8 @@
                 <span class="num">{{ publishRatio }}% 已上架占比</span>
               </div>
               <p>
-                共 {{ stats.shopTotal }} 家店铺，其中 {{ stats.pending }} 家待审核、{{ stats.offline }} 家已下架。
-                待审核与已下架店铺不会出现在用户端。
+                共 {{ stats.shopTotal }} 家店铺，其中 {{ stats.pending }} 家待审核、{{ stats.rejected }} 家已驳回、{{ stats.offline }} 家已下架。
+                待审核、已驳回与已下架店铺不会出现在用户端。
               </p>
             </div>
             <button type="button" class="stat-main__link" @click="router.push('/shops?status=published')">
@@ -54,7 +54,13 @@
           </div>
         </div>
 
-        <div v-for="card in statCards" :key="card.label" class="stat-card panel">
+        <div
+          v-for="card in statCards"
+          :key="card.label"
+          class="stat-card panel"
+          :class="{ 'is-clickable': card.to }"
+          @click="card.to && router.push(card.to)"
+        >
           <div class="stat-card__inner panel__inner">
             <div class="stat-card__head">
               <span class="stat-card__icon" :class="`stat-card__icon--${card.tone}`">
@@ -120,8 +126,11 @@ const stats = reactive({
   shopTotal: 0,
   published: 0,
   pending: 0,
+  rejected: 0,
   offline: 0,
   categoryTotal: 0,
+  rankingTotal: 0,
+  publishedRankings: 0,
   recentShops: []
 })
 
@@ -132,6 +141,22 @@ const publishRatio = computed(() => {
 
 const statCards = computed(() => [
   {
+    label: '待审核',
+    value: stats.pending,
+    hint: '点击进入店铺审核',
+    icon: 'clock',
+    tone: 'amber',
+    to: '/review'
+  },
+  {
+    label: '已驳回',
+    value: stats.rejected,
+    hint: '需修改后重新提交审核',
+    icon: 'shield',
+    tone: 'clay',
+    to: '/shops?status=rejected'
+  },
+  {
     label: '店铺总数',
     value: stats.shopTotal,
     hint: '含全部状态',
@@ -139,16 +164,9 @@ const statCards = computed(() => [
     tone: 'clay'
   },
   {
-    label: '待审核',
-    value: stats.pending,
-    hint: '用户端不可见，需上架',
-    icon: 'clock',
-    tone: 'amber'
-  },
-  {
     label: '已下架',
     value: stats.offline,
-    hint: '用户端不可见，可重新上架',
+    hint: '用户端不可见，可重新提交',
     icon: 'arrowDown',
     tone: 'ink'
   },
@@ -158,11 +176,18 @@ const statCards = computed(() => [
     hint: '含启用与停用分类',
     icon: 'tag',
     tone: 'olive'
+  },
+  {
+    label: '榜单总数',
+    value: stats.rankingTotal,
+    hint: `已发布 ${stats.publishedRankings} 个`,
+    icon: 'award',
+    tone: 'amber'
   }
 ])
 
 function statusLabel(status) {
-  return { published: '已上架', pending: '待审核', offline: '已下架' }[status] || status
+  return { published: '已通过', pending: '待审核', rejected: '已驳回', offline: '已下架' }[status] || status
 }
 
 function formatTime(value) {
@@ -181,8 +206,11 @@ async function load() {
       shopTotal: data.shopTotal,
       published: data.published,
       pending: data.pending,
+      rejected: data.rejected || 0,
       offline: data.offline,
       categoryTotal: data.categoryTotal,
+      rankingTotal: data.rankingTotal || 0,
+      publishedRankings: data.publishedRankings || 0,
       recentShops: data.recentShops || []
     })
   } catch (e) {
@@ -217,13 +245,13 @@ onMounted(load)
 .stat-grid {
   display: grid;
   grid-template-columns: 1.22fr 1fr 1fr;
-  grid-template-rows: repeat(2, minmax(148px, auto));
+  grid-template-rows: repeat(3, minmax(140px, auto));
   gap: 18px;
   margin-bottom: 28px;
 }
 
 .stat-main {
-  grid-row: span 2;
+  grid-row: span 3;
 }
 
 .stat-main__inner {
@@ -298,6 +326,16 @@ onMounted(load)
 
 .stat-main__link:hover {
   color: var(--cf-clay-dark);
+}
+
+.stat-card.is-clickable {
+  cursor: pointer;
+  transition: transform 0.25s var(--cf-ease), box-shadow 0.25s ease;
+}
+
+.stat-card.is-clickable:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--cf-shadow);
 }
 
 .stat-card__inner {

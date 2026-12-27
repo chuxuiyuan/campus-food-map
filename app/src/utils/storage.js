@@ -36,7 +36,7 @@ export function generateShopId() {
 }
 
 /** 接口返回的图片可能是 /uploads/... 相对路径，统一转成可访问的绝对地址 */
-function resolveImageUrl(rawUrl) {
+export function resolveImageUrl(rawUrl) {
   const url = String(rawUrl || '').trim()
   if (!url) return ''
   if (/^(https?:|data:|blob:)/i.test(url)) return url
@@ -84,7 +84,7 @@ function resolveDishes(raw) {
  * 统一店铺结构：兼容本地样例数据、导入 JSON 与后端接口返回
  * （category 可为字符串或 { id, name }；推荐菜可来自 recommendedDishes 或 dishes）
  */
-function normalizeShop(raw, now = formatNow()) {
+export function normalizeShop(raw, now = formatNow()) {
   const source = raw || {}
   const rawId = source.id === undefined || source.id === null ? '' : String(source.id).trim()
   const price = Number(source.price)
