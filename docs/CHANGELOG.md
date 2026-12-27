@@ -43,7 +43,25 @@
 
 - `docs/api.md` 更新为 v0.3.0（公开榜单接口、审核与榜单管理接口、校验规则、错误码、Swagger 标签、用户端榜单缓存策略）
 - `docs/deploy-free.md` 增加「十一、v0.3.0 升级部署」章节（迁移 SQL、Railway / Cloudflare Pages 重部署、线上测试表、云端证书云打包）
+- `docs/deploy-status-v0.3.0.md` 新增：线上部署、测试与 APK 云打包记录
 - `README.md` 更新为 v0.3.0 范围、页面与接口说明
+
+### 线上部署与测试（2026-12-28）
+
+- GitHub 提交 `f0b77df` 并推送 `main`
+- Supabase 生产库执行 `20261228_v0_3_0_shop_review_and_rankings.sql`（重复执行幂等）：`shops` 审核字段与 `rejected` 状态、`rankings` 新结构、`ranking_items.updated_at` 与 `uq_ranking_shop` 全部生效；历史 8 家 `published` 店铺保持上架
+- Railway 重新部署后端（部署 ID `38b60dcf-bacd-46eb-83c8-bd956cb02fad`），`/health` 返回 `version: "0.3.0"`
+- Cloudflare Pages 重新部署：管理后台以内联 Railway 地址重新构建；H5 重新 `build:h5`；两个站点产物均含 `_redirects`
+- **线上接口验收 36/36 通过**（店铺审核 14 + 榜单 20 + 全局 2）
+- **线上管理后台 UI 18/18 通过**、**线上 H5 UI 14/14 通过**，控制台错误 0、页面异常 0、失败接口请求 0
+- 线上数据：8 家已上架店铺；保留 3 条已发布示例榜单（本周校园人气榜 / 夜宵解馋榜 / 轻食健康榜，共 7 条店铺条目）；测试店铺与测试榜单已清理
+
+### Android APK 云打包（2026-12-28）
+
+- DCloud 账号手机号验证完成后，使用 HBuilderX 5.39 CLI + **云端证书**（`--android.androidpacktype 3`）提交云打包成功（`Android Cloud Certificate`，05:14:54 提交 / 05:17:47 完成）
+- 产物：`release/campus-food-map-v0.3.0.apk`（36 MB，SHA-256 `a419e55f5749a6d8fa639f59846cb65d9e2db24e8101694fa0f8007e4f329065`）
+- 包内核对：`versionName v0.3.0` / `versionCode 300` / AppID `__UNI__EE3DA10`；`app-service.js` 内联 Railway HTTPS 接口；应用资源无 `127.0.0.1` / `localhost` / `41485` / `web-view` / `index.html`；云端证书签名 `META-INF/CERT.RSA`
+- 说明：沙箱无 Android 真机 / 模拟器，真机安装验收待用户在手机上完成
 
 ## v0.2.0-test 部署准备与云端执行记录（2026-12-28）
 

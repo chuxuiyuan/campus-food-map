@@ -16,12 +16,12 @@
 
 > **v0.2.0-test 打包基线说明（含 v0.2.1 修复）**：移除了 v0.1/v0.2 初版中基于 WebView + 本地 HTTP 服务的 Android 壳工程（它会加载 `http://127.0.0.1:<随机端口>/index.html`，导致 `net::ERR_HTTP_RESPONSE_CODE_FAILURE`）。当前 `app/` 是纯 UniApp 原生工程：首页为 `pages/index/index`，没有 `<web-view>`，数据通过 `uni.request` 访问 NestJS API；接口地址全部由环境变量配置。Android 安装包请使用 HBuilderX 真机运行或云打包生成（见下文与 `docs/deploy.md`）。
 >
-> **线上部署（v0.2.0-test 已验收；v0.3.0 沿用同一套平台）**：GitHub 公开仓库 → Supabase PostgreSQL → Railway（NestJS，新加坡 `asia-southeast1`）→ Cloudflare Pages（管理后台 / H5 两个独立站点）。线上地址：
+> **线上部署（v0.2.0-test 已验收；v0.3.0 已升级并通过线上测试）**：GitHub 公开仓库 → Supabase PostgreSQL → Railway（NestJS，新加坡 `asia-southeast1`）→ Cloudflare Pages（管理后台 / H5 两个独立站点）。线上地址：
 > - 管理后台 <https://campus-food-map-admin.pages.dev>
 > - 用户端 H5 <https://campus-food-map-h5.pages.dev>
 > - 后端 API <https://campus-food-map-api-production.up.railway.app>（健康检查 `/health`）
 >
-> 原计划使用 Render，但其创建服务强制绑定信用卡（`402 Payment information is required`），故后端改用无需绑卡的 Railway；仓库内 `render.yaml` 保留作备用蓝图。完整的线上 20 项测试结果（接口 17/17、管理后台 7/7、H5 14/14）、环境变量与剩余阻塞（APK 云打包需 DCloud 登录与真实 AppID）见 [`docs/deploy-status-v0.2.0-test.md`](docs/deploy-status-v0.2.0-test.md)。`docs/deploy-free.md` 仍保留 Render 版免费部署步骤作为参考。
+> 原计划使用 Render，但其创建服务强制绑定信用卡（`402 Payment information is required`），故后端改用无需绑卡的 Railway；仓库内 `render.yaml` 保留作备用蓝图。v0.2 线上记录（接口 17/17、管理后台 7/7、H5 14/14）见 [`docs/deploy-status-v0.2.0-test.md`](docs/deploy-status-v0.2.0-test.md)；**v0.3.0 升级部署与线上测试（接口 36/36、管理后台 18/18、H5 14/14）以及 Android 云端证书云打包产物 `release/campus-food-map-v0.3.0.apk` 见 [`docs/deploy-status-v0.3.0.md`](docs/deploy-status-v0.3.0.md)**。`docs/deploy-free.md` 仍保留 Render 版免费部署步骤作为参考。
 
 ## 本地运行步骤
 

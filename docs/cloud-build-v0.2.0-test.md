@@ -1,5 +1,7 @@
 # 校园美食地图 v0.2.0-test · Android 云打包执行报告
 
+> **v0.3.0 更新（2026-12-28 05:20 UTC+8）**：DCloud 账号完成手机号验证后，v0.3.0 已改用**云端证书**（`--android.androidpacktype 3`）云打包成功，安装包保存在 `release/campus-food-map-v0.3.0.apk`（`versionName v0.3.0` / `versionCode 300`，SHA-256 与包内检查见 [`docs/deploy-status-v0.3.0.md`](deploy-status-v0.3.0.md)）。本文件保留为 v0.2.0-test 时期的云打包检查与阻塞记录，仅供追溯；当前交付以 v0.3.0 记录为准。
+
 > **状态更新（2026-12-28 04:15 UTC+8）**：线上部署与 20 项线上测试现已全部通过（接口 17/17、管理后台 7/7、H5 14/14），后端为 Railway 新加坡节点 `https://campus-food-map-api-production.up.railway.app`，`app/.env.production` 已写入该 HTTPS 接口。APK 仍未产出；真实 AppID 已配置为 `__UNI__EE3DA10`，当前仅剩 **DCloud 账号登录** 一项输入；最新进度与交付状态以 [`docs/deploy-status-v0.2.0-test.md`](deploy-status-v0.2.0-test.md) 为准，下方 02:05 的检查记录中关于「占位接口域名 / 未上线」的描述为当时状态。
 
 > 执行时间：2026-12-28 02:05:40（UTC+8）
