@@ -107,3 +107,22 @@ CREATE TRIGGER trg_shops_updated_at BEFORE UPDATE ON shops
 DROP TRIGGER IF EXISTS trg_rankings_updated_at ON rankings;
 CREATE TRIGGER trg_rankings_updated_at BEFORE UPDATE ON rankings
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Supabase 安全加固：关闭 PostgREST（anon / authenticated）对业务表的直接访问；
+-- 后端使用 postgres 数据库用户连接（Supabase 中 rolbypassrls = true），不受 RLS 影响。
+-- 本地 PostgreSQL 无 anon / authenticated 角色时自动跳过，保证同一份 SQL 可重复执行。
+DO $$
+DECLARE
+  tbl text;
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
+     AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    FOREACH tbl IN ARRAY ARRAY['admins', 'categories', 'shops', 'dishes', 'rankings', 'ranking_items']
+    LOOP
+      EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+      EXECUTE format('REVOKE ALL ON TABLE %I FROM anon, authenticated', tbl);
+    END LOOP;
+    EXECUTE 'REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated';
+  END IF;
+END
+$$;

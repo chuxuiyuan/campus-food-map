@@ -1,7 +1,26 @@
 # 校园美食地图 v0.2.0-test · 部署与打包执行记录
 
-> 执行时间：2026-12-28 02:40（UTC+8）
-> 结论：**本地构建、本地接口、管理后台、H5、生产模式与建表 SQL 全部验证通过；云端部署（Supabase / Render / Cloudflare Pages）与 APK 云打包未执行**——当前执行环境没有任何平台账号凭据，无法创建项目或提交打包任务。按「任意一项失败先修复、不继续打包」的要求，已停在 APK 之前，未虚构任何线上地址或 APK 下载地址。
+> 首次执行：2026-12-28 02:40（UTC+8）｜最近更新：2026-12-28 03:45（UTC+8）
+> 结论：**本地全部验证通过；Supabase 已完成建表、示例数据、RLS 加固与远程连接验证。** Render 服务、Cloudflare Pages 内容部署、线上验收与 APK 云打包尚未执行：Render 创建服务需要可拉取的 Git 仓库，当前缺少可用的 Git 托管令牌；Cloudflare Pages 需等 Render 生成 HTTPS 域名后再注入接口地址构建。按「任意一项失败先修复、不继续打包」的要求，仍停在 APK 之前，未虚构任何线上地址或 APK 下载地址。
+
+## 最新进展（2026-12-28 03:45 UTC+8）
+
+| 项目 | 状态 | 证据 |
+|---|---|---|
+| Supabase 项目 | 已完成 | 项目 `ewuemofxypdocauxgusx`，区域 `eu-west-1`，状态 `ACTIVE_HEALTHY`，PostgreSQL 17.12 |
+| 建表 SQL | 已完成 | 通过 Supabase Management API 执行 `server/sql/schema.sql`：6 张表、触发器 16 个、业务索引 11 个，全部表启用 RLS 并撤销 `anon` / `authenticated` 全部表权限 |
+| 示例数据 | 已完成 | 执行 `server/sql/seed-demo.sql`：8 分类、10 店铺（8 published / 1 pending / 1 offline）、21 菜品；再次执行计数不变（幂等） |
+| 管理员初始化 | 已完成 | 生产模式临时实例首次启动自动创建 `admin`（`role=super_admin`，`password_hash` 为 `$2b$10$` 开头、长度 60 的 bcrypt 哈希），登录返回 200；密码仅通过会话交付，未写入仓库或文档 |
+| 远程连接 | 已完成 | 用远程 `DATABASE_URL`（Session pooler 5432，`?sslmode=require`）以 `NODE_ENV=production` 启动临时实例：`GET /health` 200、`GET /api/categories` 返回 8 个分类、`GET /api/shops` 返回 published 数据、`POST /api/auth/login` 200；验证后已停止临时实例 |
+| SSL 兼容修复 | 已完成 | `pg` 8.23 按 libpq 语义把 `sslmode=require` 当 `verify-full`，会因 Supabase 自签证书链报 `self-signed certificate in certificate chain`；`server/src/database/data-source.ts` 新增 `normalizeDatabaseUrl()`，将 `require` / `prefer` / `verify-ca` 统一改为 `no-verify`，配合显式 `ssl.rejectUnauthorized=false`，`?sslmode=require` 连接串可直接使用 |
+| 本地 SQL 回归 | 已完成 | 在本地全新库重跑 `schema.sql` → `seed-demo.sql` → `schema.sql`：8 分类 / 10 店铺 / 21 菜品 / 0 管理员；无 `anon` 角色时 RLS 加固块自动跳过，不报错 |
+| Render 服务 | 待代码源 | Render API Key 有效、工作区 `My Workspace` 下 0 个服务；创建 Web Service 必须提供仓库（Render 支持「Public Git Repository」公开仓库 URL，可免账号 OAuth 连接），当前没有可公开托管的 Git 仓库 / 令牌 |
+| Cloudflare Pages | 项目已建、内容未部署 | 项目 `campus-food-map-admin`、`campus-food-map-h5` 已创建；待 Render 域名确定后以 `VITE_API_BASE_URL=https://<render域名>/api` 重新构建并上传 |
+| 线上 20 项测试、APK 云打包 | 未执行 | 依赖 Render 与 Pages 线上地址；APK 另需 DCloud 登录与真实 AppID |
+
+### 下一步最小阻塞
+
+只需一个可创建仓库的 Git 令牌（GitHub PAT、GitLab PAT 或 Bitbucket 令牌任一），用于创建**公开**仓库并推送当前代码（仓库已核查不含 `.env`、密钥与构建产物）；随后 Render 用公开仓库 URL 创建 `campus-food-map-api` 服务，其余步骤即可自动继续。
 
 ## 一、本轮新增的部署产物
 
@@ -82,32 +101,35 @@
 
 | 步骤 | 状态 | 阻塞证据 / 缺少的凭据 |
 |---|---|---|
-| 1. Supabase 建表 | 未执行（SQL 已本地验证） | 无 Supabase 账号 / 访问令牌；`GET https://api.supabase.com/v1/projects` 返回 401 `No access token provided` |
-| 2. GitHub 上传 | 未执行（已初始化本地仓库并可推送） | `gh auth status` 未登录；无 `GH_TOKEN`、无 SSH 密钥、无远程仓库 |
-| 3. Render 部署 | 未执行（Blueprint 已就绪） | `GET https://api.render.com/v1/services` 返回 401 `Unauthorized` |
-| 4. Cloudflare Pages（管理后台） | 未执行（构建产物与 `_redirects` 已就绪） | 无 `CLOUDFLARE_API_TOKEN`；API 返回 403 `Missing X-Auth-Email / X-Auth-Key` |
-| 5. Cloudflare Pages（H5） | 未执行（同上） | 同上 |
-| 6. 线上接口与页面测试 | 未执行 | 依赖 1–5 的线上地址 |
+| 1. Supabase 建表 | **已完成** | 项目 `ewuemofxypdocauxgusx`（eu-west-1，PG 17.12）；schema + seed 已执行且幂等；RLS 已启用、`anon` / `authenticated` 权限已撤销；远程生产模式连接与登录验证通过 |
+| 2. 代码上传 | **未执行（阻塞 Render）** | 本地 Git 仓库已有提交；缺 Git 托管令牌或公开仓库 URL，`gh auth status` 未登录 |
+| 3. Render 部署 | 未执行（其余配置已就绪） | Render API Key 有效、0 服务；创建 Web Service 需仓库源，支持公开仓库 URL（无需 OAuth） |
+| 4. Cloudflare Pages（管理后台） | 项目已创建，内容未部署 | 项目 `campus-food-map-admin` 已创建；待 Render 域名生成后设置 `VITE_API_BASE_URL` 构建并上传 |
+| 5. Cloudflare Pages（H5） | 项目已创建，内容未部署 | 项目 `campus-food-map-h5` 已创建；同上 |
+| 6. 线上接口与页面测试 | 未执行 | 依赖 2–5 线上地址 |
 | 7. APK 云打包 | **未执行（按规则停止）** | 线上测试未完成；另无 DCloud 登录、AppID 仍为占位 `__UNI__000000` |
 
-需要提供的最小凭据集合：`GH_TOKEN`（或 `gh auth login`）、`SUPABASE_ACCESS_TOKEN`（或直接在 Dashboard 执行 SQL）、`RENDER_API_KEY`（或 Dashboard 创建 Blueprint）、`CLOUDFLARE_API_TOKEN` + Account ID、DCloud 账号（用于获取 AppID 与云打包）。凭据只需注入环境变量，不要写入仓库。
+当前仍缺的最小凭据：**Git 托管令牌**（GitHub PAT / GitLab PAT / Bitbucket 令牌任一，用于创建公开仓库并推送代码）、**DCloud 登录**（获取真实 AppID 与云打包）。已提供且验证有效的凭据：Supabase Access Token、Render API Key、Cloudflare 全局 API Key + Account ID、邮箱。所有凭据仅用于本次会话，不写入仓库；部署完成后建议轮换。
 
 ## 四、补齐凭据后的执行顺序
 
-### 1. GitHub
+### 1. 代码仓库（公开）
+
+Render 的「Public Git Repository」可直接填公开仓库 URL，无需在 Render 连接 Git 账号；因此本轮使用**公开**仓库，仓库已核查不含 `.env`、密钥与构建产物。
 
 ```bash
 cd /workspace/campus-food-map
 gh auth login                      # 或 export GH_TOKEN=...
-gh repo create campus-food-map --private --source . --remote origin --push
+gh repo create campus-food-map --public --source . --remote origin --push
+# 也可用 GitLab / Bitbucket 的公开仓库，Render 填对应 HTTPS URL
 ```
 
-### 2. Supabase
+### 2. Supabase（本项目已完成，以下为可复现步骤）
 
-1. 新建 Free 项目，保存数据库密码。
-2. SQL Editor 依次执行仓库内 `server/sql/schema.sql`、`server/sql/seed-demo.sql`（均不含管理员）。
-3. 复制连接串作为 `DATABASE_URL`（Render 推荐 **Session pooler 5432**，`?sslmode=require`；密码特殊字符需 URL 编码）。
-4. 连接池：后端默认 `DB_POOL_MAX=5`（`extra.max`），长驻 Render 实例用 Session pooler 即可；Transaction pooler 6543 不适合迁移；Supabase Free 连接数有限，勿调大池上限。
+1. 项目 `ewuemofxypdocauxgusx`（eu-west-1，PostgreSQL 17.12）已创建；数据库密码由会话内随机生成，未写入仓库。
+2. `server/sql/schema.sql`、`server/sql/seed-demo.sql` 已通过 Management API 执行；`schema.sql` 末尾包含 Supabase RLS 加固块（本地无 `anon` 角色时自动跳过）。
+3. `DATABASE_URL` 使用 **Session pooler 5432**：`postgresql://postgres.<ref>:<密码>@aws-1-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require`；`pg` 8.23+ 的 `sslmode=require` 兼容由 `normalizeDatabaseUrl()` 处理，密码特殊字符需 URL 编码。
+4. 连接池：后端默认 `DB_POOL_MAX=5`（`extra.max`）；Transaction pooler 6543 不适合迁移；Supabase Free 连接数有限，勿调大池上限。
 5. 备份/恢复：
    ```bash
    pg_dump "$DATABASE_URL" -Fc -f campus-food-map-$(date +%F).dump    # 备份
@@ -117,13 +139,15 @@ gh repo create campus-food-map --private --source . --remote origin --push
 
 ### 3. Render
 
-- 推荐 Blueprint：Render Dashboard → New → Blueprint → 选择仓库（使用根目录 `render.yaml`）。
-- 或手动创建 Web Service：Root Directory `server`、Build `npm install --include=dev && npm run build`、Start `node dist/main.js`、Health Check Path `/health`。
-- 环境变量按 `render.yaml` 配置；`DATABASE_URL`、`ADMIN_PASSWORD`、`CORS_ORIGIN` 在控制台填写，`JWT_SECRET` 用 `generateValue` 或 `openssl rand -hex 32`。
+- 推荐通过 API 创建 Web Service，`repo` 使用公开仓库 HTTPS URL（不依赖 Git 账号 OAuth，因此不支持 auto-deploy）；也可在 Dashboard → New → Web Service → Public Git Repository 填 URL。
+- 配置：Root Directory `server`、Build `npm install --include=dev && npm run build`、Start `node dist/main.js`、Health Check Path `/health`、Region `singapore`、Plan `free`。
+- 环境变量按 `render.yaml` 配置；`DATABASE_URL`（含 `?sslmode=require`）、`ADMIN_PASSWORD`、`CORS_ORIGIN` 使用会话内生成/保存的值，`JWT_SECRET` 用 `generateValue` 或 `openssl rand -hex 32`。
 - 服务监听 `0.0.0.0` 与平台注入的 `PORT`；部署完成后记录 `https://<service>.onrender.com`，先测 `/health`、`/api/shops`、`/api/categories`、登录与 401。
 - **免费实例**：15 分钟无访问会休眠，冷启动约 30–60 秒；磁盘临时，重启会丢失本地上传图片（测试阶段建议使用外链图片，后续切 Supabase Storage）。
 
 ### 4. Cloudflare Pages
+
+项目 `campus-food-map-admin`、`campus-food-map-h5` 已创建，内容待部署（用 wrangler 上传构建产物）：
 
 管理后台：Root `admin`、Build `npm run build`、Output `dist`、环境变量 `VITE_API_BASE_URL=https://<render域名>/api`；`_redirects` 已随构建输出。
 
@@ -147,8 +171,8 @@ VITE_API_BASE_URL=https://<render域名>/api npm run build:h5
 
 ## 五、尚未完成
 
-1. 四个平台的线上部署与地址记录（缺凭据）。
-2. 20 项线上接口 / 管理后台 / H5 测试。
+1. Render 服务创建与 Cloudflare Pages 内容部署（缺可创建公开仓库的 Git 令牌；Supabase、Render Key、Cloudflare Key 已就绪）。
+2. 20 项线上接口 / 管理后台 / H5 测试（依赖上方线上地址）。
 3. APK 云打包、下载地址与真机安装测试（缺 DCloud 登录、真实 AppID、线上 HTTPS 域名，且线上测试未通过）。
 4. 生产图片持久化仍为本地磁盘（Render 免费实例临时磁盘），待接 Supabase Storage。
 5. `rankings` / `ranking_items` 仅建表，v0.3 开发。

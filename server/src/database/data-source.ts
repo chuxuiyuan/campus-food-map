@@ -34,6 +34,26 @@ function hostFromUrl(url: string): string {
 }
 
 /**
+ * pg 8.16+ 按 libpq 语义把 sslmode=require/prefer/verify-ca 当作 verify-full，
+ * 会拒绝 Supabase pooler 的自签证书链；这里统一降级为 no-verify，
+ * 实际证书校验策略由下方显式传入的 ssl 配置（rejectUnauthorized: false）决定。
+ */
+function normalizeDatabaseUrl(url: string, useSsl: boolean): string {
+  if (!useSsl) return url;
+  try {
+    const parsed = new URL(url);
+    const mode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
+    if (['require', 'prefer', 'verify-ca'].includes(mode)) {
+      parsed.searchParams.set('sslmode', 'no-verify');
+      return parsed.toString();
+    }
+    return url;
+  } catch {
+    return url;
+  }
+}
+
+/**
  * 数据库连接配置：
  * - 优先使用 DATABASE_URL（Render + Supabase 等托管 PostgreSQL）；
  * - 未配置 DATABASE_URL 时回退到本地 DB_HOST / DB_PORT / ...；
@@ -62,7 +82,7 @@ function buildDataSourceOptions(): DataSourceOptions {
     const useSsl = sslFlag !== undefined ? sslFlag : !LOCAL_HOSTS.has(host);
     return {
       ...shared,
-      url: databaseUrl,
+      url: normalizeDatabaseUrl(databaseUrl, useSsl),
       ssl: useSsl ? { rejectUnauthorized: false } : false,
     };
   }
