@@ -34,6 +34,7 @@
 
           <view class="hero__actions">
             <cf-button label="今天吃什么" icon="shuffle" variant="primary" size="lg" @tap="onRandom" />
+            <cf-button label="上传店铺" icon="upload" variant="olive" size="lg" @tap="goSubmitShop" />
             <cf-button
               :label="syncing ? '同步中…' : '刷新数据'"
               icon="refresh"
@@ -112,31 +113,33 @@
             <text class="home-rankings__block-title">热门榜单</text>
             <text class="home-rankings__block-sub">按推荐权重</text>
           </view>
-          <view class="home-rankings__cards">
-            <view
-              v-for="(item, index) in hotRankings"
-              :key="`hot-${item.id}`"
-              class="mini-ranking"
-              @click="goRanking(item.id)"
-            >
-              <view class="mini-ranking__bezel">
-                <view class="mini-ranking__inner">
-                  <view class="mini-ranking__cover" :class="{ 'is-empty': !item.coverImage }">
-                    <image
-                      v-if="item.coverImage"
-                      class="mini-ranking__img"
-                      :src="item.coverImage"
-                      mode="aspectFill"
-                    />
-                    <text v-else class="mini-ranking__mark">榜</text>
-                    <text class="mini-ranking__rank cf-num">{{ String(index + 1).padStart(2, '0') }}</text>
+          <scroll-view class="home-rankings__cards" scroll-x :show-scrollbar="false">
+            <view class="home-rankings__cards-inner">
+              <view
+                v-for="(item, index) in hotRankings"
+                :key="`hot-${item.id}`"
+                class="mini-ranking"
+                @click="goRanking(item.id)"
+              >
+                <view class="mini-ranking__bezel">
+                  <view class="mini-ranking__inner">
+                    <view class="mini-ranking__cover" :class="{ 'is-empty': !item.coverImage }">
+                      <image
+                        v-if="item.coverImage"
+                        class="mini-ranking__img"
+                        :src="item.coverImage"
+                        mode="aspectFill"
+                      />
+                      <text v-else class="mini-ranking__mark">榜</text>
+                      <text class="mini-ranking__rank cf-num">{{ String(index + 1).padStart(2, '0') }}</text>
+                    </view>
+                    <text class="mini-ranking__title">{{ item.title }}</text>
+                    <text class="mini-ranking__count cf-num">{{ item.itemCount }} 家店铺</text>
                   </view>
-                  <text class="mini-ranking__title">{{ item.title }}</text>
-                  <text class="mini-ranking__count cf-num">{{ item.itemCount }} 家店铺</text>
                 </view>
               </view>
             </view>
-          </view>
+          </scroll-view>
         </view>
 
         <view v-if="latestRankings.length" class="home-rankings__block">
@@ -455,6 +458,11 @@ function goRanking(id) {
   uni.navigateTo({ url: `/pages/rankings/detail?id=${encodeURIComponent(String(id))}` })
 }
 
+/** 上传店铺：进入提交页，提交后进入后台审核（pending） */
+function goSubmitShop() {
+  uni.navigateTo({ url: '/pages/submit-shop/index' })
+}
+
 onShow(() => {
   loadShops()
   loadRankings()
@@ -702,10 +710,20 @@ onPullDownRefresh(async () => {
     color: var(--cf-ink-3);
   }
 
+  /* 榜单入口：横向滑动卡片 */
   &__cards {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
+    /* 抵消父级左右内边距，让滚动可视区更宽；内容留白由 inner 的 padding 负责 */
+    margin: 0 -$cf-space-5;
+    white-space: nowrap;
+
+    &-inner {
+      display: inline-flex;
+      align-items: stretch;
+      /* scroll-view 内容容器为 flex 布局，子项需禁止收缩才能撑出可滚动宽度 */
+      flex-shrink: 0;
+      gap: 10px;
+      padding: 4px $cf-space-5 10px;
+    }
   }
 
   &__list {
@@ -761,7 +779,12 @@ onPullDownRefresh(async () => {
     padding-top: 16px;
 
     &__cards {
-      gap: 16px;
+      margin: 0 -$cf-space-10;
+
+      &-inner {
+        gap: 16px;
+        padding: 4px $cf-space-10 10px;
+      }
     }
 
     &__head {
@@ -776,6 +799,9 @@ onPullDownRefresh(async () => {
 
 .mini-ranking {
   display: block;
+  /* 横向滑动卡片：固定宽度 + 不压缩，保证卡片完整可点 */
+  flex-shrink: 0;
+  width: 420rpx;
   min-width: 0;
 
   &__bezel {
@@ -853,6 +879,8 @@ onPullDownRefresh(async () => {
   }
 
   @media (min-width: 768px) {
+    width: 240px;
+
     &__cover {
       height: 120px;
     }

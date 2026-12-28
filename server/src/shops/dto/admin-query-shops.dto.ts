@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional } from 'class-validator';
 import { QueryShopsDto } from './query-shops.dto';
-import { ShopStatus } from '../entities/shop.entity';
+import { ShopSource, ShopStatus } from '../entities/shop.entity';
 
 export class AdminQueryShopsDto extends QueryShopsDto {
   @ApiPropertyOptional({
@@ -14,4 +14,13 @@ export class AdminQueryShopsDto extends QueryShopsDto {
     message: 'status 仅支持 pending / published / rejected / offline',
   })
   status?: ShopStatus;
+
+  @ApiPropertyOptional({
+    example: 'user',
+    enum: ['admin', 'user'],
+    description: '按来源筛选：admin 管理员新增 / user 用户端提交',
+  })
+  @IsOptional()
+  @IsIn(['admin', 'user'], { message: 'source 仅支持 admin / user' })
+  source?: ShopSource;
 }

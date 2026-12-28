@@ -4,7 +4,7 @@
       <div>
         <div class="eyebrow">REVIEW</div>
         <h1>店铺审核</h1>
-        <p>查看待审核与已驳回店铺的完整信息；审核通过后用户端才会公开展示，驳回必须填写原因。</p>
+        <p>查看待审核与已驳回店铺的完整信息；用户端提交的店铺会排在待审核列表最前面，审核通过后才会公开展示，驳回必须填写原因。</p>
       </div>
       <div class="page-head__actions">
         <CfButton label="店铺管理" icon="shop" variant="soft" @click="router.push('/shops')" />
@@ -65,6 +65,14 @@
             <el-table-column label="简介" min-width="150">
               <template #default="{ row }">
                 <span class="desc-cell" :title="row.description">{{ row.description || '—' }}</span>
+              </template>
+            </el-table-column>
+
+            <el-table-column label="来源" width="96">
+              <template #default="{ row }">
+                <span class="source-tag" :class="`source-tag--${row.source || 'admin'}`">
+                  {{ row.source === 'user' ? '用户提交' : '管理员' }}
+                </span>
               </template>
             </el-table-column>
 

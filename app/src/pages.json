@@ -15,6 +15,12 @@
       }
     },
     {
+      "path": "pages/submit-shop/index",
+      "style": {
+        "navigationBarTitleText": "上传店铺"
+      }
+    },
+    {
       "path": "pages/favorite/favorite",
       "style": {
         "navigationBarTitleText": "我的收藏"

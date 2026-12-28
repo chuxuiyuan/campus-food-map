@@ -2,7 +2,11 @@ import {
   BadRequestException,
   Controller,
   HttpCode,
+  HttpException,
+  HttpStatus,
   InternalServerErrorException,
+  Ip,
+  Logger,
   PayloadTooLargeException,
   Post,
   UploadedFile,
@@ -18,12 +22,14 @@ import {
   ApiPayloadTooLargeResponse,
   ApiResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import { join, resolve } from 'path';
+import { Public } from '../common/decorators/public.decorator';
 import {
   formatFileSize,
   resolveMaxFileSize,
@@ -35,14 +41,21 @@ const MIME_EXT: Record<string, string[]> = {
   'image/webp': ['webp'],
 };
 
+/** 公开上传防刷：同一 IP 10 分钟内最多 10 张 */
+const PUBLIC_UPLOAD_WINDOW_MS = 10 * 60 * 1000;
+const PUBLIC_UPLOAD_MAX_PER_WINDOW = 10;
+
 @ApiTags('图片上传')
-@ApiBearerAuth()
 @Controller('upload')
 export class UploadController {
+  private readonly logger = new Logger('Upload');
+  private readonly publicUploadLog = new Map<string, number[]>();
+
   constructor(private readonly configService: ConfigService) {}
 
   @Post()
   @HttpCode(200)
+  @ApiBearerAuth()
   @UseInterceptors(FileInterceptor('file'))
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -87,6 +100,65 @@ export class UploadController {
   @ApiUnauthorizedResponse({ description: '未登录或 Token 失效（code=401）' })
   @ApiPayloadTooLargeResponse({ description: '图片超过大小上限（code=413）' })
   async upload(@UploadedFile() file: Express.Multer.File) {
+    return this.saveImage(file);
+  }
+
+  @Post('public')
+  @HttpCode(200)
+  @Public()
+  @UseInterceptors(FileInterceptor('file'))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary',
+          description: '图片文件，字段名必须为 file；支持 jpg/jpeg/png/webp；最大 5MB',
+        },
+      },
+    },
+  })
+  @ApiOperation({
+    summary: '用户端上传图片（公开，用于上传店铺封面）',
+    description:
+      '无需登录，供用户端「上传店铺」页面上传封面使用；规则与后台一致（jpg/jpeg/png/webp、单张不超过 5MB）。同一 IP 10 分钟内最多上传 10 张，超出返回 429。',
+  })
+  @ApiBadRequestResponse({ description: '未选择文件、字段名错误、类型不支持或文件内容与格式不符（code=400）' })
+  @ApiPayloadTooLargeResponse({ description: '图片超过大小上限（code=413）' })
+  @ApiTooManyRequestsResponse({ description: '上传过于频繁，请稍后再试（code=429）' })
+  async uploadPublic(@UploadedFile() file: Express.Multer.File, @Ip() ip?: string) {
+    const client = (ip || 'unknown').toString();
+    this.enforcePublicUploadRateLimit(client);
+    const saved = await this.saveImage(file);
+    this.logger.log(`公开上传完成 ip=${client} filename=${saved.filename} size=${saved.size}`);
+    return saved;
+  }
+
+  /** 公开上传限流（内存滑动窗口，按 IP 计数） */
+  private enforcePublicUploadRateLimit(key: string) {
+    const now = Date.now();
+    const windowStart = now - PUBLIC_UPLOAD_WINDOW_MS;
+    if (this.publicUploadLog.size > 2000) {
+      for (const [ip, hits] of this.publicUploadLog) {
+        const kept = hits.filter((t) => t > windowStart);
+        if (kept.length) this.publicUploadLog.set(ip, kept);
+        else this.publicUploadLog.delete(ip);
+      }
+    }
+    const hits = (this.publicUploadLog.get(key) || []).filter((t) => t > windowStart);
+    if (hits.length >= PUBLIC_UPLOAD_MAX_PER_WINDOW) {
+      this.logger.warn(`公开上传过于频繁 ip=${key} hits=${hits.length}`);
+      throw new HttpException('上传过于频繁，请稍后再试', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    hits.push(now);
+    this.publicUploadLog.set(key, hits);
+  }
+
+  /** 图片保存与校验（后台与公开上传共用） */
+  private async saveImage(file: Express.Multer.File) {
     const maxSize = resolveMaxFileSize(this.configService);
     const maxSizeText = formatFileSize(maxSize);
 

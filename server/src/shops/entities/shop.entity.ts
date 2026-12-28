@@ -14,6 +14,7 @@ import { numericTransformer } from '../../common/transformers/numeric.transforme
 import { Dish } from './dish.entity';
 
 export type ShopStatus = 'pending' | 'published' | 'rejected' | 'offline';
+export type ShopSource = 'admin' | 'user';
 
 @Entity('shops')
 export class Shop {
@@ -78,6 +79,12 @@ export class Shop {
   @ManyToOne(() => Admin, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'reviewed_by' })
   reviewedByAdmin?: Admin | null;
+
+  @Column({ type: 'varchar', length: 20, default: 'admin' })
+  source: ShopSource;
+
+  @Column({ name: 'submitter_device_id', type: 'varchar', length: 64, nullable: true })
+  submitterDeviceId: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

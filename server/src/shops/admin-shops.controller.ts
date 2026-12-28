@@ -27,11 +27,16 @@ export class AdminShopsController {
   constructor(private readonly shopsService: ShopsService) {}
 
   @Get()
-  @ApiOperation({ summary: '店铺列表（需 JWT）', description: '返回全部状态店铺，支持 keyword、categoryId、status、排序与分页。' })
+  @ApiOperation({
+    summary: '店铺列表（需 JWT）',
+    description:
+      '返回全部状态店铺，支持 keyword、categoryId、status、source 筛选、排序与分页；status=pending 时用户端提交的店铺优先展示。',
+  })
   list(@Query() query: AdminQueryShopsDto) {
     return this.shopsService.list(query, {
       onlyPublished: false,
       status: query.status,
+      source: query.source,
     });
   }
 

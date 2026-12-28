@@ -1,6 +1,9 @@
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -12,13 +15,20 @@ import { RankingItem } from '../rankings/entities/ranking-item.entity';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
 import { Dish } from './entities/dish.entity';
-import { Shop, ShopStatus } from './entities/shop.entity';
+import { Shop, ShopSource, ShopStatus } from './entities/shop.entity';
 import { QueryShopsDto } from './dto/query-shops.dto';
+import { SubmitShopDto } from './dto/submit-shop.dto';
+import { MySubmissionsQueryDto } from './dto/my-submissions-query.dto';
 
 export interface ListShopsOptions {
   onlyPublished: boolean;
   status?: ShopStatus;
+  source?: ShopSource;
 }
+
+/** 公开提交防刷：同一设备 10 分钟内最多提交 5 次 */
+const SUBMIT_WINDOW_MS = 10 * 60 * 1000;
+const SUBMIT_MAX_PER_WINDOW = 5;
 
 @Injectable()
 export class ShopsService {
@@ -32,6 +42,9 @@ export class ShopsService {
     private readonly communityService: CommunityService,
     private readonly dataSource: DataSource,
   ) {}
+
+  private readonly submitLogger = new Logger('ShopSubmit');
+  private readonly submitLog = new Map<string, number[]>();
 
   /** 列表：公开接口强制 onlyPublished，管理端可按状态筛选 */
   async list(query: QueryShopsDto, options: ListShopsOptions) {
@@ -52,6 +65,10 @@ export class ShopsService {
       qb.andWhere('shop.status = :status', { status: options.status });
     }
 
+    if (!options.onlyPublished && options.source) {
+      qb.andWhere('shop.source = :source', { source: options.source });
+    }
+
     if (query.categoryId) {
       qb.andWhere('shop.categoryId = :categoryId', { categoryId: query.categoryId });
     }
@@ -70,7 +87,14 @@ export class ShopsService {
     const direction = query.order === 'asc' ? 'ASC' : 'DESC';
     if (sort === 'rating') qb.orderBy('shop.rating', direction);
     else if (sort === 'price') qb.orderBy('shop.price', direction);
-    else qb.orderBy('shop.createdAt', 'DESC');
+    else if (!options.onlyPublished && options.status === 'pending' && !query.sort) {
+      // 待审核列表：用户端提交的店铺优先展示，其余按提交时间倒序
+      // 注意：TypeORM 会把含 "." 的排序表达式当作 alias.property 解析并抛错，
+      // 因此这里用「addSelect 计算列 + 按别名排序」的方式实现优先排序
+      qb.addSelect("(CASE WHEN shop.source = 'user' THEN 0 ELSE 1 END)", 'user_priority');
+      qb.orderBy('user_priority', 'ASC');
+      qb.addOrderBy('shop.createdAt', 'DESC');
+    } else qb.orderBy('shop.createdAt', 'DESC');
     qb.addOrderBy('shop.id', 'DESC');
 
     qb.skip((page - 1) * pageSize).take(pageSize);
@@ -135,7 +159,10 @@ export class ShopsService {
     return this.loadAdminShop(id);
   }
 
-  async create(dto: CreateShopDto) {
+  async create(
+    dto: CreateShopDto,
+    options: { source?: ShopSource; submitterDeviceId?: string | null } = {},
+  ) {
     await this.assertCategory(dto.categoryId);
     const shop = this.shopRepository.create({
       name: dto.name,
@@ -152,6 +179,8 @@ export class ShopsService {
       reviewNote: '',
       reviewedAt: null,
       reviewedBy: null,
+      source: options.source ?? 'admin',
+      submitterDeviceId: options.submitterDeviceId ?? null,
     });
     const saved = await this.shopRepository.save(shop);
     if (dto.dishes && dto.dishes.length) {
@@ -167,6 +196,119 @@ export class ShopsService {
       await this.dishRepository.save(dishes);
     }
     return this.findOneAdmin(saved.id);
+  }
+
+  /**
+   * 用户端公开提交店铺：
+   * - 新店铺固定 pending（待审核），source = user，记录匿名设备标识（仅管理端脱敏展示）；
+   * - 分类必须存在且启用；
+   * - 同一设备 10 分钟内最多 5 次，超出返回 429 并记录日志；每次成功提交记录日志。
+   */
+  async submitPublic(dto: SubmitShopDto, ip?: string) {
+    this.enforceSubmitRateLimit(dto.deviceId);
+    const category = await this.categoryRepository.findOne({
+      where: { id: dto.categoryId },
+    });
+    if (!category || category.status !== 'active') {
+      throw new BadRequestException('分类不存在或已停用');
+    }
+    const created = await this.create(
+      {
+        name: dto.name,
+        categoryId: dto.categoryId,
+        location: dto.location,
+        price: dto.price ?? 0,
+        rating: 0,
+        businessHours: dto.businessHours ?? '',
+        description: dto.description ?? '',
+        imageUrl: dto.imageUrl ?? '',
+      },
+      { source: 'user', submitterDeviceId: dto.deviceId },
+    );
+    this.submitLogger.log(
+      `用户提交店铺 id=${created.id} name=${created.name} device=${this.maskDeviceId(dto.deviceId)} ip=${ip || '-'} status=pending`,
+    );
+    return {
+      id: created.id,
+      name: created.name,
+      status: created.status,
+      source: 'user',
+      createdAt: created.createdAt,
+      message: '提交成功，等待审核',
+    };
+  }
+
+  /** 公开查询「我的提交记录」：按设备标识返回该设备提交的店铺与审核状态 / 驳回原因 */
+  async mySubmissions(query: MySubmissionsQueryDto) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20));
+    const [rows, total] = await this.shopRepository.findAndCount({
+      where: { submitterDeviceId: query.deviceId },
+      relations: ['category'],
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    });
+    return {
+      list: rows.map((shop) => this.serializeSubmission(shop)),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+    };
+  }
+
+  /** 提交频率限制（内存滑动窗口，按设备计数） */
+  private enforceSubmitRateLimit(deviceId: string) {
+    const now = Date.now();
+    const windowStart = now - SUBMIT_WINDOW_MS;
+    if (this.submitLog.size > 2000) {
+      for (const [key, hits] of this.submitLog) {
+        const kept = hits.filter((t) => t > windowStart);
+        if (kept.length) this.submitLog.set(key, kept);
+        else this.submitLog.delete(key);
+      }
+    }
+    const hits = (this.submitLog.get(deviceId) || []).filter((t) => t > windowStart);
+    if (hits.length >= SUBMIT_MAX_PER_WINDOW) {
+      this.submitLogger.warn(
+        `用户提交店铺过于频繁 device=${this.maskDeviceId(deviceId)} hits=${hits.length}`,
+      );
+      throw new HttpException('提交过于频繁，请稍后再试', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    hits.push(now);
+    this.submitLog.set(deviceId, hits);
+  }
+
+  /** 公开提交响应与我的提交记录：不返回设备标识、审核人等内部字段 */
+  private serializeSubmission(shop: Shop) {
+    return {
+      id: shop.id,
+      name: shop.name,
+      categoryId: shop.categoryId ?? shop.category?.id ?? null,
+      category: shop.category
+        ? { id: shop.category.id, name: shop.category.name, icon: shop.category.icon }
+        : null,
+      location: shop.location,
+      price: Number(shop.price),
+      rating: Number(shop.rating),
+      businessHours: shop.businessHours,
+      description: shop.description,
+      imageUrl: shop.imageUrl,
+      status: shop.status,
+      reviewNote: shop.status === 'rejected' ? shop.reviewNote || '' : '',
+      reviewedAt: shop.reviewedAt || null,
+      createdAt: shop.createdAt,
+      updatedAt: shop.updatedAt,
+    };
+  }
+
+  /** 设备标识脱敏：首 4 + **** + 末 4，长度不超过 8 时统一显示 **** */
+  private maskDeviceId(raw: string | null | undefined) {
+    const value = String(raw || '').trim();
+    if (!value) return '';
+    if (value.length <= 8) return '****';
+    return `${value.slice(0, 4)}****${value.slice(-4)}`;
   }
 
   /**
@@ -398,6 +540,7 @@ export class ShopsService {
         description: shop.description,
         imageUrl: shop.imageUrl,
         status: shop.status,
+        source: shop.source || 'admin',
         reviewNote: shop.reviewNote || '',
         reviewedAt: shop.reviewedAt,
         reviewedBy: shop.reviewedBy,
@@ -487,6 +630,10 @@ export class ShopsService {
       base.reviewedAt = shop.reviewedAt || null;
       base.reviewedBy = shop.reviewedBy ?? null;
       base.reviewedByName = shop.reviewedByAdmin?.username || null;
+      base.source = shop.source || 'admin';
+      base.submitterDeviceId = shop.submitterDeviceId
+        ? this.maskDeviceId(shop.submitterDeviceId)
+        : null;
     }
     return base;
   }

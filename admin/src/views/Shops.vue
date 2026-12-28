@@ -58,6 +58,17 @@
               <el-option label="已下架" value="offline" />
             </el-select>
 
+            <el-select
+              v-model="filters.source"
+              placeholder="全部来源"
+              clearable
+              style="width: 132px"
+              @change="applySearch"
+            >
+              <el-option label="用户提交" value="user" />
+              <el-option label="管理员新增" value="admin" />
+            </el-select>
+
             <CfButton label="搜索" icon="search" variant="soft" size="sm" @click="applySearch" />
             <button v-if="hasActiveFilter" type="button" class="link-reset" @click="resetFilters">
               重置筛选
@@ -109,6 +120,14 @@
             <el-table-column label="状态" width="96">
               <template #default="{ row }">
                 <span class="status-tag" :class="`status-tag--${row.status}`">{{ statusLabel(row.status) }}</span>
+              </template>
+            </el-table-column>
+
+            <el-table-column label="来源" width="98">
+              <template #default="{ row }">
+                <span class="source-tag" :class="`source-tag--${row.source || 'admin'}`">
+                  {{ row.source === 'user' ? '用户提交' : '管理员' }}
+                </span>
               </template>
             </el-table-column>
 
@@ -466,12 +485,15 @@ const pageSize = ref(10)
 const categories = ref([])
 
 const filters = reactive({
+  source: '',
   keyword: '',
   categoryId: null,
   status: ''
 })
 
-const hasActiveFilter = computed(() => Boolean(filters.keyword.trim() || filters.categoryId || filters.status))
+const hasActiveFilter = computed(() =>
+  Boolean(filters.keyword.trim() || filters.categoryId || filters.status || filters.source)
+)
 
 const drawerVisible = ref(false)
 const saving = ref(false)
@@ -537,6 +559,7 @@ async function load() {
     if (filters.keyword.trim()) params.keyword = filters.keyword.trim()
     if (filters.categoryId) params.categoryId = filters.categoryId
     if (filters.status) params.status = filters.status
+    if (filters.source) params.source = filters.source
     const data = await listShops(params)
     list.value = data.list || []
     total.value = data.total || 0
@@ -557,6 +580,7 @@ function resetFilters() {
   filters.keyword = ''
   filters.categoryId = null
   filters.status = ''
+  filters.source = ''
   applySearch()
 }
 

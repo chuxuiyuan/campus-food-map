@@ -1,7 +1,9 @@
-import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { Body, Controller, Get, Ip, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Public } from '../common/decorators/public.decorator';
+import { MySubmissionsQueryDto } from './dto/my-submissions-query.dto';
 import { QueryShopsDto } from './dto/query-shops.dto';
+import { SubmitShopDto } from './dto/submit-shop.dto';
 import { ShopsService } from './shops.service';
 
 @ApiTags('公开接口')
@@ -17,6 +19,26 @@ export class ShopsController {
   })
   list(@Query() query: QueryShopsDto) {
     return this.shopsService.list(query, { onlyPublished: true });
+  }
+
+  @Post()
+  @ApiOperation({
+    summary: '用户上传店铺（公开，提交后进入待审核）',
+    description:
+      '无需登录。提交的新店铺固定为 pending（待审核），不会出现在公开接口；source 记为 user。同一设备 10 分钟内最多提交 5 次，超出返回 429。',
+  })
+  submit(@Body() dto: SubmitShopDto, @Ip() ip?: string) {
+    return this.shopsService.submitPublic(dto, ip);
+  }
+
+  @Get('my-submissions')
+  @ApiOperation({
+    summary: '我的提交记录（公开，按设备标识查询）',
+    description:
+      '按 deviceId 返回该设备提交的店铺及审核状态；被驳回的记录会返回驳回原因（reviewNote）。',
+  })
+  mySubmissions(@Query() query: MySubmissionsQueryDto) {
+    return this.shopsService.mySubmissions(query);
   }
 
   @Get(':id')

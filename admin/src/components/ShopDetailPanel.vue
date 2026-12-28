@@ -10,7 +10,12 @@
         <h3>{{ shop.name }}</h3>
         <p>{{ shop.location || '未填写位置' }}</p>
       </div>
-      <span class="status-tag" :class="`status-tag--${shop.status}`">{{ statusLabel(shop.status) }}</span>
+      <div class="shop-detail__badges">
+        <span class="source-tag" :class="`source-tag--${shop.source || 'admin'}`">
+          {{ shop.source === 'user' ? '用户提交' : '管理员新增' }}
+        </span>
+        <span class="status-tag" :class="`status-tag--${shop.status}`">{{ statusLabel(shop.status) }}</span>
+      </div>
     </div>
 
     <dl class="shop-detail__grid">
@@ -37,6 +42,14 @@
       <div>
         <dt>更新时间</dt>
         <dd class="num">{{ formatTime(shop.updatedAt) }}</dd>
+      </div>
+      <div>
+        <dt>提交来源</dt>
+        <dd>{{ shop.source === 'user' ? '用户端提交' : '管理员新增' }}</dd>
+      </div>
+      <div v-if="shop.submitterDeviceId">
+        <dt>提交设备</dt>
+        <dd class="num">{{ shop.submitterDeviceId }}</dd>
       </div>
     </dl>
 
@@ -125,6 +138,13 @@ function formatTime(value) {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+.shop-detail__badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .shop-detail__head h3 {

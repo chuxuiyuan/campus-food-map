@@ -1,6 +1,6 @@
 import { fetchAllShops, fetchCategories } from '../api/shop.js'
 import { getApiBase } from '../api/request.js'
-import { cacheShopsFromApi, getMeta, saveCategories } from './storage.js'
+import { cacheShopsFromApi, getMeta, saveCategories, saveCategoryDetails } from './storage.js'
 
 let inflight = null
 
@@ -24,6 +24,8 @@ export function syncShops() {
       const list = cacheShopsFromApi(shopsResult.value.list, apiBase)
       if (categoriesResult.status === 'fulfilled' && Array.isArray(categoriesResult.value)) {
         saveCategories(categoriesResult.value.map((item) => item && item.name).filter(Boolean))
+        // 同时缓存含 id 的完整分类，供「上传店铺」页在离线时选择分类
+        saveCategoryDetails(categoriesResult.value)
       }
       return { ok: true, count: list.length, meta: getMeta(), message: '' }
     } catch (error) {

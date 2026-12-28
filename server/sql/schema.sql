@@ -1,9 +1,11 @@
--- 校园美食地图 v0.4.0 · 正式建表 SQL（PostgreSQL 14+ / Supabase）
+-- 校园美食地图 v0.5.0 · 正式建表 SQL（PostgreSQL 14+ / Supabase）
 -- 用法：Supabase Dashboard -> SQL Editor -> New query -> 粘贴本文件全部内容执行；可重复执行。
 -- 说明：
 --   1. 包含 admins / categories / shops / dishes / rankings / ranking_items / reviews / votes 八张表；
 --      v0.3 启用店铺审核（pending / published / rejected / offline）与榜单管理（draft / published / offline）；
---      v0.4 新增店铺评价（默认展示，管理员可隐藏 / 回复 / 删除）与每日人气投票（每设备每店每日 1 票）。
+--      v0.4 新增店铺评价（默认展示，管理员可隐藏 / 回复 / 删除）与每日人气投票（每设备每店每日 1 票）；
+--      v0.5 新增用户端上传店铺：shops.source 区分管理员新增（admin）与用户提交（user），
+--      shops.submitter_device_id 记录提交设备（仅管理端脱敏展示），用户提交默认 pending 等待审核。
 --   2. 不包含任何管理员账号或密码；管理员由后端首次启动时读取 ADMIN_USERNAME / ADMIN_PASSWORD
 --      并以 bcrypt（cost 10）哈希写入 admins，切勿在公开 SQL 中写入明文或哈希密码。
 --   3. 示例分类与店铺见 server/sql/seed-demo.sql。
@@ -53,12 +55,18 @@ CREATE TABLE IF NOT EXISTS shops (
   review_note    TEXT           NOT NULL DEFAULT '',
   reviewed_at    TIMESTAMPTZ    NULL,
   reviewed_by    INT            NULL REFERENCES admins(id) ON DELETE SET NULL,
+  source         VARCHAR(20)    NOT NULL DEFAULT 'admin',
+  submitter_device_id VARCHAR(64) NULL,
+  CONSTRAINT chk_shops_source CHECK (source IN ('admin', 'user')),
   created_at     TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
   updated_at     TIMESTAMPTZ    NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_shops_status_category ON shops (status, category_id);
 CREATE INDEX IF NOT EXISTS idx_shops_category ON shops (category_id);
 CREATE INDEX IF NOT EXISTS idx_shops_created_at ON shops (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shops_source_status_created ON shops (source, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shops_submitter_created ON shops (submitter_device_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shops_pending_priority ON shops (status, source, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS dishes (
   id          SERIAL PRIMARY KEY,

@@ -155,3 +155,43 @@ export function request(path, options = {}) {
 export function get(path, data) {
   return request(path, { method: 'GET', data })
 }
+
+/**
+ * 文件上传（multipart/form-data）：成功返回统一响应中的 data 字段。
+ * 用于用户端「上传店铺」页面上传封面图片。
+ */
+export function upload(path, filePath, name = 'file') {
+  const base = getApiBase()
+  if (!base) return Promise.reject(noApiBaseError())
+  const url = `${base}${String(path).startsWith('/') ? path : `/${path}`}`
+
+  return new Promise((resolve, reject) => {
+    uni.uploadFile({
+      url,
+      filePath,
+      name,
+      header: { Accept: 'application/json' },
+      success: (res) => {
+        let body = res.data
+        try {
+          body = typeof body === 'string' ? JSON.parse(body) : body
+        } catch (e) {
+          body = null
+        }
+        if (body && typeof body === 'object' && body.code === 0) {
+          resolve(body.data)
+          return
+        }
+        const message = (body && body.message) || `上传失败（HTTP ${res.statusCode}）`
+        const error = new Error(message)
+        error.statusCode = res.statusCode
+        reject(error)
+      },
+      fail: () => {
+        const error = new Error('图片上传失败，请检查网络后重试')
+        error.network = true
+        reject(error)
+      }
+    })
+  })
+}

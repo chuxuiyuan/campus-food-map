@@ -1,9 +1,9 @@
 {
   "name": "校园美食地图",
   "appid": "__UNI__EE3DA10",
-  "description": "校园美食地图 v0.4.0：店铺目录、收藏、随机推荐、校园榜单、评价与投票（原生 UniApp + REST API + 本地缓存）",
-  "versionName": "v0.4.0",
-  "versionCode": "400",
+  "description": "校园美食地图 v0.5.0：店铺目录、收藏、随机推荐、校园榜单、评价与投票、用户上传店铺（原生 UniApp + REST API + 本地缓存）",
+  "versionName": "v0.5.0",
+  "versionCode": "500",
   "transformPx": false,
   "app-plus": {
     "usingComponents": true,

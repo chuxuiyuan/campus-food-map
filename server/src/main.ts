@@ -123,9 +123,9 @@ async function bootstrap() {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('校园美食地图 API')
       .setDescription(
-        'v0.4.0：公开接口（只读取已通过审核店铺、启用分类、已发布榜单、店铺评价与投票）、管理员认证（JWT）、店铺审核、榜单管理与评价投票管理接口。点击右上角 Authorize 输入 Bearer Token 后即可调试管理接口。',
+        'v0.5.0：公开接口（只读取已通过审核店铺、启用分类、已发布榜单、店铺评价与投票）、用户上传店铺提交、我的提交记录、管理员认证（JWT）、店铺审核、榜单管理与评价投票管理接口。点击右上角 Authorize 输入 Bearer Token 后即可调试管理接口。',
       )
-      .setVersion('0.4.0')
+      .setVersion('0.5.0')
       .addBearerAuth(
         { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
         'bearer',

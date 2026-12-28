@@ -4,6 +4,8 @@ import {
   FAVORITES_KEY,
   META_KEY,
   CATEGORIES_KEY,
+  CATEGORY_DETAIL_KEY,
+  SUBMISSIONS_KEY,
   APP_VERSION,
   CATEGORIES
 } from './constants.js'
@@ -232,6 +234,61 @@ export function saveCategories(names) {
     : []
   if (list.length) uni.setStorageSync(CATEGORIES_KEY, list)
   return list.length ? list : CATEGORIES.slice()
+}
+
+/* ── 完整分类缓存（含 id，用于上传店铺时选择分类） ─────────── */
+
+export function getCategoryDetails() {
+  let raw = null
+  try {
+    raw = uni.getStorageSync(CATEGORY_DETAIL_KEY)
+  } catch (e) {
+    raw = null
+  }
+  const list = Array.isArray(raw)
+    ? raw
+        .filter((item) => item && item.id && String(item.name || '').trim())
+        .map((item) => ({ id: Number(item.id), name: String(item.name).trim(), icon: item.icon || '' }))
+    : []
+  return list
+}
+
+export function saveCategoryDetails(list) {
+  const items = Array.isArray(list)
+    ? list
+        .filter((item) => item && item.id && String(item.name || '').trim())
+        .map((item) => ({ id: Number(item.id), name: String(item.name).trim(), icon: item.icon || '' }))
+    : []
+  if (items.length) {
+    try {
+      uni.setStorageSync(CATEGORY_DETAIL_KEY, items)
+    } catch (e) {
+      // ignore
+    }
+  }
+  return items
+}
+
+/* ── 我的提交记录缓存（离线时展示最近一次提交） ─────────────── */
+
+export function getCachedSubmissions() {
+  let raw = null
+  try {
+    raw = uni.getStorageSync(SUBMISSIONS_KEY)
+  } catch (e) {
+    raw = null
+  }
+  return Array.isArray(raw) ? raw : []
+}
+
+export function saveCachedSubmissions(list) {
+  const items = Array.isArray(list) ? list.slice(0, 50) : []
+  try {
+    uni.setStorageSync(SUBMISSIONS_KEY, items)
+  } catch (e) {
+    // ignore
+  }
+  return items
 }
 
 /* ── 收藏：仅保存在本地，独立于店铺缓存 ───────────────────── */
