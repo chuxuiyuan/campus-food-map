@@ -68,7 +68,8 @@ docker run -d --name campus-pg \
 cd server
 cp .env.example .env          # 填写自己的 ADMIN_PASSWORD、JWT_SECRET 等；不要提交 .env
 npm install
-npm run migration:run         # 建表（synchronize: false，只走迁移）
+npm run migration:run         # 初始建表（TypeORM InitSchema，synchronize: false）
+# 全新本地库按顺序执行 server/sql/migrations/ 下 v0.3–v0.5 增量 SQL（幂等，见 docs/migrate-to-trae.md 第七节）
 npm run seed                  # 初始化管理员、8 个分类、10 家示例店铺（8 上架 / 1 待审核 / 1 下架）；需要 ADMIN_PASSWORD
 npm run start:dev             # 启动 http://localhost:3000/api
 ```
@@ -221,3 +222,4 @@ docker-compose.yml     本地 PostgreSQL 16
 | `docs/testing.md`           | 测试用例、验收清单与测试记录模板                                                                   |
 | `docs/previews/`            | 用户端与管理后台设计预览截图                                                                     |
 | `docs/CHANGELOG.md`         | 版本更新说明                                                                             |
+| `docs/migrate-to-trae.md`   | 迁移到 Trae 操作手册（AGENTS.md / `.trae/rules/`、本地环境、启动与验收清单）                            |
