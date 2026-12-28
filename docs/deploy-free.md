@@ -812,3 +812,4 @@ xvfb-run -a /opt/HBuilderX/cli pack \
 
 3. 也可在 HBuilderX 图形界面 **发行 → 原生 App-云打包**：平台勾选 Android，证书选择云端证书 / 自有证书，打包类型正式版，提交后等待云端完成并下载 APK。
 4. 安装验收：先卸载旧版（签名不同）；打开后首页为原生 UniApp 页面、能拉取线上 HTTPS 接口、无 `127.0.0.1:41485/index.html`、断网显示缓存、无缓存显示示例数据；首页显示「校园榜单」并可进入榜单列表 / 详情；店铺详情页可投票 / 取消投票、提交评价、分页加载评价、查看店家回复；设置页显示 `v0.4.0` 与线上 HTTPS 接口地址。详见 `docs/cloud-build-v0.2.0-test.md` 与 v0.4.0 部署记录。
+5. 结果：HBuilderX 需先 `xvfb-run -a /opt/HBuilderX/cli open` 启动，云端证书打包成功，产物 `release/campus-food-map-v0.4.0.apk`（36 MB，SHA-256 `136a475d0322b46a7daeede4f566c7f5227579ba6974af85c42779327716d375`），核对记录见 [`docs/deploy-status-v0.4.0.md`](./deploy-status-v0.4.0.md)。

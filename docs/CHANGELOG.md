@@ -36,6 +36,20 @@
 - 接口验收 29/29 通过（评价 16 项 + 投票 10 项 + 全局 3 项）；管理后台 UI 端到端 9/9 通过；H5 端到端 11/11 通过；控制台与页面错误 0
 - 全局扫描：源码无 `web-view`；H5 产物无 `127.0.0.1` / `localhost` / `41485`
 
+### 线上部署与测试
+
+- Git 提交 `b187395` 推送 `main`；Supabase 执行 `server/sql/migrations/20261228_v0_4_0_reviews_and_votes.sql`（连续两次验证幂等），迁移后 `reviews / votes` 表、CHECK / UNIQUE / CASCADE 约束、5 个索引、`trg_reviews_updated_at` 触发器与 RLS 加固均已就位；8 家已上架店铺与 3 条示例榜单保持不变
+- Railway 重新部署后端（部署 ID `dbc46bc3-d181-456e-80d4-372d3fe1b8a8`），`/health` 返回 `"version":"0.4.0"`；Cloudflare Pages 以线上接口地址重建并部署管理后台与 H5（H5 产物入口 `assets/index-xLQ36Bph.js`）
+- 线上接口验收 29/29 通过；线上管理后台 UI 9/9 通过；线上 H5 UI 11/11 通过。首轮线上 H5 10/11，暴露刷新后评价加载中头部副标题误显示「还没有评价，来写第一条吧」的体验问题，已改为计算属性 `reviewsHeadSub`（加载中 / 失败 / 空态分别提示）并重建部署 H5，本地 H5 回归 11/11
+- 线上测试数据全部清理（测试店铺、评价、投票、种子数据），保留 8 家已上架店铺与 3 条示例榜单
+- 详细记录见 [`docs/deploy-status-v0.4.0.md`](deploy-status-v0.4.0.md)
+
+### Android 云打包
+
+- 先执行 `xvfb-run -a /opt/HBuilderX/cli open` 启动 HBuilderX，再以云端证书（`androidpacktype 3`）执行 `cli pack`；提交云端后约 3 分钟打包成功
+- 产物：`release/campus-food-map-v0.4.0.apk`（36 MB，SHA-256 `136a475d0322b46a7daeede4f566c7f5227579ba6974af85c42779327716d375`）
+- 包内核对：`manifest.json` 为 `v0.4.0 / 400`、`aapt2 dump badging` 为 `com.campus.foodmap versionCode 400 versionName v0.4.0`、内联线上 HTTPS 接口 2 次、含 `/reviews` `/vote` 调用与评价 / 投票全部文案、`usesCleartextTraffic=false`、`127.0.0.1 / localhost / 41485 / index.html` 命中 0、`web-view` 仅运行时组件文件；未进行真机安装验收（沙箱无 Android 设备）
+
 ## v0.3.0 店铺后台审核与榜单管理系统（2026-12-28）
 
 ### 数据库与迁移

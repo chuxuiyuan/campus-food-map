@@ -157,9 +157,7 @@
               <view class="reviews-head">
                 <view class="reviews-head__main">
                   <text class="panel__title reviews-head__title">同学评价</text>
-                  <text class="reviews-head__sub">
-                    {{ reviewTotal ? '平均 ' + reviewAvg.toFixed(1) + ' 分 · 共 ' + reviewTotal + ' 条评价' : '还没有评价，来写第一条吧' }}
-                  </text>
+                  <text class="reviews-head__sub">{{ reviewsHeadSub }}</text>
                 </view>
                 <view v-if="reviewTotal" class="reviews-head__score">
                   <cf-icon name="star" :size="18" color="var(--cf-amber)" />
@@ -354,6 +352,15 @@ const todayVoteCount = computed(() => Number((shop.value && shop.value.todayVote
 const hasVotedToday = computed(() => {
   if (shop.value && shop.value.hasVotedToday === true) return true
   return hasMyVoteToday(shopId.value)
+})
+/** 评价区头部副标题：加载中 / 失败 / 空态不误显示「还没有评价」 */
+const reviewsHeadSub = computed(() => {
+  if (reviewTotal.value) {
+    return `平均 ${reviewAvg.value.toFixed(1)} 分 · 共 ${reviewTotal.value} 条评价`
+  }
+  if (reviewsLoading.value) return '正在加载评价…'
+  if (reviewsFailed.value) return '评价加载失败，请稍后重试'
+  return '还没有评价，来写第一条吧'
 })
 
 onLoad((options) => {
