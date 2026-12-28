@@ -1,7 +1,7 @@
-# 校园美食地图 · REST API 清单（v0.4.0）
+# 校园美食地图 · REST API 清单（v0.5.0）
 
 > 基础前缀：`/api`　|　文档：Swagger UI `/api/docs`（旧 `/docs` 302 跳转；OpenAPI JSON `/api/docs-json`）；是否开放由 `SWAGGER_ENABLED` 控制，非生产默认开启、生产默认关闭
-> 健康检查：`GET /health`（根路径，云平台探活）返回 `{ status: 'ok', service, version, time }`；`GET /api/health` 返回统一响应 `{ code, message, data }`，`data` 内含 `{ status, service, version, time }`；v0.4.0 起 `version` 为 `"0.4.0"`
+> 健康检查：`GET /health`（根路径，云平台探活）返回 `{ status: 'ok', service, version, time }`；`GET /api/health` 返回统一响应 `{ code, message, data }`，`data` 内含 `{ status, service, version, time }`；v0.5.0 起 `version` 为 `"0.5.0"`
 > 接口测试顺序与完整 curl 示例：[`docs/api-testing.md`](./api-testing.md)
 > 鉴权：JWT Bearer（`Authorization: Bearer <token>`），`JWT_EXPIRES_IN=7d`
 > 字段校验：`class-validator` DTO（`whitelist: true`、`forbidNonWhitelisted: true`，传入未声明字段直接 400）
@@ -73,6 +73,9 @@
 | POST | `/api/shops/:id/reviews` | 公开 | 提交评价（`deviceId`、`rating` 1–5、`content` 1–300 字、`nickname` 可选）；同设备同店当日只能 1 条；非上架店铺 404 |
 | POST | `/api/shops/:id/vote` | 公开 | 为店铺投票（`deviceId`）；同设备同店当日只能 1 票，重复 400；返回最新票数与 `hasVotedToday` |
 | DELETE | `/api/shops/:id/vote?deviceId=...` | 公开 | 取消当日投票（未投过 404）；取消后可重新投票 |
+| POST | `/api/shops` | 公开 | 用户端上传店铺：固定 `status=pending`（待审核），`source=user`；同设备 10 分钟最多 5 次，超出 429 |
+| GET | `/api/shops/my-submissions?deviceId=...` | 公开 | 我的提交记录（按设备标识）：含审核状态，被驳回的返回 `reviewNote` |
+| POST | `/api/upload/public` | 公开 | 用户端上传封面图片（`multipart/form-data`，字段名 `file`，最大 5MB）；同一 IP 10 分钟最多 10 张，超出 429 |
 
 ### GET `/api/shops`
 
@@ -310,6 +313,53 @@
 - 未投过票 / 已取消 → `404 {"code":404,"message":"今天还没有为这家店铺投票","data":null}`
 - 成功返回 `{ shopId, voteCount, todayVoteCount, hasVotedToday: false }`；取消后可重新投票
 
+### POST `/api/shops`（用户端上传店铺）
+
+无需登录。提交的新店铺**固定为 `pending`（待审核）**，不会出现在任何公开接口；`source` 记为 `user`。
+
+| 字段 | 类型 | 必填 | 校验 |
+|---|---|---|---|
+| `deviceId` | string | 是 | 匿名设备标识，`^[A-Za-z0-9_-]{8,64}$`；用于频率限制与「我的提交记录」 |
+| `name` | string | 是 | 店铺名称，1–100 字符 |
+| `categoryId` | int | 是 | 分类 ID，必须是 `active` 分类，否则 400 |
+| `location` | string | 是 | 位置，1–200 字符 |
+| `price` | number | 否 | 人均价格，≥ 0，最多两位小数；不填按 0 处理 |
+| `businessHours` | string | 否 | 营业时间，≤ 100 字符 |
+| `description` | string | 否 | 简介，≤ 500 字符 |
+| `imageUrl` | string | 否 | 封面图片地址，须以 `https://`、`http://` 或 `/uploads/` 开头，≤ 500 字符 |
+
+- 防刷：同一 `deviceId` 10 分钟内最多提交 5 次，超出返回 `429 {"code":429,"message":"提交过于频繁，请稍后再试","data":null}`；每次成功提交写服务端日志（店铺 ID、名称、脱敏设备标识、IP、状态）。
+- 传入 `status` / `rating` / `source` 等未声明字段 → `400`（全局 `ValidationPipe` 开启 `forbidNonWhitelisted`），用户无法自行绕过审核上架。
+- 成功响应（HTTP 201）：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "id": 45,
+    "name": "一食堂黄焖鸡",
+    "status": "pending",
+    "source": "user",
+    "createdAt": "2026-12-28T00:57:56.546Z",
+    "message": "提交成功，等待审核"
+  }
+}
+```
+
+### GET `/api/shops/my-submissions?deviceId=...`（我的提交记录）
+
+按设备标识返回该设备提交的店铺（按提交时间倒序，支持 `page` / `pageSize`，最大 50）。响应 `list` 中每项包含 `id / name / category / location / price / businessHours / description / imageUrl / status / reviewNote / reviewedAt / createdAt / updatedAt`：
+
+- `status`：`pending` 待审核、`published` 已通过、`rejected` 已驳回、`offline` 已下架
+- `reviewNote`：**仅 `rejected` 时**返回驳回原因（管理员填写），其余状态返回空字符串
+- 响应不包含 `deviceId` 原始值，也不包含审核人等内部字段
+- `deviceId` 格式非法 → `400`
+
+### POST `/api/upload/public`（用户端上传图片）
+
+无需登录，供「上传店铺」页面上传封面；参数、限制与 `POST /api/upload` 完全一致（`multipart/form-data`、字段名 `file`、jpg/jpeg/png/webp、单张 ≤ 5MB）。同一 IP 10 分钟内最多上传 10 张，超出返回 `429`。
+
 ## 三、认证接口
 
 | 方法 | 路径 | 鉴权 | 说明 |
@@ -392,6 +442,12 @@
 | PATCH | `/api/admin/shops/:id/offline` | 下架：→ `offline`，立即从公开接口隐藏；重复下架幂等；记录 `reviewedAt`、`reviewedBy` |
 | PATCH | `/api/admin/shops/:id/resubmit` | 重新提交审核：`rejected` / `offline` → `pending`，清空 `reviewNote`、`reviewedAt`、`reviewedBy`；`pending` 幂等返回 |
 | PATCH | `/api/admin/shops/:id/status` | 兼容旧版：`published` ≡ `/approve`、`offline` ≡ `/offline`、`pending` ≡ `/resubmit`；驳回请使用 `/reject` |
+
+#### 来源字段与筛选
+
+- `shops.source`：`admin`（管理后台新增，默认）/ `user`（用户端上传店铺）。
+- 管理端列表 `GET /api/admin/shops` 支持 `source=admin|user` 筛选；`status=pending` 时**用户端提交的店铺优先展示**。
+- 管理端店铺对象新增 `source` 与 `submitterDeviceId`（脱敏为「首 4 位 + `****` + 末 4 位」）；公开接口不返回这两个字段。
 
 #### 审核流转规则
 
@@ -691,6 +747,7 @@
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | POST | `/api/upload` | JWT | `multipart/form-data`，字段名 `file`，单文件最大 5MB（管理后台店铺封面与**榜单封面**共用） |
+| POST | `/api/upload/public` | 公开 | 同上，供用户端「上传店铺」上传封面；同一 IP 10 分钟最多 10 张，超出 `429` |
 
 - 允许 MIME：`image/jpeg`、`image/png`、`image/webp`（同时校验扩展名 `.jpg/.jpeg/.png/.webp` 与文件头魔数）
 - 存储：`server/uploads/YYYYMM/<uuid>.<ext>`（`UPLOAD_DIR` 可改），不使用用户原始文件名；静态访问 `/uploads/YYYYMM/<uuid>.<ext>`；`uploads/` 已加入 `.gitignore`

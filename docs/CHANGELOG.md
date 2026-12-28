@@ -1,5 +1,47 @@
 # 版本更新说明
 
+## v0.5.0 用户上传店铺与首页分类栏修复（2026-12-28）
+
+### 用户端首页分类栏横向滑动断层修复
+
+- `app/src/components/category-tabs/category-tabs.vue` 重构：`scroll-view scroll-x` + 内部 `inline-flex`（不设固定宽度、不再让整条分类列表共用大圆角底色）；每个分类项独立渲染，未选中项背景 `transparent`，选中项使用独立的胶囊背景（`--cf-clay-tint` + `--cf-clay` 文字）；统一 `margin-right: 16rpx` 间距；标签 `max-width: 160rpx` + `text-overflow: ellipsis`，长名称不再被直接裁切；左右各留 `24rpx`（移动端）/ 容器内边距（桌面端）安全边距，首尾文字不再被裁切
+- 新增 `scroll-into-view` 自动定位：切换分类后当前选中项自动滚动到可视区域（`cf-cat-{index}`）
+- 背景断层根因修复：uni-app `scroll-view` 内容容器为 flex 布局，内部容器需 `flex-shrink: 0` 才能撑出可滚动宽度（否则内容被压缩导致无法横向滚动）
+
+### 用户端上传店铺（v0.3 需求补齐）
+
+- 新增页面 `app/src/pages/submit-shop/index` 并在 `pages.json` 注册（首页仍以 `pages/index/index` 为首个页面）：表单含店铺名称、分类、位置、人均价格、营业时间、简介、图片（相册上传或图片链接），提交成功提示「提交成功，等待审核」，页面内「我的提交」展示审核状态与驳回原因
+- 首页新增「上传店铺」入口（hero 操作区），提交成功后固定进入 `pending`，不进入公开列表
+- 新增 `app/src/api/submit.js`（提交 / 我的提交 / 公开图片上传）与 `app/src/utils/storage.js` 的完整分类缓存（含 id）与提交记录缓存，接口失败时回退本地缓存或示例数据
+- 首页榜单入口改为横向滑动卡片（`scroll-view scroll-x` + `inline-flex`），卡片含封面、标题与店铺数量，点击进入榜单详情页
+
+### 后端（NestJS）
+
+- 公开接口：`POST /api/shops`（用户端上传店铺，固定 `pending`、`source=user`、服务端日志记录、同一设备 10 分钟最多 5 次，超出 429）、`GET /api/shops/my-submissions?deviceId=`（我的提交记录，含审核状态与驳回原因）、`POST /api/upload/public`（公开图片上传，同一 IP 10 分钟最多 10 张）
+- 管理接口：`GET /api/admin/shops` 新增 `source=admin|user` 筛选；`status=pending` 时用户端提交的店铺优先展示（`addSelect` 计算列 + 别名排序，规避 TypeORM 对含 `.` 的排序表达式解析报错）
+- 公开接口继续只返回 `published` 且分类 `active` 的店铺；用户提交的 `pending` / `rejected` / `offline` 店铺在公开列表与详情均不可见（详情 404）；用户提交传入 `status` / `rating` / `source` 等多余字段直接 400，无法自行上架
+- 驳回仍必须填写 `review_note`（空字符串 400），驳回原因通过「我的提交记录」返回给用户端；榜单仍只能添加 `published` 店铺
+- 管理端店铺对象新增 `source` 与脱敏后的 `submitterDeviceId`（首 4 位 + `****` + 末 4 位）；公开接口不返回这两个字段
+- `/health` 版本更新为 `"0.5.0"`，Swagger 版本 `0.5.0`
+
+### 数据库与迁移
+
+- `server/sql/schema.sql` 与 `shops` 表同步新增 `source VARCHAR(20) NOT NULL DEFAULT 'admin'`（`CHECK (source IN ('admin','user'))`）与 `submitter_device_id VARCHAR(64) NULL`，并新增索引 `idx_shops_source_status_created`、`idx_shops_submitter_created`、`idx_shops_pending_priority`
+- 新增正式迁移 SQL `server/sql/migrations/20261228_v0_5_0_user_submit_shops.sql`：单事务可重复执行，既有店铺自动归为 `admin`，不修改任何既有数据
+- `docs/database.md` 更新为 v0.5.0（新增字段、索引、v0.4→v0.5 迁移说明）；`docs/api.md` 更新为 v0.5.0（新增三个公开接口与来源筛选说明）
+
+### 管理后台（Vue 3 + Element Plus）
+
+- 店铺管理页新增「来源」列与来源筛选（用户提交 / 管理员），审核页同步新增来源列与「用户端提交的店铺优先展示」说明
+- 店铺详情面板新增「提交来源」与「提交设备」（脱敏）字段
+
+### 测试与构建（本地）
+
+- 后端构建通过；本地 PostgreSQL 16 完成 v0.5.0 迁移并连续执行两次验证幂等
+- 接口验收 29/29 通过（用户提交 10 + 公开隔离与审核 9 + 管理端来源 7 + 全局检查 3）
+- 管理后台 UI 端到端 8/8 通过；H5 端到端 21/21 通过；控制台与页面错误 0
+- 全局扫描：用户端源码无 `web-view` / `127.0.0.1` / `localhost` / `41485`
+
 ## v0.4.0 评价与投票模块（2026-12-28）
 
 ### 数据库与迁移

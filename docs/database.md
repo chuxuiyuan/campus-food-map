@@ -1,7 +1,7 @@
-# 校园美食地图 · 数据库设计（v0.4.0，PostgreSQL）
+# 校园美食地图 · 数据库设计（v0.5.0，PostgreSQL）
 
 > 技术栈：PostgreSQL 14+（本地 16 / Supabase 17）+ TypeORM 0.3（NestJS 11）
-> 范围：管理员、分类、店铺（含审核字段与 `rejected` 状态）、菜品、榜单（`rankings`）与榜单条目（`ranking_items`）、店铺评价（`reviews`）与人气投票（`votes`）。
+> 范围：管理员、分类、店铺（含审核字段、`rejected` 状态与提交来源 `source`）、菜品、榜单（`rankings`）与榜单条目（`ranking_items`）、店铺评价（`reviews`）与人气投票（`votes`）。
 > 生产环境 `synchronize` 固定为 `false`，表结构由 `server/sql/schema.sql` 或迁移 SQL 维护。
 
 ## 一、实体关系
@@ -62,6 +62,8 @@ shops      1 ──── N votes      # 人气投票随店铺删除级联（v0.
 | `review_note` | `TEXT` | NOT NULL, DEFAULT `''` | 驳回原因（`rejected` 时必填；重新提交或通过后清空） |
 | `reviewed_at` | `TIMESTAMPTZ` | NULL | 最近一次审核操作时间（通过 / 驳回 / 下架） |
 | `reviewed_by` | `INT` | NULL, FK → `admins.id` (`ON DELETE SET NULL`) | 最近一次审核管理员 |
+| `source` | `VARCHAR(20)` | NOT NULL, DEFAULT `'admin'`, `CHECK (source IN ('admin','user'))` | 提交来源：`admin` 管理员新增 / `user` 用户端上传（v0.5.0） |
+| `submitter_device_id` | `VARCHAR(64)` | NULL | 用户端提交时的匿名设备标识（v0.5.0）；仅管理端脱敏展示，不通过公开接口返回 |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 创建时间 |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 更新时间 |
 
@@ -69,6 +71,9 @@ shops      1 ──── N votes      # 人气投票随店铺删除级联（v0.
 - `idx_shops_status_category (status, category_id)` — 公开列表只查 `published` 并按分类筛选
 - `idx_shops_category (category_id)` — 后台按分类筛选
 - `idx_shops_created_at (created_at DESC)` — 默认列表排序
+- `idx_shops_source_status_created (source, status, created_at DESC)` — 管理端按来源筛选（v0.5.0）
+- `idx_shops_submitter_created (submitter_device_id, created_at DESC)` — 用户端「我的提交记录」（v0.5.0）
+- `idx_shops_pending_priority (status, source, created_at DESC)` — 待审核列表「用户提交优先」排序（v0.5.0）
 
 状态语义与审核流转（v0.3.0）：
 
@@ -230,12 +235,18 @@ CREATE TABLE IF NOT EXISTS shops (
   review_note    TEXT           NOT NULL DEFAULT '',
   reviewed_at    TIMESTAMPTZ    NULL,
   reviewed_by    INT            NULL REFERENCES admins(id) ON DELETE SET NULL,
+  source         VARCHAR(20)    NOT NULL DEFAULT 'admin'
+                 CHECK (source IN ('admin', 'user')),
+  submitter_device_id VARCHAR(64) NULL,
   created_at     TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
   updated_at     TIMESTAMPTZ    NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_shops_status_category ON shops (status, category_id);
 CREATE INDEX IF NOT EXISTS idx_shops_category ON shops (category_id);
 CREATE INDEX IF NOT EXISTS idx_shops_created_at ON shops (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shops_source_status_created ON shops (source, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shops_submitter_created ON shops (submitter_device_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shops_pending_priority ON shops (status, source, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS dishes (
   id          SERIAL PRIMARY KEY,
@@ -367,6 +378,23 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
 - Supabase：Dashboard → SQL Editor → 新建查询 → 粘贴迁移文件全文执行（本地已连续执行两次验证幂等）。
 - 本地 / 任意 PostgreSQL：`psql "$DATABASE_URL" -f server/sql/migrations/20261228_v0_4_0_reviews_and_votes.sql`。
 - 全新环境可直接执行 `server/sql/schema.sql`（已是 v0.4 最新结构），再按需执行 `server/sql/seed-demo.sql`。
+
+### 从 v0.4 升级到 v0.5 的正式迁移 SQL
+
+> 文件：`server/sql/migrations/20261228_v0_5_0_user_submit_shops.sql`（可重复执行，单事务 `BEGIN … COMMIT`）
+
+迁移内容：
+
+1. `shops` 表新增 `source VARCHAR(20) NOT NULL DEFAULT 'admin'`，并加 `CHECK (source IN ('admin','user'))` 约束（既有店铺自动归为 `admin`）。
+2. `shops` 表新增 `submitter_device_id VARCHAR(64) NULL`，记录用户端提交时的匿名设备标识（仅管理端脱敏展示）。
+3. 新增 3 个索引：`idx_shops_source_status_created`（管理端来源筛选）、`idx_shops_submitter_created`（我的提交记录）、`idx_shops_pending_priority`（待审核用户提交优先排序）。
+4. 不修改任何既有数据（店铺、分类、菜品、榜单、评价、投票、管理员均保持不变）。
+
+执行方式（任选其一）：
+
+- Supabase：Dashboard → SQL Editor → 新建查询 → 粘贴迁移文件全文执行（线上已连续执行两次验证幂等）。
+- 本地 / 任意 PostgreSQL：`psql "$DATABASE_URL" -f server/sql/migrations/20261228_v0_5_0_user_submit_shops.sql`。
+- 全新环境可直接执行 `server/sql/schema.sql`（已是 v0.5 最新结构），再按需执行 `server/sql/seed-demo.sql`。
 
 ## 四、初始化数据
 

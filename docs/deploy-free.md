@@ -813,3 +813,82 @@ xvfb-run -a /opt/HBuilderX/cli pack \
 3. 也可在 HBuilderX 图形界面 **发行 → 原生 App-云打包**：平台勾选 Android，证书选择云端证书 / 自有证书，打包类型正式版，提交后等待云端完成并下载 APK。
 4. 安装验收：先卸载旧版（签名不同）；打开后首页为原生 UniApp 页面、能拉取线上 HTTPS 接口、无 `127.0.0.1:41485/index.html`、断网显示缓存、无缓存显示示例数据；首页显示「校园榜单」并可进入榜单列表 / 详情；店铺详情页可投票 / 取消投票、提交评价、分页加载评价、查看店家回复；设置页显示 `v0.4.0` 与线上 HTTPS 接口地址。详见 `docs/cloud-build-v0.2.0-test.md` 与 v0.4.0 部署记录。
 5. 结果：HBuilderX 需先 `xvfb-run -a /opt/HBuilderX/cli open` 启动，云端证书打包成功，产物 `release/campus-food-map-v0.4.0.apk`（36 MB，SHA-256 `136a475d0322b46a7daeede4f566c7f5227579ba6974af85c42779327716d375`），核对记录见 [`docs/deploy-status-v0.4.0.md`](./deploy-status-v0.4.0.md)。
+
+---
+
+## 十三、v0.5.0 升级部署（从 v0.4 到 v0.5）
+
+> 线上地址沿用：后端 Railway `https://campus-food-map-api-production.up.railway.app`、管理后台 `https://campus-food-map-admin.pages.dev`、H5 `https://campus-food-map-h5.pages.dev`、数据库 Supabase。顺序不可颠倒：**先迁移数据库，再部署后端，最后部署两个前端并做线上测试，全部通过后再云打包 APK**。
+>
+> v0.5.0 变更点：用户端上传店铺（`shops.source` / `shops.submitter_device_id`）、首页分类栏横向滑动断层修复、首页榜单入口横向滑动卡片。
+
+### 1. 数据库正式迁移（Supabase）
+
+```bash
+# Supabase Dashboard → SQL Editor → New query → 粘贴执行
+# 文件：server/sql/migrations/20261228_v0_5_0_user_submit_shops.sql
+```
+
+- 迁移只做增量变更：`shops` 新增 `source`（默认 `admin`，`CHECK (source IN ('admin','user'))`）与 `submitter_device_id`，并新增 3 个索引；既有店铺自动归为 `admin`，不修改任何既有数据。
+- 执行后核对：`SELECT column_name FROM information_schema.columns WHERE table_name='shops' AND column_name IN ('source','submitter_device_id');` 应返回 2 行；`SELECT source, count(*) FROM shops GROUP BY source;` 应全部为 `admin`（迁移前的既有店铺）。
+- 可重复执行（连续两次验证幂等）。
+
+### 2. 重新部署后端（Railway）
+
+```bash
+cd server
+npm run build
+railway up --service campus-food-map-api --detach
+curl -s https://campus-food-map-api-production.up.railway.app/health   # version 应为 "0.5.0"
+```
+
+- 无新增必填环境变量；`synchronize` 仍固定为 `false`。
+- 新增公开接口冒烟：
+
+```bash
+B=https://campus-food-map-api-production.up.railway.app
+curl -s -X POST $B/api/shops -H 'Content-Type: application/json' \
+  -d '{"deviceId":"deploy_check_0001","name":"部署校验店","categoryId":1,"location":"校验位置"}'
+curl -s "$B/api/shops/my-submissions?deviceId=deploy_check_0001"
+curl -s -o /dev/null -w "%{http_code}\n" "$B/api/upload/public"   # 无文件 → 400
+```
+
+### 3. 重新部署管理后台与 H5（Cloudflare Pages）
+
+```bash
+cd admin
+VITE_API_BASE_URL=https://campus-food-map-api-production.up.railway.app/api npm run build
+cd ../app
+npm run build:h5
+
+wrangler pages deploy ../admin/dist --project-name campus-food-map-admin --branch main --commit-dirty=true
+wrangler pages deploy dist/build/h5 --project-name campus-food-map-h5 --branch main --commit-dirty=true
+```
+
+- 产物校验：`grep -rl "campus-food-map-api-production.up.railway.app" admin/dist/assets | head -1`；H5 产物不得出现 `127.0.0.1` / `localhost` / `41485` / `web-view`。
+
+### 4. 线上测试（全部通过后再打包 APK）
+
+| 类别 | 检查要点 |
+|---|---|
+| 线上接口 | 用户提交成功且 `status=pending`、`source=user`；缺字段 / 多余字段 / 非法 `deviceId` → 400；频率限制 → 429；`pending` 不出现在公开列表与详情（404）；`rejected` 不出现在公开接口；驳回原因通过「我的提交记录」返回；管理员通过后进入公开列表；编辑后回到 `pending`；下架后隐藏；榜单不能添加 `pending` 店铺；管理端 `source` 筛选与待审核用户提交优先；公开上传图片成功 |
+| 线上管理后台 UI | 店铺列表来源列与来源筛选；审核页来源列与用户提交优先；详情面板来源与脱敏设备；下架 / 删除二次确认；1440 宽无横向溢出 |
+| 线上 H5 UI | 分类栏横向滑动与选中项独立胶囊背景；「共 X 家」联动；左右两端文字不裁切；榜单横向滑动与进入详情；上传店铺提交与待审核记录；断网回退缓存 |
+| 数据清理 | 测试创建的用户提交店铺与榜单在测试结束后删除，保留线上既有已上架店铺与榜单 |
+
+完整命令与逐项输出记录见 [`docs/deploy-status-v0.5.0.md`](./deploy-status-v0.5.0.md)。
+
+### 5. Android APK 云打包
+
+```bash
+export LD_LIBRARY_PATH=/opt/HBuilderX
+xvfb-run -a /opt/HBuilderX/cli open          # 无界面环境需先启动 HBuilderX
+xvfb-run -a /opt/HBuilderX/cli pack \
+  --project /workspace/campus-food-map/app \
+  --platform android \
+  --android.packagename com.campus.foodmap \
+  --android.androidpacktype 3 \
+  --ignoreWarnings true
+```
+
+- 打包前确认 `app/src/manifest.json`：`versionName v0.5.0`、`versionCode 500`、仅 `INTERNET` 权限、`usesCleartextTraffic: false`；`app/.env.production` 为线上 HTTPS 地址。
