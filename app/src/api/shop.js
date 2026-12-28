@@ -29,9 +29,10 @@ export async function fetchAllShops() {
   return { list, total }
 }
 
-/** 店铺详情：仅 published 店铺可访问，否则 404 */
-export function fetchShopDetail(id) {
-  return get(`/shops/${encodeURIComponent(String(id))}`)
+/** 店铺详情：仅 published 店铺可访问，否则 404；传入 deviceId 时同时返回 hasVotedToday */
+export function fetchShopDetail(id, deviceId) {
+  const params = deviceId ? { deviceId } : undefined
+  return get(`/shops/${encodeURIComponent(String(id))}`, params)
 }
 
 /** 启用中的分类列表 */

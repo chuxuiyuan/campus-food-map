@@ -1,4 +1,4 @@
-# 校园美食地图 · v0.3.0
+# 校园美食地图 · v0.4.0
 
 收录校内食堂窗口、校内小吃与周边餐饮。系统由三端组成：
 
@@ -8,6 +8,14 @@
 | 管理后台              | Vue 3 + Element Plus + Vite + Pinia     | `admin/`  | 开发 `http://localhost:5173`                   |
 | 后端 API            | NestJS 11 + TypeORM 0.3 + PostgreSQL 16 | `server/` | `http://localhost:3000/api`（Swagger `/docs`） |
 
+**v0.4 范围**（当前版本）：在 v0.3（店铺审核、榜单管理）基础上，新增**评价与投票模块**：
+
+- **店铺评价**：新增 `reviews` 表（`device_id`、`nickname`、`rating` 1–5、`content`、`status published/hidden`、`reply`、`replied_at`）；公开接口 `GET/POST /api/shops/:id/reviews`（仅展示 `published` 评价，分页）；同一设备对同一店铺每个 Asia/Shanghai 自然日限 1 条；管理端可隐藏 / 恢复 / 回复 / 清空回复 / 删除，设备标识脱敏为「首 4 + `****` + 末 4」。
+- **人气投票**：新增 `votes` 表（`vote_date DATE`，唯一约束 `uq_vote_shop_device_date (shop_id, device_id, vote_date)`）；公开接口 `POST /api/shops/:id/vote`、`DELETE /api/shops/:id/vote?deviceId=`；同一设备每店每天 1 票，仅可取消今日票，取消后可重投；管理端 `GET /api/admin/votes/stats` 提供累计 / 今日票数汇总与店铺排名。
+- **聚合统计**：店铺列表 / 详情 / 管理端返回 `voteCount / todayVoteCount / reviewCount / reviewAvg`，详情带 `deviceId` 时返回 `hasVotedToday`；数据概览新增 `reviewTotal / hiddenReviews / voteTotal`。
+- **管理后台**新增「评价与投票」页（评价管理 + 投票统计两个 Tab）；**用户端**店铺详情页内嵌「人气投票」面板与「同学评价」区（提交评价、分页加载、店家回复、离线缓存与失败重试）。
+- 正式迁移 SQL `server/sql/migrations/20261228_v0_4_0_reviews_and_votes.sql`，生产固定 `synchronize: false`。
+
 **v0.3 范围**：在 v0.2（管理员登录 JWT、分类管理、店铺增删改查、图片上传、JSON 导入导出、Swagger、公开接口只返回 `published`、用户端 API + 本地缓存 + 收藏）基础上，新增：
 
 - **店铺后台审核**：状态 `pending / published / rejected / offline`；`shops` 表新增 `review_note / reviewed_at / reviewed_by`；新增店铺固定 `pending`，必须经管理员审核通过才公开；驳回原因必填；已上架 / 已驳回店铺编辑后重新进入 `pending` 并从公开接口隐藏；下架变为 `offline`，可重新提交审核；历史 `published` 店铺保持上架；正式迁移 SQL 见 `server/sql/migrations/20261228_v0_3_0_shop_review_and_rankings.sql`，生产固定 `synchronize: false`。
@@ -16,12 +24,12 @@
 
 > **v0.2.0-test 打包基线说明（含 v0.2.1 修复）**：移除了 v0.1/v0.2 初版中基于 WebView + 本地 HTTP 服务的 Android 壳工程（它会加载 `http://127.0.0.1:<随机端口>/index.html`，导致 `net::ERR_HTTP_RESPONSE_CODE_FAILURE`）。当前 `app/` 是纯 UniApp 原生工程：首页为 `pages/index/index`，没有 `<web-view>`，数据通过 `uni.request` 访问 NestJS API；接口地址全部由环境变量配置。Android 安装包请使用 HBuilderX 真机运行或云打包生成（见下文与 `docs/deploy.md`）。
 >
-> **线上部署（v0.2.0-test 已验收；v0.3.0 已升级并通过线上测试）**：GitHub 公开仓库 → Supabase PostgreSQL → Railway（NestJS，新加坡 `asia-southeast1`）→ Cloudflare Pages（管理后台 / H5 两个独立站点）。线上地址：
+> **线上部署（v0.2.0-test / v0.3.0 已验收；v0.4.0 已升级部署）**：GitHub 公开仓库 → Supabase PostgreSQL → Railway（NestJS，新加坡 `asia-southeast1`）→ Cloudflare Pages（管理后台 / H5 两个独立站点）。线上地址：
 > - 管理后台 <https://campus-food-map-admin.pages.dev>
 > - 用户端 H5 <https://campus-food-map-h5.pages.dev>
 > - 后端 API <https://campus-food-map-api-production.up.railway.app>（健康检查 `/health`）
 >
-> 原计划使用 Render，但其创建服务强制绑定信用卡（`402 Payment information is required`），故后端改用无需绑卡的 Railway；仓库内 `render.yaml` 保留作备用蓝图。v0.2 线上记录（接口 17/17、管理后台 7/7、H5 14/14）见 [`docs/deploy-status-v0.2.0-test.md`](docs/deploy-status-v0.2.0-test.md)；**v0.3.0 升级部署与线上测试（接口 36/36、管理后台 18/18、H5 14/14）以及 Android 云端证书云打包产物 `release/campus-food-map-v0.3.0.apk` 见 [`docs/deploy-status-v0.3.0.md`](docs/deploy-status-v0.3.0.md)**。`docs/deploy-free.md` 仍保留 Render 版免费部署步骤作为参考。
+> 原计划使用 Render，但其创建服务强制绑定信用卡（`402 Payment information is required`），故后端改用无需绑卡的 Railway；仓库内 `render.yaml` 保留作备用蓝图。v0.2 线上记录（接口 17/17、管理后台 7/7、H5 14/14）见 [`docs/deploy-status-v0.2.0-test.md`](docs/deploy-status-v0.2.0-test.md)；v0.3.0 记录（接口 36/36、管理后台 18/18、H5 14/14、APK）见 [`docs/deploy-status-v0.3.0.md`](docs/deploy-status-v0.3.0.md)；**v0.4.0 升级部署与线上测试以及 Android 云端证书云打包产物 `release/campus-food-map-v0.4.0.apk` 见 [`docs/deploy-status-v0.4.0.md`](docs/deploy-status-v0.4.0.md)**。`docs/deploy-free.md` 仍保留 Render 版免费部署步骤作为参考。
 
 ## 本地运行步骤
 
@@ -73,7 +81,7 @@ npm run dev                   # http://localhost:5173
 ```
 
 - 登录账号：`ADMIN_USERNAME`（默认 `admin`）/ `ADMIN_PASSWORD`（由你配置，不在源码中写死）；首次登录后请在「修改密码」页更新密码
-- 页面：登录、数据概览（含待审核 / 已驳回数量、榜单统计、最近新增店铺）、店铺审核（待审核 / 已驳回 Tab，查看完整信息、通过、驳回原因必填、下架、重新提交、删除二次确认、按状态筛选）、店铺管理（分页 / 搜索 / 筛选、新增/编辑抽屉、封面上传、推荐菜、上下架、删除二次确认）、榜单管理（列表 / 新建 / 编辑 / 删除、发布 / 下线、添加与移除店铺、推荐理由、上移下移 / 拖拽排序、封面上传、发布前检查、状态筛选与标题搜索）、分类管理、数据与备份（JSON 导出 / 导入）、修改密码、退出登录
+- 页面：登录、数据概览（含待审核 / 已驳回数量、榜单统计、评价与投票统计、最近新增店铺）、店铺审核（待审核 / 已驳回 Tab，查看完整信息、通过、驳回原因必填、下架、重新提交、删除二次确认、按状态筛选）、店铺管理（分页 / 搜索 / 筛选、新增/编辑抽屉、封面上传、推荐菜、上下架、删除二次确认）、榜单管理（列表 / 新建 / 编辑 / 删除、发布 / 下线、添加与移除店铺、推荐理由、上移下移 / 拖拽排序、封面上传、发布前检查、状态筛选与标题搜索）、评价与投票（评价管理：关键词 / 状态 / 评分筛选、回复 / 清空回复、隐藏 / 恢复、删除二次确认、分页；投票统计：累计 / 今日 / 有票店铺汇总卡、关键词搜索、店铺排名）、分类管理、数据与备份（JSON 导出 / 导入）、修改密码、退出登录
 - 店铺编辑提示：已上架店铺保存前提示「修改后需重新审核」，保存后回到 `pending` 并从公开接口隐藏
 - 生产构建：`npm run build`（产物 `admin/dist/`，`base: './'`；部署时用 `VITE_API_BASE_URL` 指向后端地址，必须以线上地址重新构建）
 
@@ -99,9 +107,10 @@ npm run build:h5              # 产物 app/dist/build/h5/
 
 - 接口地址优先级：**设置页保存的地址** > `VITE_API_BASE_URL` > 未配置（直接回退缓存 / 示例数据）
 - 启动时通过 `uni.request` 拉取全部已上架店铺（100 条/页自动翻页）并写入缓存（`campus_food_shops` + `campus_food_meta`）；请求失败读取缓存并显示「离线缓存」，无缓存回退内置示例数据
-- 详情页按 `id` 请求 `GET /api/shops/:id`，失败回退缓存；收藏独立存 `campus_food_favorites`（仅本地）
+- 详情页按 `id` 请求 `GET /api/shops/:id`（携带 `deviceId` 获取 `hasVotedToday`），失败回退缓存；收藏独立存 `campus_food_favorites`（仅本地）
 - 榜单：首页「校园榜单」（热门 3 个 / 最新 3 个 / 全部榜单入口）、榜单列表 `pages/rankings/index`（下拉刷新、上拉加载、失败读 `campus_food_rankings` 缓存、无缓存空态）、榜单详情 `pages/rankings/detail?id=`（榜单信息 + 已上架店铺条目、推荐理由、点击店铺进详情、失败读缓存、无缓存空态）
-- 设置页：刷新线上数据、设置接口地址、导出收藏 JSON、导入 JSON（文件 / 粘贴 / 剪贴板）、清除店铺缓存、查看版本 `v0.3.0`
+- 评价与投票（店铺详情页内嵌）：匿名设备标识 `campus_food_device_id` 与昵称记忆 `campus_food_nickname`；「人气投票」面板（今日 / 累计票数、投票 / 取消今日投票）；「同学评价」区（平均分与总数、5 星 + 昵称 + 300 字内容提交、分页加载更多、店家回复、空态与失败重试、离线缓存 `campus_food_reviews_<shopId>` 与本机今日投票 `campus_food_my_votes`）
+- 设置页：刷新线上数据、设置接口地址、导出收藏 JSON、导入 JSON（文件 / 粘贴 / 剪贴板）、清除店铺缓存、查看版本 `v0.4.0`
 - 规则细节见 `docs/api.md` 第五节
 
 ### 5. Android 真机调试与云打包（HBuilderX）
@@ -119,13 +128,13 @@ npm run build:h5              # 产物 app/dist/build/h5/
 
 **Android 云打包（云端证书）**
 
-> DCloud 公用测试证书已下线，v0.3.0 起改用**云端证书**（`androidpacktype 3`）；DCloud 账号需完成手机号验证。详见 `docs/deploy-free.md` 第十一节与 `docs/deploy-status-v0.3.0.md`。
+> DCloud 公用测试证书已下线，v0.3.0 起改用**云端证书**（`androidpacktype 3`）；DCloud 账号需完成手机号验证。详见 `docs/deploy-free.md` 第十一 / 十二节与 `docs/deploy-status-v0.4.0.md`。
 
 1. 修改 `app/.env.production`：线上包填线上 HTTPS 地址（当前为 `https://campus-food-map-api-production.up.railway.app/api`）；生产构建会强制校验 HTTPS，`localhost` / `127.0.0.1` 与局域网 HTTP 地址会被拦截
-2. `manifest.json` 确认版本（当前 `versionName v0.3.0` / `versionCode 300`）、图标与启动页；权限仅保留 `INTERNET`，`usesCleartextTraffic: false`（正式测试包仅允许 HTTPS）
+2. `manifest.json` 确认版本（当前 `versionName v0.4.0` / `versionCode 400`）、图标与启动页；权限仅保留 `INTERNET`，`usesCleartextTraffic: false`（正式测试包仅允许 HTTPS）
 3. HBuilderX → 发行 → 原生 App-云打包 → 勾选 Android → 证书选择「云端证书」→ 打包（或 CLI：`cli pack --project ... --platform android --android.packagename com.campus.foodmap --android.androidpacktype 3 --ignoreWarnings true`）
-4. 下载生成的 APK（可命名为 `campus-food-map-v0.3.0.apk`），仅用于测试分发；正式发布请使用自有证书并重新打包
-5. 详细步骤、环境变量说明与常见问题见 `docs/deploy.md`；免费线上部署见 `docs/deploy-free.md`；v0.3.0 部署与测试记录见 [`docs/deploy-status-v0.3.0.md`](docs/deploy-status-v0.3.0.md)
+4. 下载生成的 APK（可命名为 `campus-food-map-v0.4.0.apk`），仅用于测试分发；正式发布请使用自有证书并重新打包
+5. 详细步骤、环境变量说明与常见问题见 `docs/deploy.md`；免费线上部署见 `docs/deploy-free.md`；v0.4.0 部署与测试记录见 [`docs/deploy-status-v0.4.0.md`](docs/deploy-status-v0.4.0.md)
 
 > 说明：`npm run build:app` 只生成 App 离线打包资源（`app/dist/build/app/`，用于离线打包或 CI），本身不会产出 APK；生成可安装 APK 需 HBuilderX 云打包或离线 SDK 打包。
 
@@ -138,22 +147,23 @@ npm run build:h5              # 产物 app/dist/build/h5/
 - 密码 bcrypt（cost 10）存储，`password_hash` 默认不查询、不返回
 - JWT（HS256，`JWT_EXPIRES_IN=7d`）；未配置 `JWT_SECRET` 时开发环境仅生成进程级随机密钥并告警（不写死），生产环境必须配置 ≥32 位随机值
 - 全局守卫链：限流（120 次/分钟，登录 10 次/分钟）→ JWT 鉴权（`@Public()` 白名单）→ 角色校验（删除分类仅 `super_admin`）
-- 公开接口：`GET /api/health`、`GET /api/categories`、`GET /api/shops`、`GET /api/shops/:id`（仅 `published` 且分类 `active`）、`GET /api/rankings`、`GET /api/rankings/:id`（仅 `published` 榜单与已上架店铺）
-- 管理接口：`/api/auth/login`、`/api/auth/profile`、`/api/auth/change-password`、`/api/admin/*`（含店铺审核 `approve / reject / offline / resubmit` 与榜单 / 榜单条目管理）、`/api/upload`（需 `Authorization: Bearer <token>`）
+- 公开接口：`GET /api/health`、`GET /api/categories`、`GET /api/shops`、`GET /api/shops/:id`、`GET /api/rankings`、`GET /api/rankings/:id`、`GET /api/shops/:id/reviews`、`POST /api/shops/:id/reviews`、`POST /api/shops/:id/vote`、`DELETE /api/shops/:id/vote?deviceId=`（店铺类接口仅对 `published` 且分类 `active` 的店铺开放，否则 404；评价只返回 `published`，投票只操作今日记录）
+- 管理接口：`/api/auth/login`、`/api/auth/profile`、`/api/auth/change-password`、`/api/admin/*`（含店铺审核 `approve / reject / offline / resubmit`、榜单 / 榜单条目管理、评价管理 `GET /api/admin/reviews` / `PATCH :id/status` / `PUT :id/reply` / `DELETE :id`、投票统计 `GET /api/admin/votes/stats`）、`/api/upload`（需 `Authorization: Bearer <token>`）
 - 审核状态流转：新增固定 `pending` → `approve` 通过（`published`）/ `reject` 驳回（`rejected`，原因必填）/ `offline` 下架；`published` 或 `rejected` 编辑后回到 `pending`；`rejected` / `offline` 可 `resubmit` 重新提交；榜单只能添加 `published` 店铺
+- 评价与投票规则：`deviceId` 需匹配 `^[A-Za-z0-9_-]{8,64}$`；同一设备对同一店铺每个 Asia/Shanghai 自然日限 1 条评价、1 票（重复 400，并发投票由唯一约束兜底）；取消投票仅删今日记录；公开接口不返回 `deviceId / status`，管理端 `deviceId` 脱敏；删除店铺级联删除其评价与投票
 - 图片上传三重校验：MIME + 扩展名 + 文件魔数（JPEG / PNG / WEBP），单文件 ≤ 5MB
 - 完整接口清单与错误码见 `docs/api.md`，表结构见 `docs/database.md`
 
-## 用户端功能（v0.3）
+## 用户端功能（v0.4）
 
 - 店铺目录：搜索（店名 / 位置 / 推荐菜 / 标签）、分类筛选（来自线上分类，失败回退内置 8 类）、综合 / 评分 / 人均价格排序；只显示已上架（`published`）店铺
 - 校园榜单：首页热门榜单 / 最新榜单 / 全部榜单入口；榜单列表（下拉刷新、上拉加载、离线缓存、空态）；榜单详情（封面、简介、入选店铺按顺序展示名称 / 分类 / 位置 / 价格 / 评分 / 推荐理由，点击进入店铺详情）
-- 店铺详情：推荐菜（含价格）、简介、标签、档案、收藏
+- 店铺详情：推荐菜（含价格）、简介、标签、档案、收藏、**人气投票**（今日 / 累计票数、投票与取消今日投票）、**同学评价**（平均分与总数、5 星 + 昵称 + 300 字内容提交、分页加载更多、店家回复、空态与失败重试、离线缓存）
 - 收藏（本地 `campus_food_favorites`，仅存 id；已下架店铺不展示）
 - 「今天吃什么」随机推荐：仅从当前筛选结果中抽取
 - JSON 导入导出：导出收藏 `campus-food-favorites-YYYYMMDD.json`；导入合并到本地缓存（重复 id 覆盖）
 - 顶部状态提示：线上数据 / 本地导入 / 离线缓存 / 内置示例
-- 用户端不提供新增 / 编辑 / 删除，店铺维护与审核、榜单维护统一在管理后台完成
+- 用户端不提供新增 / 编辑 / 删除，店铺维护与审核、榜单维护、评价与投票管理统一在管理后台完成
 
 ## 视觉与交互
 
@@ -196,6 +206,7 @@ docker-compose.yml     本地 PostgreSQL 16
 | `docs/deploy-free.md`       | 免费云部署参考：GitHub + Supabase + Render + Cloudflare Pages、环境变量、CORS、`_redirects` 与部署检查清单（当前线上实际使用 Railway） |
 | `docs/deploy-status-v0.2.0-test.md` | 部署与打包执行记录：线上地址、Railway 部署、20 项线上测试结果、未完成项与 APK 阻塞 |
 | `docs/deploy-status-v0.3.0.md` | v0.3.0 升级部署记录：迁移 SQL、线上接口 / 管理后台 / H5 测试结果与 APK 云打包结果 |
+| `docs/deploy-status-v0.4.0.md` | v0.4.0 升级部署记录：评价与投票迁移 SQL、线上接口 / 管理后台 / H5 测试结果与 APK 云打包结果 |
 | `docs/testing.md`           | 测试用例、验收清单与测试记录模板                                                                   |
 | `docs/previews/`            | 用户端与管理后台设计预览截图                                                                     |
 | `docs/CHANGELOG.md`         | 版本更新说明                                                                             |

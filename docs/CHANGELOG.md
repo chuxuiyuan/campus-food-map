@@ -1,5 +1,41 @@
 # 版本更新说明
 
+## v0.4.0 评价与投票模块（2026-12-28）
+
+### 数据库与迁移
+
+- `server/sql/schema.sql`：新增 `reviews`（店铺评价：`shop_id` FK CASCADE、`device_id`、`nickname`、`rating` 1–5、`content`、`status` `published/hidden`、`reply`、`replied_at`、时间戳）与 `votes`（人气投票：`shop_id` FK CASCADE、`device_id`、`vote_date DATE`、唯一约束 `uq_vote_shop_device_date (shop_id, device_id, vote_date)`）；索引 `idx_reviews_shop_status_created`、`idx_reviews_status_created`、`idx_reviews_device_shop`、`idx_votes_shop_date`、`idx_votes_date`；补齐 `trg_reviews_updated_at` 触发器；Supabase RLS 加固列表扩展到 8 张表
+- 新增正式迁移 SQL `server/sql/migrations/20261228_v0_4_0_reviews_and_votes.sql`：单事务可重复执行，仅新增两表与索引 / 触发器 / RLS，不改动既有数据，不写入管理员账号；生产 `synchronize` 保持 `false`
+- `docs/database.md` 更新为 v0.4.0 完整版（ER 图、两张新表结构、业务规则、全量建表 SQL、v0.3→v0.4 迁移说明、脱敏与安全规则）
+
+### 后端（NestJS）
+
+- 新增 `CommunityModule`（`Review` / `Vote` 实体、DTO、`CommunityService`、`CommunityController`、`AdminCommunityController`），并接入 `ShopsModule` 与 `DashboardModule`
+- 公开接口（`@Public()`）：`GET /api/shops/:id/reviews`（分页，仅返回 `published` 评价，响应 `list / total / page / pageSize / totalPages / averageRating / reviewCount`）；`POST /api/shops/:id/reviews`（提交评价，返回 200 与公开评价对象）；`POST /api/shops/:id/vote` 与 `DELETE /api/shops/:id/vote?deviceId=`（投票 / 取消今日投票，返回 `shopId / voteCount / todayVoteCount / hasVotedToday`）；店铺非 `published` 或分类非 `active` 时统一 404「店铺不存在或已下架」
+- 业务规则：`deviceId` 校验 `^[A-Za-z0-9_-]{8,64}$`；同一设备对同一店铺每个 Asia/Shanghai 自然日限 1 条评价、1 票（重复 400「今天已经评价过这家店铺了，明天再来吧」/「今天已经为这家店铺投过票了」，并发冲突由唯一约束 `23505` 兜底转 400）；取消投票仅删今日记录（未投 404），取消后可重投；回复 0–300 字（空字符串清除回复并置 `repliedAt=null`）
+- 店铺公开列表 / 详情 / 管理端返回 `voteCount / todayVoteCount / reviewCount / reviewAvg`；详情传合法 `?deviceId=` 时额外返回 `hasVotedToday`；数据概览新增 `reviewTotal / hiddenReviews / voteTotal`
+- 管理接口（JWT）：`GET /api/admin/reviews`（分页、`status / shopId / rating / keyword` 筛选、`deviceId` 脱敏「首 4 + `****` + 末 4」，长度 ≤8 显示 `****`）、`PATCH /api/admin/reviews/:id/status`（隐藏 / 恢复）、`PUT /api/admin/reviews/:id/reply`（回复 / 清空）、`DELETE /api/admin/reviews/:id`（删除）、`GET /api/admin/votes/stats`（全站汇总 + 按店铺排名，`totalVotes DESC, todayVotes DESC, shopId ASC`，`keyword` 只过滤列表）
+- 公开接口不返回 `deviceId`、`status`；`/health` 版本更新为 `"0.4.0"`；Swagger 版本 `0.4.0` 并新增标签「评价与投票管理」；`server/package.json` 版本 `0.4.0`
+
+### 管理后台（Vue 3 + Element Plus）
+
+- 新增「评价与投票」页 `admin/src/views/Community.vue`（路由 `/community`，导航与 `chat` / `thumbUp` 图标）：「评价管理」Tab（关键词 / 状态 / 评分筛选、重置、总数统计、评价内容与回复预览、店铺、星级、用户（昵称 + 脱敏设备）、状态标签、提交时间、回复 / 隐藏 / 恢复 / 删除操作、分页）与「投票统计」Tab（累计票数 / 今日票数 / 有票店铺三张汇总卡、店铺关键词搜索、排名列表：排名 / 店铺 / 店铺状态 / 今日票数 / 累计票数）
+- 回复弹窗（显示被回复评价摘录、300 字计数、保存后提示「回复已保存」/「回复已清除」）；隐藏 / 恢复提示；删除二次确认（标题「删除评价」、确认「评价已删除」）
+- 数据概览新增「评价与投票」社区面板（评价总数与展示中数量、已隐藏评价、累计投票、快捷入口）
+- 新增 `admin/src/api/community.js`；表格列宽在 1440 宽下无横向溢出；`admin/package.json` 版本 `0.4.0`
+
+### UniApp 用户端（H5 + App）
+
+- 新增 `utils/device.js`（本地匿名设备标识 `campus_food_device_id` 与昵称记忆 `campus_food_nickname`）、`utils/community.js`（评价离线缓存 `campus_food_reviews_<shopId>`、本机今日投票 `campus_food_my_votes`）、`api/community.js`（评价列表 / 提交、投票 / 取消）
+- 店铺详情页 `pages/detail/detail.vue` 内嵌「人气投票」面板（今日票数 / 累计票数、投票 / 已投后取消、刷新保持）与「同学评价」区（平均分与总数、5 星选择 + 昵称 + 300 字内容与计数 + 提交、评价列表分页「加载更多评价」、店家回复展示、空态、失败态与「重新加载」、离线缓存提示与 toast）
+- 详情请求携带 `deviceId` 获取 `hasVotedToday`；投票 / 评价成功后同步更新店铺缓存（`voteCount / todayVoteCount / reviewCount / reviewAvg`）；版本升级 `v0.4.0` / `versionCode 400`；`app/package.json` 版本 `0.4.0`
+
+### 测试与构建（本地）
+
+- `server`、`admin`、`app` 构建通过（`npm run build` / `npm run build:h5`）；本地 PostgreSQL 16 完成 v0.4.0 迁移 SQL 幂等验证（连续执行两次）
+- 接口验收 29/29 通过（评价 16 项 + 投票 10 项 + 全局 3 项）；管理后台 UI 端到端 9/9 通过；H5 端到端 11/11 通过；控制台与页面错误 0
+- 全局扫描：源码无 `web-view`；H5 产物无 `127.0.0.1` / `localhost` / `41485`
+
 ## v0.3.0 店铺后台审核与榜单管理系统（2026-12-28）
 
 ### 数据库与迁移

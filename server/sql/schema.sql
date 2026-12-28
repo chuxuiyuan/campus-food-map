@@ -1,8 +1,9 @@
--- 校园美食地图 v0.3.0 · 正式建表 SQL（PostgreSQL 14+ / Supabase）
+-- 校园美食地图 v0.4.0 · 正式建表 SQL（PostgreSQL 14+ / Supabase）
 -- 用法：Supabase Dashboard -> SQL Editor -> New query -> 粘贴本文件全部内容执行；可重复执行。
 -- 说明：
---   1. 包含 admins / categories / shops / dishes / rankings / ranking_items 六张表；
---      v0.3 启用店铺审核（pending / published / rejected / offline）与榜单管理（draft / published / offline）。
+--   1. 包含 admins / categories / shops / dishes / rankings / ranking_items / reviews / votes 八张表；
+--      v0.3 启用店铺审核（pending / published / rejected / offline）与榜单管理（draft / published / offline）；
+--      v0.4 新增店铺评价（默认展示，管理员可隐藏 / 回复 / 删除）与每日人气投票（每设备每店每日 1 票）。
 --   2. 不包含任何管理员账号或密码；管理员由后端首次启动时读取 ADMIN_USERNAME / ADMIN_PASSWORD
 --      并以 bcrypt（cost 10）哈希写入 admins，切勿在公开 SQL 中写入明文或哈希密码。
 --   3. 示例分类与店铺见 server/sql/seed-demo.sql。
@@ -94,6 +95,35 @@ CREATE TABLE IF NOT EXISTS ranking_items (
 );
 CREATE INDEX IF NOT EXISTS idx_ranking_items_ranking_sort ON ranking_items (ranking_id, sort);
 
+CREATE TABLE IF NOT EXISTS reviews (
+  id         SERIAL PRIMARY KEY,
+  shop_id    INT          NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  device_id  VARCHAR(64)  NOT NULL,
+  nickname   VARCHAR(20)  NOT NULL DEFAULT '匿名同学',
+  rating     INT          NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  content    TEXT         NOT NULL,
+  status     VARCHAR(20)  NOT NULL DEFAULT 'published'
+             CHECK (status IN ('published', 'hidden')),
+  reply      TEXT         NOT NULL DEFAULT '',
+  replied_at TIMESTAMPTZ  NULL,
+  created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_shop_status_created ON reviews (shop_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reviews_status_created ON reviews (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reviews_device_shop ON reviews (device_id, shop_id);
+
+CREATE TABLE IF NOT EXISTS votes (
+  id         SERIAL PRIMARY KEY,
+  shop_id    INT         NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  device_id  VARCHAR(64) NOT NULL,
+  vote_date  DATE        NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_vote_shop_device_date UNIQUE (shop_id, device_id, vote_date)
+);
+CREATE INDEX IF NOT EXISTS idx_votes_shop_date ON votes (shop_id, vote_date);
+CREATE INDEX IF NOT EXISTS idx_votes_date ON votes (vote_date);
+
 -- 触发器先删后建，便于在 Supabase SQL Editor 重复执行
 DROP TRIGGER IF EXISTS trg_admins_updated_at ON admins;
 CREATE TRIGGER trg_admins_updated_at BEFORE UPDATE ON admins
@@ -115,6 +145,10 @@ DROP TRIGGER IF EXISTS trg_ranking_items_updated_at ON ranking_items;
 CREATE TRIGGER trg_ranking_items_updated_at BEFORE UPDATE ON ranking_items
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+DROP TRIGGER IF EXISTS trg_reviews_updated_at ON reviews;
+CREATE TRIGGER trg_reviews_updated_at BEFORE UPDATE ON reviews
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
 -- Supabase 安全加固：关闭 PostgREST（anon / authenticated）对业务表的直接访问；
 -- 后端使用 postgres 数据库用户连接（Supabase 中 rolbypassrls = true），不受 RLS 影响。
 -- 本地 PostgreSQL 无 anon / authenticated 角色时自动跳过，保证同一份 SQL 可重复执行。
@@ -124,7 +158,7 @@ DECLARE
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
      AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-    FOREACH tbl IN ARRAY ARRAY['admins', 'categories', 'shops', 'dishes', 'rankings', 'ranking_items']
+    FOREACH tbl IN ARRAY ARRAY['admins', 'categories', 'shops', 'dishes', 'rankings', 'ranking_items', 'reviews', 'votes']
     LOOP
       EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
       EXECUTE format('REVOKE ALL ON TABLE %I FROM anon, authenticated', tbl);

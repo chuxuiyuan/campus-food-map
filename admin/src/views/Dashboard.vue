@@ -107,6 +107,38 @@
           </ul>
         </div>
       </section>
+
+      <section class="community panel">
+        <div class="community__inner panel__inner">
+          <div class="recent__head">
+            <div>
+              <span class="eyebrow">COMMUNITY</span>
+              <h2>评价与投票</h2>
+            </div>
+            <button type="button" class="recent__more" @click="router.push('/community')">
+              <span>进入评价与投票</span>
+              <AppIcon name="chevronRight" :size="14" />
+            </button>
+          </div>
+          <div class="community__stats">
+            <div class="community__stat">
+              <span>评价总数</span>
+              <strong class="num">{{ stats.reviewTotal }}</strong>
+              <small>展示中 {{ stats.reviewTotal - stats.hiddenReviews }} 条</small>
+            </div>
+            <div class="community__stat">
+              <span>已隐藏评价</span>
+              <strong class="num">{{ stats.hiddenReviews }}</strong>
+              <small>用户端不可见</small>
+            </div>
+            <div class="community__stat">
+              <span>累计投票</span>
+              <strong class="num">{{ stats.voteTotal }}</strong>
+              <small>每设备每日每店 1 票</small>
+            </div>
+          </div>
+        </div>
+      </section>
     </template>
   </div>
 </template>
@@ -131,6 +163,9 @@ const stats = reactive({
   categoryTotal: 0,
   rankingTotal: 0,
   publishedRankings: 0,
+  reviewTotal: 0,
+  hiddenReviews: 0,
+  voteTotal: 0,
   recentShops: []
 })
 
@@ -211,6 +246,9 @@ async function load() {
       categoryTotal: data.categoryTotal,
       rankingTotal: data.rankingTotal || 0,
       publishedRankings: data.publishedRankings || 0,
+      reviewTotal: data.reviewTotal || 0,
+      hiddenReviews: data.hiddenReviews || 0,
+      voteTotal: data.voteTotal || 0,
       recentShops: data.recentShops || []
     })
   } catch (e) {
@@ -518,6 +556,54 @@ onMounted(load)
 
   .recent-item__time {
     display: none;
+  }
+}
+
+.community {
+  margin-top: 22px;
+}
+
+.community__inner {
+  padding: 22px 26px 24px;
+}
+
+.community__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.community__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  border-radius: var(--cf-radius-md);
+  background: var(--cf-paper);
+  border: 1px solid var(--cf-line);
+}
+
+.community__stat span {
+  font-size: 12px;
+  color: var(--cf-ink-3);
+}
+
+.community__stat strong {
+  font-family: var(--cf-font-serif);
+  font-size: 24px;
+  line-height: 1.2;
+  color: var(--cf-ink);
+}
+
+.community__stat small {
+  font-size: 11px;
+  color: var(--cf-ink-3);
+}
+
+@media (max-width: 760px) {
+  .community__stats {
+    grid-template-columns: 1fr;
   }
 }
 </style>

@@ -1,7 +1,7 @@
-# 校园美食地图 · 数据库设计（v0.3.0，PostgreSQL）
+# 校园美食地图 · 数据库设计（v0.4.0，PostgreSQL）
 
 > 技术栈：PostgreSQL 14+（本地 16 / Supabase 17）+ TypeORM 0.3（NestJS 11）
-> 范围：管理员、分类、店铺（含审核字段与 `rejected` 状态）、菜品、榜单（`rankings`）与榜单条目（`ranking_items`）。
+> 范围：管理员、分类、店铺（含审核字段与 `rejected` 状态）、菜品、榜单（`rankings`）与榜单条目（`ranking_items`）、店铺评价（`reviews`）与人气投票（`votes`）。
 > 生产环境 `synchronize` 固定为 `false`，表结构由 `server/sql/schema.sql` 或迁移 SQL 维护。
 
 ## 一、实体关系
@@ -12,6 +12,8 @@ admins 1 ──── N shops          # shops.reviewed_by → admins.id（ON DE
 categories 1 ──── N shops      # 分类禁用（inactive）后用户端不再返回该分类店铺
 shops      1 ──── N dishes     # 菜品随店铺删除级联
 rankings   1 ──── N ranking_items N ──── 1 shops   # 榜单条目随榜单或店铺删除级联
+shops      1 ──── N reviews    # 店铺评价随店铺删除级联（v0.4.0）
+shops      1 ──── N votes      # 人气投票随店铺删除级联（v0.4.0，每设备每店每日 1 票）
 ```
 
 ## 二、表结构
@@ -132,9 +134,56 @@ rankings   1 ──── N ranking_items N ──── 1 shops   # 榜单条�
 - `idx_ranking_items_ranking_sort (ranking_id, sort)`：公开详情按 `sort` 升序展示。
 - 删除榜单同步删除其全部条目；删除店铺同步删除该店铺的全部榜单条目（数据库外键 `ON DELETE CASCADE` + 服务层事务清理）。
 
+### 7. `reviews` 店铺评价（v0.4.0 启用）
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| `id` | `SERIAL` | PK | 主键 |
+| `shop_id` | `INT` | NOT NULL, FK → `shops.id` (`ON DELETE CASCADE`) | 所属店铺 |
+| `device_id` | `VARCHAR(64)` | NOT NULL | 匿名设备标识（`^[A-Za-z0-9_-]{8,64}$`），公开接口不返回，管理端脱敏 |
+| `nickname` | `VARCHAR(20)` | NOT NULL, DEFAULT `'匿名同学'` | 昵称（≤20 字符，空白回落为「匿名同学」） |
+| `rating` | `INT` | NOT NULL, `CHECK (rating >= 1 AND rating <= 5)` | 星级 1～5 |
+| `content` | `TEXT` | NOT NULL | 评价正文（纯文本，≤300 字符，去除首尾空白后非空） |
+| `status` | `VARCHAR(20)` | NOT NULL, DEFAULT `'published'`, `CHECK (status IN ('published','hidden'))` | `published` 展示中 / `hidden` 已隐藏（管理端操作） |
+| `reply` | `TEXT` | NOT NULL, DEFAULT `''` | 店家回复（≤300 字符，空字符串表示无回复） |
+| `replied_at` | `TIMESTAMPTZ` | NULL | 回复时间（清空回复时置 NULL） |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 提交时间 |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 更新时间（`trg_reviews_updated_at` 触发器维护） |
+
+索引：
+- `idx_reviews_shop_status_created (shop_id, status, created_at DESC)` — 公开列表只查 `published` 按时间倒序
+- `idx_reviews_status_created (status, created_at DESC)` — 管理端按状态筛选 / 统计
+- `idx_reviews_device_shop (device_id, shop_id)` — 设备维度查询
+
+业务规则：
+- 同一 `device_id` 对同一店铺每个自然日（Asia/Shanghai）最多提交 1 条评价，重复返回 400；未加数据库唯一约束（评价是对历史有保留的，仅服务层校验）。
+- 公开接口仅返回 `status = 'published'` 的评价，且店铺必须为 `published` 且分类 `active`（否则 404）；`reviewCount` / `reviewAvg` 统计同样只计入 `published`。
+- 管理员可隐藏（`hidden`）/ 恢复（`published`）/ 回复 / 清空回复 / 删除（硬删除）。
+- 店铺删除时评价随外键 `ON DELETE CASCADE` 一并删除。
+
+### 8. `votes` 店铺人气投票（v0.4.0 启用）
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| `id` | `SERIAL` | PK | 主键 |
+| `shop_id` | `INT` | NOT NULL, FK → `shops.id` (`ON DELETE CASCADE`) | 所属店铺 |
+| `device_id` | `VARCHAR(64)` | NOT NULL | 匿名设备标识，公开接口不返回 |
+| `vote_date` | `DATE` | NOT NULL | 投票自然日（Asia/Shanghai） |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 投票时间 |
+
+约束与索引：
+- `CONSTRAINT uq_vote_shop_device_date UNIQUE (shop_id, device_id, vote_date)`：同一设备对同一店铺每天仅 1 票；并发重复由该约束（`23505`）兜底并转为 400。
+- `idx_votes_shop_date (shop_id, vote_date)` — 店铺累计 / 今日票数统计。
+- `idx_votes_date (vote_date)` — 今日票数全局统计。
+
+业务规则：
+- 投票 / 取消投票仅操作当天的记录（`vote_date = 今日`）；取消后当天可重新投票。
+- 「今日票数」按 Asia/Shanghai 自然日（UTC+8）统计；`vote_date` 由服务端写入，不信任客户端。
+- 店铺删除时投票随外键 `ON DELETE CASCADE` 一并删除。
+
 ## 三、建表 SQL
 
-以下为 v0.3.0 全量建表 SQL（等价文件：`server/sql/schema.sql`，可重复执行；末尾含 Supabase RLS 加固块）。
+以下为 v0.4.0 全量建表 SQL（等价文件：`server/sql/schema.sql`，可重复执行；末尾含 Supabase RLS 加固块）。
 
 ```sql
 CREATE OR REPLACE FUNCTION set_updated_at() RETURNS TRIGGER AS $$
@@ -223,6 +272,35 @@ CREATE TABLE IF NOT EXISTS ranking_items (
 );
 CREATE INDEX IF NOT EXISTS idx_ranking_items_ranking_sort ON ranking_items (ranking_id, sort);
 
+CREATE TABLE IF NOT EXISTS reviews (
+  id         SERIAL PRIMARY KEY,
+  shop_id    INT          NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  device_id  VARCHAR(64)  NOT NULL,
+  nickname   VARCHAR(20)  NOT NULL DEFAULT '匿名同学',
+  rating     INT          NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  content    TEXT         NOT NULL,
+  status     VARCHAR(20)  NOT NULL DEFAULT 'published'
+             CHECK (status IN ('published', 'hidden')),
+  reply      TEXT         NOT NULL DEFAULT '',
+  replied_at TIMESTAMPTZ  NULL,
+  created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_shop_status_created ON reviews (shop_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reviews_status_created ON reviews (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reviews_device_shop ON reviews (device_id, shop_id);
+
+CREATE TABLE IF NOT EXISTS votes (
+  id         SERIAL PRIMARY KEY,
+  shop_id    INT         NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  device_id  VARCHAR(64) NOT NULL,
+  vote_date  DATE        NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_vote_shop_device_date UNIQUE (shop_id, device_id, vote_date)
+);
+CREATE INDEX IF NOT EXISTS idx_votes_shop_date ON votes (shop_id, vote_date);
+CREATE INDEX IF NOT EXISTS idx_votes_date ON votes (vote_date);
+
 DROP TRIGGER IF EXISTS trg_admins_updated_at ON admins;
 CREATE TRIGGER trg_admins_updated_at BEFORE UPDATE ON admins
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
@@ -242,7 +320,13 @@ CREATE TRIGGER trg_rankings_updated_at BEFORE UPDATE ON rankings
 DROP TRIGGER IF EXISTS trg_ranking_items_updated_at ON ranking_items;
 CREATE TRIGGER trg_ranking_items_updated_at BEFORE UPDATE ON ranking_items
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_reviews_updated_at ON reviews;
+CREATE TRIGGER trg_reviews_updated_at BEFORE UPDATE ON reviews
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 ```
+
+Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `ENABLE ROW LEVEL SECURITY` 并 `REVOKE ALL FROM anon, authenticated`；仅在 `anon` / `authenticated` 角色存在时执行，本地普通 PostgreSQL 自动跳过）。
 
 ### 从 v0.2 升级到 v0.3 的正式迁移 SQL
 
@@ -263,7 +347,26 @@ CREATE TRIGGER trg_ranking_items_updated_at BEFORE UPDATE ON ranking_items
 - 本地 / 任意 PostgreSQL：`psql "$DATABASE_URL" -f server/sql/migrations/20261228_v0_3_0_shop_review_and_rankings.sql`。
 - 全新环境可直接执行 `server/sql/schema.sql`（已是 v0.3 最新结构），再按需执行 `server/sql/seed-demo.sql`。
 
-> 兜底方式：在本地配置 `DATABASE_URL` 后执行 `cd server && npm run migration:run`（初始迁移已同步 v0.3 结构）。`synchronize` 始终为 `false`，生产不依赖 ORM 自动建表。
+> 兜底方式：在本地配置 `DATABASE_URL` 后执行 `cd server && npm run migration:run`（初始迁移已同步 v0.4 结构）。`synchronize` 始终为 `false`，生产不依赖 ORM 自动建表。
+
+### 从 v0.3 升级到 v0.4 的正式迁移 SQL
+
+> 文件：`server/sql/migrations/20261228_v0_4_0_reviews_and_votes.sql`（可重复执行，单事务 `BEGIN … COMMIT`）
+
+迁移内容：
+
+1. 新增 `reviews` 表（评价：`shop_id`、`device_id`、`nickname`、`rating` 1–5、`content`、`status` `published/hidden`、`reply`、`replied_at`、`created_at`、`updated_at`）及 3 个索引（`idx_reviews_shop_status_created`、`idx_reviews_status_created`、`idx_reviews_device_shop`）。
+2. 新增 `votes` 表（投票：`shop_id`、`device_id`、`vote_date DATE`、`created_at`）与唯一约束 `uq_vote_shop_device_date (shop_id, device_id, vote_date)`，2 个索引（`idx_votes_shop_date`、`idx_votes_date`）。
+3. 两表外键均指向 `shops(id) ON DELETE CASCADE`，删除店铺时评价与投票自动级联删除。
+4. `CREATE OR REPLACE FUNCTION set_updated_at()` 并重建 `trg_reviews_updated_at` 触发器（`votes` 无 `updated_at`，不需要触发器）。
+5. Supabase 安全加固：`anon` / `authenticated` 角色存在时对 `reviews`、`votes` 开启 RLS 并收回全部权限。
+6. 不修改既有表数据（店铺、分类、菜品、榜单、管理员均保持不变）。
+
+执行方式（任选其一）：
+
+- Supabase：Dashboard → SQL Editor → 新建查询 → 粘贴迁移文件全文执行（本地已连续执行两次验证幂等）。
+- 本地 / 任意 PostgreSQL：`psql "$DATABASE_URL" -f server/sql/migrations/20261228_v0_4_0_reviews_and_votes.sql`。
+- 全新环境可直接执行 `server/sql/schema.sql`（已是 v0.4 最新结构），再按需执行 `server/sql/seed-demo.sql`。
 
 ## 四、初始化数据
 
@@ -274,6 +377,7 @@ CREATE TRIGGER trg_ranking_items_updated_at BEFORE UPDATE ON ranking_items
 - **分类**：8 个种子分类，`status='active'`；由 `npm run seed` 写入，线上也可在管理后台创建。
 - **示例店铺**：`server/data/sample-shops.json`（与仓库根 `data/sample-shops.json` 相同）的 10 家店铺导入 `shops` / `dishes`，其中 8 家 `published`、1 家 `pending`、1 家 `offline`；线上可不导入，直接在管理后台新增。
 - **榜单**：不写入种子数据；由管理后台「榜单管理」创建，发布前需添加至少一个已通过审核的店铺。
+- **评价与投票**：不写入种子数据；由用户端提交（v0.4.0），管理后台「评价与投票」页查看与管理。测试脚本产生的数据会自动清理。
 - Seed 执行：`cd server && npm run seed`（幂等：已存在则跳过，不覆盖后台修改）。
 
 ## 五、JSON ↔ 数据表映射（v0.1 兼容）
@@ -287,13 +391,22 @@ CREATE TRIGGER trg_ranking_items_updated_at BEFORE UPDATE ON ranking_items
 | `reviewNote` / `reviewedAt` / `reviewedBy`（v0.3 导出） | `shops.review_note` / `reviewed_at` / `reviewed_by` | 仅管理端导出包含；导入时不信任 `id` |
 | `id` | —（忽略） | 使用数据库自增主键；导出时使用数据库 ID |
 
+> 评价（`reviews`）与投票（`votes`）属于用户端运行时数据，不参与 v0.1 JSON 导入导出。
+
 ## 六、只读过滤与安全规则
 
 - **公开接口**在 Service 层强制：
   - `/api/shops`、`/api/shops/:id`：`shops.status = 'published'` 且所属分类 `status = 'active'`；其他状态一律不返回（详情 404）。
   - `/api/rankings`、`/api/rankings/:id`：`rankings.status = 'published'`；详情仅返回 `published` 且分类 `active` 的店铺条目，按 `ranking_items.sort ASC, id ASC` 排序，未发布 / 不存在返回 404；列表的 `itemCount` 只统计公开可见条目。
+  - `/api/shops/:id/reviews`（GET / POST）、`/api/shops/:id/vote`（POST / DELETE）：店铺必须 `published` 且分类 `active`，否则 404「店铺不存在或已下架」；评价列表仅返回 `status = 'published'` 的评价，按 `created_at DESC, id DESC` 分页；公开接口不返回 `deviceId`、`status` 字段。
+  - 店铺公开统计字段：`voteCount`（累计票数）、`todayVoteCount`（今日票数，Asia/Shanghai 自然日）、`reviewCount`（展示中评价数）、`reviewAvg`（展示中评价平均分，保留 1 位小数，无评价为 `0`）；详情接口传合法 `?deviceId=` 时额外返回 `hasVotedToday`。
   - 不信任任何前端传入的 `status` 参数。
-- **管理接口**（`/api/admin/**`、`/api/upload`、`/api/auth/profile`、`/api/auth/change-password`）：全局 `JwtAuthGuard` + `RolesGuard`，无有效 Bearer Token 返回 401；角色不足以 403。店铺审核（approve / reject / offline / resubmit）与榜单管理接口全部需要 JWT。
+- **评价 / 投票写入限制**（Service 层 + 数据库约束）：
+  - `deviceId` 必须匹配 `^[A-Za-z0-9_-]{8,64}$`，不合法返回 400；同一设备每日对同一店铺最多 1 条评价（服务层按 Asia/Shanghai 自然日校验），每天最多 1 票（唯一约束 `uq_vote_shop_device_date` 兜底，并发冲突 `23505` 转 400）。
+  - 评价 `rating` 1–5 整数、`content` 去除首尾空白后非空且 ≤300 字符、`nickname` ≤20 字符（空白则「匿名同学」）；管理端回复 ≤300 字符，空字符串清除回复并置 `replied_at = NULL`。
+  - 投票日期 `vote_date` 由服务端按 Asia/Shanghai 计算写入，不信任客户端；取消投票仅删除今日记录。
+- **管理接口**（`/api/admin/**`、`/api/upload`、`/api/auth/profile`、`/api/auth/change-password`）：全局 `JwtAuthGuard` + `RolesGuard`，无有效 Bearer Token 返回 401；角色不足以 403。店铺审核（approve / reject / offline / resubmit）、榜单管理、评价与投票管理接口全部需要 JWT。
+- **设备标识脱敏与不泄露**：公开接口不返回 `deviceId`；管理端评价列表对 `deviceId` 脱敏为「首 4 位 + `****` + 末 4 位」（长度 ≤8 时仅返回 `****`）；日志与错误响应不输出原始设备标识。
 - **不返回敏感字段**：所有查询排除 `password_hash`；管理员对象统一序列化为 `{ id, username, role, createdAt, updatedAt }`；错误响应不返回堆栈、`JWT_SECRET`、数据库连接信息。
 - **统一响应**：`{ code, message, data }`；成功 `code=0`，失败 `code` 为 HTTP 状态码（400 参数错误 / 401 未登录 / 403 权限不足 / 404 资源不存在 / 409 重复数据 / 500 服务器错误）。
 - **上传约束**：`image_url` / `cover_image` 仅存上传接口返回的 URL；文件落盘在 `server/uploads/`，经 `/uploads/` 静态访问。

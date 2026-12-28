@@ -103,6 +103,10 @@ export function normalizeShop(raw, now = formatNow()) {
     description: source.description || '',
     imageUrl: resolveImageUrl(source.imageUrl),
     status: source.status === 'offline' ? 'offline' : 'published',
+    voteCount: Number.isFinite(Number(source.voteCount)) ? Number(source.voteCount) : 0,
+    todayVoteCount: Number.isFinite(Number(source.todayVoteCount)) ? Number(source.todayVoteCount) : 0,
+    reviewCount: Number.isFinite(Number(source.reviewCount)) ? Number(source.reviewCount) : 0,
+    reviewAvg: Number.isFinite(Number(source.reviewAvg)) ? Number(source.reviewAvg) : 0,
     createdAt: source.createdAt || now,
     updatedAt: source.updatedAt || now
   }

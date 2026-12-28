@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Category } from '../categories/entities/category.entity';
+import { CommunityService } from '../community/community.service';
 import { Ranking } from '../rankings/entities/ranking.entity';
 import { Shop } from '../shops/entities/shop.entity';
 
@@ -15,13 +16,14 @@ export class DashboardController {
     @InjectRepository(Category)
     private readonly categoryRepository: Repository<Category>,
     @InjectRepository(Ranking) private readonly rankingRepository: Repository<Ranking>,
+    private readonly communityService: CommunityService,
   ) {}
 
   @Get()
   @ApiOperation({
     summary: '数据概览（需 JWT）',
     description:
-      '返回店铺总数、已通过数、待审核数、已驳回数、已下架数、分类总数、榜单总数与已发布榜单数，以及最近新增的 5 家店铺（按创建时间倒序）。',
+      '返回店铺总数、已通过数、待审核数、已驳回数、已下架数、分类总数、榜单总数、已发布榜单数、评价总数、已隐藏评价数、累计投票数，以及最近新增的 5 家店铺（按创建时间倒序）。',
   })
   async overview() {
     const [
@@ -49,6 +51,8 @@ export class DashboardController {
         relations: ['category'],
       }),
     ]);
+    const { reviewTotal, hiddenReviews, voteTotal } =
+      await this.communityService.getDashboardCounts();
 
     return {
       shopTotal,
@@ -59,6 +63,9 @@ export class DashboardController {
       categoryTotal,
       rankingTotal,
       publishedRankings,
+      reviewTotal,
+      hiddenReviews,
+      voteTotal,
       recentShops: recent.map((shop) => ({
         id: shop.id,
         name: shop.name,

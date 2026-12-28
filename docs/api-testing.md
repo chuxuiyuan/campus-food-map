@@ -1,8 +1,9 @@
-# 校园美食地图 · 后端接口测试顺序与示例请求（v0.2.0-test）
+# 校园美食地图 · 后端接口测试顺序与示例请求（v0.4.0）
 
 > 适用目录：`server/`　|　技术栈：NestJS 11 + TypeScript + TypeORM 0.3 + PostgreSQL
 > 本地开发使用 PostgreSQL 16；生产使用 Supabase PostgreSQL（`DATABASE_URL` + SSL），两者表结构与行为一致。
 > 约定：接口统一前缀 `/api`；除根路径 `/health` 返回 `{ "status": "ok", ... }` 外，所有 JSON 响应统一为 `{ "code": ..., "message": "...", "data": ... }`。
+> 说明：本文件示例以基础 CRUD 为主；v0.3.0 店铺审核 / 榜单接口与 v0.4.0 评价 / 投票接口的完整请求、响应与字段说明以 [`docs/api.md`](./api.md) 为准，各版本自动化验收脚本与结果见 `docs/deploy-status-v0.3.0.md`、`docs/deploy-status-v0.4.0.md`。
 
 ## 一、启动与准备
 
@@ -318,6 +319,37 @@ ADMIN_USERNAME=admin ADMIN_PASSWORD='<后端管理员密码>' npm run test:e2e
 ```
 
 当前脚本共 **82 项断言**，覆盖：根路径 `/health` 与 `/api/health`、未知路由 404、公开分类与店铺、搜索/筛选/排序/分页、未授权 `401`、登录与 JWT、`password_hash` 不泄露、分类 CRUD、店铺 CRUD 与上下架、数据概览（含最近新增）、PNG/JPG/WEBP 上传、安全唯一文件名、错误字段名、伪造魔数、5MB 限制、导入导出、修改密码与 Swagger（`/api/docs`）。脚本会临时创建并清理测试数据，建议在测试库执行。
+
+### 15. 评价与投票接口（v0.4.0）
+
+```bash
+# 公开：店铺评价列表（仅展示 published，分页）
+curl -s "$API/shops/1/reviews?page=1&pageSize=5"
+
+# 公开：提交评价（deviceId 需匹配 ^[A-Za-z0-9_-]{8,64}$；同一设备对同一店铺每个自然日限 1 条）
+curl -s -X POST $API/shops/1/reviews -H 'Content-Type: application/json' \
+  -d '{"deviceId":"demo_device_0001","nickname":"同学甲","rating":5,"content":"出餐快，分量足。"}'
+
+# 公开：人气投票 / 取消今日投票（同一设备每店每天 1 票，重复投 400）
+curl -s -X POST $API/shops/1/vote -H 'Content-Type: application/json' -d '{"deviceId":"demo_device_0001"}'
+curl -s -X DELETE "$API/shops/1/vote?deviceId=demo_device_0001"
+
+# 公开：店铺详情带 deviceId 时返回 hasVotedToday
+curl -s "$API/shops/1?deviceId=demo_device_0001"
+
+# 管理（JWT）：评价列表 / 隐藏与恢复 / 回复与清空回复 / 删除
+curl -s -H "$AUTH" "$API/admin/reviews?page=1&pageSize=10&status=published&rating=5&keyword=出餐"
+curl -s -X PATCH $API/admin/reviews/1/status -H "$AUTH" -H 'Content-Type: application/json' -d '{"status":"hidden"}'
+curl -s -X PUT $API/admin/reviews/1/reply -H "$AUTH" -H 'Content-Type: application/json' -d '{"reply":"感谢反馈！"}'
+curl -s -X PUT $API/admin/reviews/1/reply -H "$AUTH" -H 'Content-Type: application/json' -d '{"reply":""}'
+curl -s -X DELETE $API/admin/reviews/1 -H "$AUTH"
+
+# 管理（JWT）：投票统计（全站汇总 + 店铺排名；keyword 只过滤 list）
+curl -s -H "$AUTH" "$API/admin/votes/stats?keyword=食堂"
+```
+
+- 店铺非 `published` 或分类非 `active` 时，公开评价 / 投票 / 详情接口统一返回 404「店铺不存在或已下架」；公开响应不含 `deviceId`、`status`，管理端 `deviceId` 脱敏为「首 4 + `****` + 末 4」。
+- 自动化验收：v0.4.0 共 29 项（评价 16 + 投票 10 + 全局 3），逐项覆盖与结果见 `docs/deploy-status-v0.4.0.md`。
 
 ## 三、快速排障
 

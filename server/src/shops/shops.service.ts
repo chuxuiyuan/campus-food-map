@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { AuthAdmin } from '../common/decorators/current-admin.decorator';
 import { Category } from '../categories/entities/category.entity';
+import { CommunityService, ShopInteractionStats } from '../community/community.service';
 import { RankingItem } from '../rankings/entities/ranking-item.entity';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
@@ -28,6 +29,7 @@ export class ShopsService {
     private readonly dishRepository: Repository<Dish>,
     @InjectRepository(Category)
     private readonly categoryRepository: Repository<Category>,
+    private readonly communityService: CommunityService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -73,11 +75,20 @@ export class ShopsService {
 
     qb.skip((page - 1) * pageSize).take(pageSize);
     const [shops, total] = await qb.getManyAndCount();
-    const dishMap = await this.loadDishes(shops.map((s) => s.id));
+    const shopIds = shops.map((s) => s.id);
+    const [dishMap, statsMap] = await Promise.all([
+      this.loadDishes(shopIds),
+      this.communityService.getShopStatsMap(shopIds),
+    ]);
 
     return {
       list: shops.map((shop) =>
-        this.serialize(shop, dishMap.get(shop.id) || [], !options.onlyPublished),
+        this.serialize(
+          shop,
+          dishMap.get(shop.id) || [],
+          !options.onlyPublished,
+          statsMap.get(shop.id),
+        ),
       ),
       total,
       page,
@@ -87,7 +98,7 @@ export class ShopsService {
   }
 
   /** 公开详情：仅 published 且所属分类 active */
-  async findOnePublic(id: number) {
+  async findOnePublic(id: number, deviceId?: string) {
     const shop = await this.shopRepository.findOne({
       where: { id },
       relations: ['category'],
@@ -100,8 +111,23 @@ export class ShopsService {
     ) {
       throw new NotFoundException('店铺不存在或已下架');
     }
-    const dishes = await this.loadDishes([id]);
-    return this.serialize(shop, dishes.get(id) || [], false);
+    const validDevice =
+      typeof deviceId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(deviceId)
+        ? deviceId
+        : undefined;
+    const [dishes, statsMap] = await Promise.all([
+      this.loadDishes([id]),
+      this.communityService.getShopStatsMap([id]),
+    ]);
+    const extra: Record<string, any> = {};
+    if (validDevice) {
+      const voteStats = await this.communityService.getVoteStats(id, validDevice);
+      extra.hasVotedToday = voteStats.hasVotedToday;
+    }
+    return {
+      ...this.serialize(shop, dishes.get(id) || [], false, statsMap.get(id)),
+      ...extra,
+    };
   }
 
   /** 管理端详情 */
@@ -393,8 +419,11 @@ export class ShopsService {
       relations: ['category', 'reviewedByAdmin'],
     });
     if (!shop) throw new NotFoundException('店铺不存在');
-    const dishes = await this.loadDishes([id]);
-    return this.serialize(shop, dishes.get(id) || [], true);
+    const [dishes, statsMap] = await Promise.all([
+      this.loadDishes([id]),
+      this.communityService.getShopStatsMap([id]),
+    ]);
+    return this.serialize(shop, dishes.get(id) || [], true, statsMap.get(id));
   }
 
   private async assertCategory(categoryId: number) {
@@ -418,7 +447,12 @@ export class ShopsService {
     return map;
   }
 
-  private serialize(shop: Shop, dishes: Dish[], includeReview = false) {
+  private serialize(
+    shop: Shop,
+    dishes: Dish[],
+    includeReview = false,
+    stats?: ShopInteractionStats,
+  ) {
     const base: Record<string, any> = {
       id: shop.id,
       name: shop.name,
@@ -441,6 +475,10 @@ export class ShopsService {
         description: d.description,
         sort: d.sort,
       })),
+      voteCount: stats?.voteCount ?? 0,
+      todayVoteCount: stats?.todayVoteCount ?? 0,
+      reviewCount: stats?.reviewCount ?? 0,
+      reviewAvg: stats?.reviewAvg ?? 0,
       createdAt: shop.createdAt,
       updatedAt: shop.updatedAt,
     };

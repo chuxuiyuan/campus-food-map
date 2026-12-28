@@ -45,6 +45,12 @@ const routes = [
         meta: { title: '榜单详情', requiresAuth: true }
       },
       {
+        path: 'community',
+        name: 'community',
+        component: () => import('../views/Community.vue'),
+        meta: { title: '评价与投票', requiresAuth: true }
+      },
+      {
         path: 'categories',
         name: 'categories',
         component: () => import('../views/Categories.vue'),

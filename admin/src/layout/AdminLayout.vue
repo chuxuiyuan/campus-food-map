@@ -60,6 +60,7 @@ const navItems = [
   { key: 'review', to: '/review', label: '店铺审核', icon: 'shield' },
   { key: 'shops', to: '/shops', label: '店铺管理', icon: 'shop' },
   { key: 'rankings', to: '/rankings', label: '榜单管理', icon: 'award' },
+  { key: 'community', to: '/community', label: '评价与投票', icon: 'chat' },
   { key: 'categories', to: '/categories', label: '分类管理', icon: 'tag' },
   { key: 'data', to: '/data', label: '数据与备份', icon: 'database' },
   { key: 'password', to: '/password', label: '修改密码', icon: 'lock' }

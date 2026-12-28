@@ -1,5 +1,5 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Public } from '../common/decorators/public.decorator';
 import { QueryShopsDto } from './dto/query-shops.dto';
 import { ShopsService } from './shops.service';
@@ -20,8 +20,13 @@ export class ShopsController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: '获取已上架店铺详情（含菜品）', description: '仅 published 且所属分类 active 的店铺可访问，否则返回 404。' })
-  detail(@Param('id', ParseIntPipe) id: number) {
-    return this.shopsService.findOnePublic(id);
+  @ApiOperation({
+    summary: '获取已上架店铺详情（含菜品、评价与投票统计）',
+    description:
+      '仅 published 且所属分类 active 的店铺可访问，否则返回 404；返回 voteCount / todayVoteCount / reviewCount / reviewAvg，传入 deviceId 时额外返回当前设备今日是否已投票 hasVotedToday。',
+  })
+  @ApiQuery({ name: 'deviceId', required: false, description: '设备标识（8–64 位字母、数字、下划线或连字符），用于返回 hasVotedToday' })
+  detail(@Param('id', ParseIntPipe) id: number, @Query('deviceId') deviceId?: string) {
+    return this.shopsService.findOnePublic(id, deviceId);
   }
 }

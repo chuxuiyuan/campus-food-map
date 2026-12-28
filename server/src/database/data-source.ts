@@ -8,11 +8,13 @@ import { Shop } from '../shops/entities/shop.entity';
 import { Dish } from '../shops/entities/dish.entity';
 import { Ranking } from '../rankings/entities/ranking.entity';
 import { RankingItem } from '../rankings/entities/ranking-item.entity';
+import { Review } from '../community/entities/review.entity';
+import { Vote } from '../community/entities/vote.entity';
 
 // 本地开发读取 server/.env；Render 等平台通过环境变量注入，不会覆盖已有变量
 dotenv.config({ path: join(__dirname, '..', '..', '.env') });
 
-export const entities = [Admin, Category, Shop, Dish, Ranking, RankingItem];
+export const entities = [Admin, Category, Shop, Dish, Ranking, RankingItem, Review, Vote];
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'host.docker.internal']);
 

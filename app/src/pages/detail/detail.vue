@@ -80,6 +80,37 @@
         </view>
 
         <view class="detail-body__side">
+          <view class="panel vote-panel">
+            <view class="panel__bezel">
+              <view class="panel__inner">
+                <text class="panel__title">人气投票</text>
+                <text class="vote-panel__lead">每天可为喜欢的店铺投 1 票，次日可再次投票。</text>
+                <view class="vote-panel__stats">
+                  <view class="vote-stat">
+                    <text class="vote-stat__value cf-num">{{ todayVoteCount }}</text>
+                    <text class="vote-stat__label">今日票数</text>
+                  </view>
+                  <view class="vote-stat__divider" />
+                  <view class="vote-stat">
+                    <text class="vote-stat__value cf-num">{{ voteCount }}</text>
+                    <text class="vote-stat__label">累计票数</text>
+                  </view>
+                </view>
+                <view class="vote-panel__action">
+                  <cf-button
+                    :label="voting ? '处理中…' : hasVotedToday ? '今日已投 · 取消投票' : '为这家店投票'"
+                    icon="star"
+                    :variant="hasVotedToday ? 'ghost' : 'primary'"
+                    size="md"
+                    block
+                    :disabled="voting"
+                    @tap="onToggleVote"
+                  />
+                </view>
+              </view>
+            </view>
+          </view>
+
           <view class="panel">
             <view class="panel__bezel">
               <view class="panel__inner">
@@ -118,6 +149,132 @@
         </view>
       </view>
 
+      <!-- ── 评价区 ── -->
+      <view class="cf-container detail-reviews">
+        <view class="panel">
+          <view class="panel__bezel">
+            <view class="panel__inner reviews-panel">
+              <view class="reviews-head">
+                <view class="reviews-head__main">
+                  <text class="panel__title reviews-head__title">同学评价</text>
+                  <text class="reviews-head__sub">
+                    {{ reviewTotal ? '平均 ' + reviewAvg.toFixed(1) + ' 分 · 共 ' + reviewTotal + ' 条评价' : '还没有评价，来写第一条吧' }}
+                  </text>
+                </view>
+                <view v-if="reviewTotal" class="reviews-head__score">
+                  <cf-icon name="star" :size="18" color="var(--cf-amber)" />
+                  <text class="cf-num">{{ reviewAvg.toFixed(1) }}</text>
+                </view>
+              </view>
+
+              <!-- 写评价 -->
+              <view class="review-form">
+                <text class="review-form__label">写评价</text>
+                <view class="review-form__stars">
+                  <view
+                    v-for="n in 5"
+                    :key="n"
+                    class="star-btn"
+                    :class="{ 'is-active': n <= form.rating }"
+                    @click="setFormRating(n)"
+                  >
+                    <cf-icon
+                      name="star"
+                      :size="26"
+                      :color="n <= form.rating ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
+                    />
+                  </view>
+                  <text class="review-form__score cf-num">{{ form.rating }} 分</text>
+                </view>
+                <input
+                  v-model="form.nickname"
+                  class="cf-input review-form__input"
+                  type="text"
+                  maxlength="20"
+                  placeholder="昵称（选填，默认匿名同学）"
+                  :disabled="submittingReview"
+                />
+                <textarea
+                  v-model="form.content"
+                  class="cf-textarea review-form__textarea"
+                  maxlength="300"
+                  placeholder="说说这家店的菜品、分量、出餐速度…"
+                  :disabled="submittingReview"
+                />
+                <view class="review-form__foot">
+                  <text class="review-form__count cf-num">{{ form.content.length }}/300</text>
+                  <cf-button
+                    label="提交评价"
+                    icon="check"
+                    variant="primary"
+                    size="md"
+                    :disabled="submittingReview"
+                    @tap="onSubmitReview"
+                  />
+                </view>
+              </view>
+
+              <!-- 评价列表 -->
+              <view v-if="reviewsLoading && !reviews.length" class="reviews-state">
+                <text>正在加载评价…</text>
+              </view>
+              <view v-else-if="reviewsFailed && !reviews.length" class="reviews-state">
+                <text>评价加载失败，请检查网络后重试</text>
+                <view class="reviews-state__action">
+                  <cf-button label="重新加载" icon="refresh" variant="ghost" size="sm" @tap="retryReviews" />
+                </view>
+              </view>
+              <view v-else-if="!reviews.length" class="reviews-state">
+                <text>还没有评价，来写第一条吧</text>
+              </view>
+              <view v-else class="review-list">
+                <view v-for="item in reviews" :key="item.id" class="review-item">
+                  <view class="review-item__head">
+                    <view class="review-item__avatar">
+                      <text>{{ avatarText(item.nickname) }}</text>
+                    </view>
+                    <view class="review-item__meta">
+                      <text class="review-item__name">{{ item.nickname || '匿名同学' }}</text>
+                      <view class="review-item__sub">
+                        <view class="review-item__stars">
+                          <view v-for="n in 5" :key="n" class="review-item__star">
+                            <cf-icon
+                              name="star"
+                              :size="12"
+                              :color="n <= item.rating ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
+                            />
+                          </view>
+                        </view>
+                        <text class="review-item__time cf-num">{{ formatReviewTime(item.createdAt) }}</text>
+                      </view>
+                    </view>
+                  </view>
+                  <text class="review-item__content">{{ item.content }}</text>
+                  <view v-if="item.reply" class="review-reply">
+                    <text class="review-reply__label">店家回复</text>
+                    <text class="review-reply__text">{{ item.reply }}</text>
+                  </view>
+                </view>
+
+                <view v-if="reviews.length < reviewTotal" class="review-list__more">
+                  <cf-button
+                    :label="reviewsLoadingMore ? '加载中…' : '加载更多评价（还有 ' + (reviewTotal - reviews.length) + ' 条）'"
+                    icon="arrowDown"
+                    variant="ghost"
+                    size="sm"
+                    :disabled="reviewsLoadingMore"
+                    @tap="loadMoreReviews"
+                  />
+                </view>
+                <text v-if="reviewsOffline && reviewsSyncedAt" class="review-list__offline cf-num">
+                  当前显示离线缓存（{{ formatReviewTime(reviewsSyncedAt) }} 同步）
+                </text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+
       <!-- ── 行动区 ── -->
       <view class="cf-container detail-actions">
         <cf-button
@@ -137,7 +294,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, reactive } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
@@ -145,11 +302,43 @@ import CfButton from '../../components/cf-button/cf-button.vue'
 import EmptyState from '../../components/empty-state/empty-state.vue'
 import { getShopById, toggleFavorite, isFavorite, upsertCachedShop } from '../../utils/storage.js'
 import { fetchShopDetail } from '../../api/shop.js'
+import {
+  cancelVote,
+  fetchShopReviews,
+  submitShopReview,
+  submitVote
+} from '../../api/community.js'
+import { getDeviceId, getNickname, saveNickname } from '../../utils/device.js'
+import {
+  getCachedReviews,
+  hasMyVoteToday,
+  markMyVoteToday,
+  saveReviewsCache
+} from '../../utils/community.js'
 import { formatDateTime } from '../../utils/format.js'
+
+const REVIEW_PAGE_SIZE = 5
 
 const shopId = ref('')
 const shop = ref(null)
 const loading = ref(false)
+
+/* ── 投票 ── */
+const voting = ref(false)
+
+/* ── 评价 ── */
+const reviews = ref([])
+const reviewTotal = ref(0)
+const reviewAvg = ref(0)
+const reviewPage = ref(1)
+const reviewsLoading = ref(false)
+const reviewsLoadingMore = ref(false)
+const reviewsFailed = ref(false)
+const reviewsOffline = ref(false)
+const reviewsSyncedAt = ref('')
+const submittingReview = ref(false)
+const form = reactive({ rating: 5, nickname: getNickname(), content: '' })
+let reviewsInFlight = false
 
 const detailDishes = computed(() => {
   const current = shop.value
@@ -160,11 +349,19 @@ const detailDishes = computed(() => {
   return (current.recommendedDishes || []).map((name) => ({ name, price: null }))
 })
 
+const voteCount = computed(() => Number((shop.value && shop.value.voteCount) || 0))
+const todayVoteCount = computed(() => Number((shop.value && shop.value.todayVoteCount) || 0))
+const hasVotedToday = computed(() => {
+  if (shop.value && shop.value.hasVotedToday === true) return true
+  return hasMyVoteToday(shopId.value)
+})
+
 onLoad((options) => {
   shopId.value = options && options.id ? decodeURIComponent(options.id) : ''
   shop.value = getShopById(shopId.value)
   if (!shop.value) loading.value = true
   loadRemote()
+  if (shopId.value) loadReviews()
 })
 
 /** 详情优先取线上最新数据；失败（离线/超时）回退本地缓存 */
@@ -174,15 +371,222 @@ async function loadRemote() {
     return
   }
   try {
-    const detail = await fetchShopDetail(shopId.value)
+    const detail = await fetchShopDetail(shopId.value, getDeviceId())
     if (detail && detail.id !== undefined) {
       const saved = upsertCachedShop(detail)
-      shop.value = { ...saved, isFavorite: isFavorite(shopId.value) }
+      shop.value = {
+        ...saved,
+        isFavorite: isFavorite(shopId.value),
+        hasVotedToday: detail.hasVotedToday === true
+      }
+      markMyVoteToday(shopId.value, detail.hasVotedToday === true)
     }
   } catch (e) {
     // 保留本地缓存；无缓存时显示空态
   } finally {
     loading.value = false
+  }
+}
+
+/** 评价列表：成功写入缓存；失败回退缓存；无缓存显示失败态 */
+async function loadReviews(isRetry = false) {
+  if (!shopId.value || reviewsInFlight) return
+  reviewsInFlight = true
+  reviewsLoading.value = true
+  try {
+    const data = await fetchShopReviews(shopId.value, { page: 1, pageSize: REVIEW_PAGE_SIZE })
+    const list = Array.isArray(data && data.list) ? data.list : []
+    reviews.value = list
+    reviewTotal.value = Number(data && data.total) || 0
+    reviewAvg.value = Number(data && data.averageRating) || 0
+    reviewPage.value = 1
+    reviewsFailed.value = false
+    reviewsOffline.value = false
+    const saved = saveReviewsCache(shopId.value, {
+      list,
+      total: reviewTotal.value,
+      averageRating: reviewAvg.value
+    })
+    reviewsSyncedAt.value = saved.syncedAt
+    if (shop.value) {
+      shop.value = {
+        ...shop.value,
+        reviewCount: reviewTotal.value,
+        reviewAvg: reviewAvg.value
+      }
+    }
+  } catch (error) {
+    const cached = getCachedReviews(shopId.value)
+    if (cached) {
+      reviews.value = cached.list
+      reviewTotal.value = cached.total
+      reviewAvg.value = cached.averageRating
+      reviewsSyncedAt.value = cached.syncedAt
+      if (cached.list.length) {
+        reviewsOffline.value = true
+        reviewsFailed.value = false
+        uni.showToast({ title: '评价加载失败，已显示缓存', icon: 'none' })
+      } else {
+        reviewsFailed.value = true
+        if (isRetry) uni.showToast({ title: '加载失败，请稍后重试', icon: 'none' })
+      }
+    } else {
+      reviews.value = []
+      reviewTotal.value = 0
+      reviewAvg.value = 0
+      reviewsFailed.value = true
+      if (isRetry) uni.showToast({ title: '加载失败，请稍后重试', icon: 'none' })
+    }
+  } finally {
+    reviewsInFlight = false
+    reviewsLoading.value = false
+  }
+}
+
+function retryReviews() {
+  loadReviews(true)
+}
+
+async function loadMoreReviews() {
+  if (reviewsLoadingMore.value || reviewsLoading.value || !shopId.value) return
+  if (reviews.value.length >= reviewTotal.value) return
+  reviewsLoadingMore.value = true
+  try {
+    const nextPage = reviewPage.value + 1
+    const data = await fetchShopReviews(shopId.value, { page: nextPage, pageSize: REVIEW_PAGE_SIZE })
+    const chunk = Array.isArray(data && data.list) ? data.list : []
+    const seen = new Set(reviews.value.map((item) => item.id))
+    reviews.value = reviews.value.concat(chunk.filter((item) => !seen.has(item.id)))
+    reviewTotal.value = Number(data && data.total) || reviewTotal.value
+    reviewAvg.value = Number(data && data.averageRating) || reviewAvg.value
+    reviewPage.value = nextPage
+  } catch (error) {
+    uni.showToast({ title: '加载更多评价失败', icon: 'none' })
+  } finally {
+    reviewsLoadingMore.value = false
+  }
+}
+
+function setFormRating(n) {
+  form.rating = n
+}
+
+function avatarText(name) {
+  const text = String(name || '').trim()
+  return text ? text.slice(0, 1) : '匿'
+}
+
+function formatReviewTime(value) {
+  if (!value) return ''
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+async function onSubmitReview() {
+  if (submittingReview.value || !shopId.value) return
+  const rating = Number(form.rating)
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    uni.showToast({ title: '请先选择评分', icon: 'none' })
+    return
+  }
+  const content = String(form.content || '').trim()
+  if (!content) {
+    uni.showToast({ title: '请填写评价内容', icon: 'none' })
+    return
+  }
+  if (content.length > 300) {
+    uni.showToast({ title: '评价内容最多 300 个字', icon: 'none' })
+    return
+  }
+  const nickname = String(form.nickname || '').trim()
+  if (nickname.length > 20) {
+    uni.showToast({ title: '昵称最多 20 个字', icon: 'none' })
+    return
+  }
+  submittingReview.value = true
+  try {
+    await submitShopReview(shopId.value, {
+      deviceId: getDeviceId(),
+      nickname,
+      rating,
+      content
+    })
+    saveNickname(nickname)
+    form.content = ''
+    uni.showToast({ title: '评价已提交', icon: 'none' })
+    reviewsOffline.value = false
+    await loadReviews(true)
+  } catch (error) {
+    const msg = (error && error.message) || '评价提交失败，请稍后重试'
+    uni.showToast({ title: msg, icon: 'none' })
+  } finally {
+    submittingReview.value = false
+  }
+}
+
+/** 更新本地缓存中的店铺并保留当前投票状态 */
+function patchShopCache(patch) {
+  if (!shop.value) return
+  const nextHasVoted =
+    patch.hasVotedToday !== undefined ? patch.hasVotedToday : shop.value.hasVotedToday
+  const merged = { ...shop.value, ...patch }
+  const saved = upsertCachedShop(merged)
+  shop.value = {
+    ...saved,
+    isFavorite: isFavorite(shopId.value),
+    hasVotedToday: nextHasVoted
+  }
+  if (patch.hasVotedToday !== undefined) {
+    markMyVoteToday(shopId.value, patch.hasVotedToday)
+  }
+}
+
+async function onToggleVote() {
+  if (voting.value || !shopId.value) return
+  voting.value = true
+  const deviceId = getDeviceId()
+  try {
+    if (hasVotedToday.value) {
+      const result = await cancelVote(shopId.value, deviceId)
+      patchShopCache({
+        voteCount: Number(result && result.voteCount) || 0,
+        todayVoteCount: Number(result && result.todayVoteCount) || 0,
+        hasVotedToday: false
+      })
+      uni.showToast({ title: '已取消今日投票', icon: 'none' })
+    } else {
+      const result = await submitVote(shopId.value, deviceId)
+      patchShopCache({
+        voteCount: Number(result && result.voteCount) || 0,
+        todayVoteCount: Number(result && result.todayVoteCount) || 0,
+        hasVotedToday: true
+      })
+      uni.showToast({ title: '投票成功', icon: 'none' })
+    }
+  } catch (error) {
+    const msg = (error && error.message) || '投票失败，请稍后重试'
+    uni.showToast({ title: msg, icon: 'none' })
+    // 本地状态过期（例如换了日期后仍显示已投）时以服务端结果为准刷新详情
+    if (msg.includes('已经为这家店铺投过票')) {
+      try {
+        const detail = await fetchShopDetail(shopId.value, deviceId)
+        if (detail && detail.id !== undefined) {
+          const saved = upsertCachedShop(detail)
+          shop.value = {
+            ...saved,
+            isFavorite: isFavorite(shopId.value),
+            hasVotedToday: detail.hasVotedToday === true
+          }
+          markMyVoteToday(shopId.value, detail.hasVotedToday === true)
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
+  } finally {
+    voting.value = false
   }
 }
 
@@ -437,6 +841,313 @@ function goHome() {
 
   @media (min-width: 768px) {
     margin-top: 8px;
+  }
+}
+
+/* ── 人气投票 ─────────────────────────────────────────────── */
+.vote-panel {
+  &__lead {
+    display: block;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--cf-ink-3);
+    margin-bottom: 14px;
+  }
+
+  &__stats {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 14px 16px;
+    border-radius: $cf-radius-inner-sm;
+    background: var(--cf-paper);
+  }
+
+  &__action {
+    margin-top: 14px;
+  }
+}
+
+.vote-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+
+  &__value {
+    @include cf-serif;
+    font-size: 24px;
+    line-height: 1.2;
+    color: var(--cf-ink);
+  }
+
+  &__label {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--cf-ink-3);
+  }
+
+  &__divider {
+    width: 1px;
+    height: 32px;
+    background: var(--cf-hairline);
+  }
+}
+
+/* ── 评价区 ───────────────────────────────────────────────── */
+.detail-reviews {
+  padding-top: 14px;
+}
+
+.reviews-panel {
+  padding: 20px 20px 22px;
+}
+
+.reviews-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+
+  &__title {
+    margin-bottom: 4px;
+  }
+
+  &__sub {
+    display: block;
+    font-size: 13px;
+    color: var(--cf-ink-3);
+  }
+
+  &__score {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    @include cf-serif;
+    font-size: 26px;
+    line-height: 1;
+    color: var(--cf-amber);
+    flex-shrink: 0;
+  }
+}
+
+.review-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  margin-bottom: 18px;
+  border-radius: $cf-radius-inner-sm;
+  background: var(--cf-paper);
+  border: 1px solid var(--cf-hairline);
+
+  &__label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--cf-ink);
+  }
+
+  &__stars {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  &__score {
+    margin-left: 8px;
+    font-size: 13px;
+    color: var(--cf-amber);
+  }
+
+  &__input {
+    font-size: 14px;
+    background: var(--cf-surface);
+  }
+
+  &__textarea {
+    width: 100%;
+    min-height: 92px;
+    font-size: 14px;
+    line-height: 1.7;
+    background: var(--cf-surface);
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  &__count {
+    font-size: 12px;
+    color: var(--cf-ink-3);
+  }
+}
+
+.star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+
+  &:active {
+    transform: scale(0.9);
+    background: var(--cf-amber-tint);
+  }
+}
+
+.reviews-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 26px 12px 10px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--cf-ink-3);
+
+  &__action {
+    margin-top: 2px;
+  }
+}
+
+.review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  &__more {
+    display: flex;
+    justify-content: center;
+    margin-top: 4px;
+  }
+
+  &__offline {
+    display: block;
+    text-align: center;
+    font-size: 12px;
+    color: var(--cf-ink-3);
+  }
+}
+
+.review-item {
+  padding: 14px 16px;
+  border-radius: $cf-radius-inner-sm;
+  background: var(--cf-surface);
+  border: 1px solid var(--cf-hairline);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  &__avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--cf-clay-tint);
+    color: var(--cf-clay);
+    font-family: var(--cf-font-serif);
+    font-size: 15px;
+  }
+
+  &__meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  &__name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--cf-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__sub {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  &__stars {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+  }
+
+  &__star {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  &__time {
+    font-size: 11px;
+    color: var(--cf-ink-3);
+  }
+
+  &__content {
+    display: block;
+    font-size: 14px;
+    line-height: 1.8;
+    color: var(--cf-ink-2);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+}
+
+.review-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--cf-olive-tint);
+
+  &__label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--cf-olive);
+  }
+
+  &__text {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--cf-ink-2);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+}
+
+@media (min-width: 768px) {
+  .detail-reviews {
+    padding-top: 24px;
+  }
+
+  .reviews-panel {
+    padding: 24px 26px 26px;
+  }
+
+  .detail-reviews .reviews-panel {
+    display: block;
   }
 }
 </style>

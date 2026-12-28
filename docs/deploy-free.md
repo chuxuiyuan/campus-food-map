@@ -714,3 +714,101 @@ xvfb-run -a /opt/HBuilderX/cli pack \
 3. 也可在 HBuilderX 图形界面 **发行 → 原生 App-云打包**：平台勾选 Android，证书选择云端证书 / 自有证书，打包类型正式版，提交后等待云端完成并下载 APK。
 4. 安装验收：先卸载旧版（签名不同）；打开后首页为原生 UniApp 页面、能拉取线上 HTTPS 接口、无 `127.0.0.1:41485/index.html`、断网显示缓存、无缓存显示示例数据；首页显示「校园榜单」并可进入榜单列表 / 详情；设置页显示 `v0.3.0` 与线上 HTTPS 接口地址。详见 `docs/cloud-build-v0.2.0-test.md` 与 v0.3.0 部署记录。
 | 首次请求很慢 / 502 | Render 免费实例休眠唤醒需要时间，等待后重试；`curl --max-time 90` 验证 |
+
+---
+
+## 十二、v0.4.0 升级部署（从 v0.3 到 v0.4）
+
+> 线上地址沿用：后端 Railway `https://campus-food-map-api-production.up.railway.app`、管理后台 `https://campus-food-map-admin.pages.dev`、H5 `https://campus-food-map-h5.pages.dev`、数据库 Supabase（`DATABASE_URL` 指向的现有项目）。顺序不可颠倒：**先迁移数据库，再部署后端，最后部署两个前端并做线上测试，全部通过后再云打包 APK**。
+
+### 1. 数据库正式迁移（Supabase）
+
+1. 打开 Supabase 控制台 → **SQL Editor → New query**。
+2. 复制仓库 `server/sql/migrations/20261228_v0_4_0_reviews_and_votes.sql` 全文执行（等价内容见 `docs/database.md`；全新库直接执行 `server/sql/schema.sql`）。
+3. 迁移脚本只做增量变更，不修改既有数据、不插入管理员或密码：
+   - 新增 `reviews` 表（评价）与 3 个索引 `idx_reviews_shop_status_created`、`idx_reviews_status_created`、`idx_reviews_device_shop`；
+   - 新增 `votes` 表（投票）与唯一约束 `uq_vote_shop_device_date (shop_id, device_id, vote_date)`、索引 `idx_votes_shop_date`、`idx_votes_date`；
+   - 两表外键均指向 `shops(id) ON DELETE CASCADE`（删除店铺时级联删除评价与投票）；
+   - 补齐 `set_updated_at` 触发器 `trg_reviews_updated_at`；
+   - Supabase `anon` / `authenticated` 角色对两表关闭直接访问（RLS + `REVOKE ALL`）。
+4. 在 Table Editor 核对 `reviews`、`votes` 两张表与约束存在；原有 8 家 `published` 店铺与示例榜单保持不变。
+5. 迁移前建议先用管理后台「数据与备份 → 导出 JSON」或 `pg_dump` 备份。
+
+```bash
+# 方式二：本地用 psql 执行（连接串使用 Supabase Session pooler）
+psql "postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require" \
+  -f server/sql/migrations/20261228_v0_4_0_reviews_and_votes.sql
+```
+
+### 2. 重新部署后端（Railway）
+
+```bash
+cd server
+npm run build                       # 确认编译通过
+railway up --service campus-food-map-api --detach   # 在 server/ 目录上传，沿用已配置的环境变量
+```
+
+- 确认环境变量无新增必填项；`synchronize` 仍固定为 `false`（只走迁移/SQL），生产环境 `SWAGGER_ENABLED` 默认关闭。
+- 部署完成后验证：
+
+```bash
+BACKEND=https://campus-food-map-api-production.up.railway.app
+curl -s "$BACKEND/health"                             # version 应为 "0.4.0"
+curl -s "$BACKEND/api/shops/1/reviews?page=1&pageSize=5"   # {"code":0,...}
+curl -s -o /dev/null -w "%{http_code}\n" "$BACKEND/api/admin/reviews"   # 未带 Token → 401
+curl -s -o /dev/null -w "%{http_code}\n" "$BACKEND/api/admin/votes/stats"   # 未带 Token → 401
+```
+
+### 3. 重新部署管理后台与 H5（Cloudflare Pages）
+
+```bash
+# 管理后台：必须以内联的线上接口地址重新构建（否则 baseURL 会回退为 /api）
+cd admin
+VITE_API_BASE_URL=https://campus-food-map-api-production.up.railway.app/api npm run build
+grep -rl "campus-food-map-api-production.up.railway.app" dist/assets | head -1   # 应能匹配到产物
+
+# H5：读取 app/.env.production（已配置 Railway HTTPS 地址），生产构建校验通过
+cd ../app
+npm run build:h5
+grep -rl "campus-food-map-api-production.up.railway.app" dist/build/h5/assets | head -1
+```
+
+```bash
+# 部署到 Cloudflare Pages（两个独立项目）
+wrangler pages deploy admin/dist --project-name campus-food-map-admin --branch main --commit-dirty=true
+wrangler pages deploy app/dist/build/h5 --project-name campus-food-map-h5 --branch main --commit-dirty=true
+```
+
+- 部署产物应包含 `_redirects`；H5 产物不得出现 `127.0.0.1` / `localhost` / `41485`（`web-view` 仅允许出现在 UniApp 运行时组件名称清单中）。
+
+### 4. 线上测试（全部通过后再打包 APK）
+
+| 类别 | 检查要点 | 结果 |
+|---|---|---|
+| 线上接口·评价 | 公开列表仅 `published` 评价且不返回 `deviceId / status`；提交校验（`deviceId` 非法 / 评分越界 / 内容为空 / 超 300 字 / 昵称超 20 字 / 传 `status` 等多余字段 400）；提交成功并公开可见、店铺 `reviewCount / reviewAvg` 更新；同设备同日重复评价 400；下架 / 待审核店铺 404；管理端列表字段与 `deviceId` 脱敏、状态与评分筛选、关键词搜索、隐藏 / 恢复后公开与统计变化、回复 / 修改 / 清空（`repliedAt` 置空）、删除；未登录管理接口 401 | 见 `docs/deploy-status-v0.4.0.md` |
+| 线上接口·投票 | 投票成功 `voteCount / todayVoteCount / hasVotedToday` 更新；同设备同日重复投票 400；取消后今日票数回落、未投时取消 404、取消后可重投；详情带 `deviceId` 返回 `hasVotedToday`；管理端投票统计汇总与排名、关键词只过滤列表；未登录 401；删除店铺级联删除评价与投票 | 见 `docs/deploy-status-v0.4.0.md` |
+| 线上管理后台 UI | 概览社区统计与入口；评价与投票页 Tab 计数；评价列表字段与脱敏设备；状态 / 评分 / 关键词筛选与重置；回复 / 修改 / 清空；隐藏 / 恢复并校验公开接口；删除二次确认；投票统计汇总卡、排名、搜索、空态；1440 宽无横向溢出；Console 与接口无错误 | 见 `docs/deploy-status-v0.4.0.md` |
+| 线上 H5 UI | 详情页投票面板与评价区；投票（票数 +1、按钮文案、刷新保持）→ 取消；空内容校验；4 星提交（列表增加、均分与计数更新、刷新保持）；同设备重复评价 toast；断网读缓存（详情 / 票数 / 评价 + 离线缓存提示）；删缓存断网失败态与「重新加载」；恢复联网重新加载；断网无缓存空态；无 `web-view` / `iframe` / `127.0.0.1` / `localhost` / `41485` / `index.html`；Console 与页面无错误 | 见 `docs/deploy-status-v0.4.0.md` |
+| 数据清理 | 测试评价与测试投票在测试结束后删除，保留线上 8 家已上架店铺与 3 条示例榜单 | — |
+
+完整命令与逐项输出记录见 [`docs/deploy-status-v0.4.0.md`](./deploy-status-v0.4.0.md)。
+
+### 5. Android APK 云打包（线上测试通过后）
+
+1. 确认 `app/src/manifest.json`：`versionName` 为 `v0.4.0`、`versionCode` 为 `400`、appid `__UNI__EE3DA10`、仅 `INTERNET` 权限、`usesCleartextTraffic: false`、`app/.env.production` 为 Railway HTTPS 地址。
+2. 使用 HBuilderX CLI（无界面环境加 `xvfb-run -a` 与 `LD_LIBRARY_PATH=/opt/HBuilderX`），DCloud 账号需完成**手机号验证**：
+
+```bash
+export LD_LIBRARY_PATH=/opt/HBuilderX
+xvfb-run -a /opt/HBuilderX/cli user info
+# 使用云端证书（DCloud 公用测试证书已下线，改用云端证书 androidpacktype 3）
+xvfb-run -a /opt/HBuilderX/cli pack \
+  --project /workspace/campus-food-map/app \
+  --platform android \
+  --android.packagename com.campus.foodmap \
+  --android.androidpacktype 3 \
+  --ignoreWarnings true
+```
+
+3. 也可在 HBuilderX 图形界面 **发行 → 原生 App-云打包**：平台勾选 Android，证书选择云端证书 / 自有证书，打包类型正式版，提交后等待云端完成并下载 APK。
+4. 安装验收：先卸载旧版（签名不同）；打开后首页为原生 UniApp 页面、能拉取线上 HTTPS 接口、无 `127.0.0.1:41485/index.html`、断网显示缓存、无缓存显示示例数据；首页显示「校园榜单」并可进入榜单列表 / 详情；店铺详情页可投票 / 取消投票、提交评价、分页加载评价、查看店家回复；设置页显示 `v0.4.0` 与线上 HTTPS 接口地址。详见 `docs/cloud-build-v0.2.0-test.md` 与 v0.4.0 部署记录。
