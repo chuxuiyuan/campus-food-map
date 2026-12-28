@@ -1,4 +1,4 @@
-# 校园美食地图 v0.2.0-test · Render Blueprint
+# 校园食集（Campus Eats） v0.2.0-test · Render Blueprint
 # 用法：Render Dashboard -> New -> Blueprint -> 选择 GitHub 仓库；或手动按本文件逐项填写。
 # 说明：
 #   - 服务只部署 server/ 目录，构建命令 npm install && npm run build，启动命令 node dist/main.js

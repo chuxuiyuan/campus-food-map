@@ -200,6 +200,28 @@ export function cacheShopsFromApi(list, apiBase = getApiBase()) {
   })
 }
 
+/** 合并写入多张店铺到本地缓存（收藏云端同步回传的店铺详情离线可读） */
+export function upsertCachedShops(rawList) {
+  const list = Array.isArray(rawList) ? rawList.filter(Boolean) : []
+  if (!list.length) return getShops()
+  ensureInitialized()
+  let current = []
+  try {
+    current = uni.getStorageSync(STORAGE_KEY)
+  } catch (e) {
+    current = []
+  }
+  const map = new Map(
+    (Array.isArray(current) ? current : []).map((item) => [String(item.id), item])
+  )
+  list.forEach((raw) => {
+    const normalized = normalizeShop(raw)
+    map.set(String(normalized.id), normalized)
+  })
+  uni.setStorageSync(STORAGE_KEY, Array.from(map.values()))
+  return getShops()
+}
+
 /** 详情接口成功后更新缓存中的单条店铺，返回带收藏标记的店铺 */
 export function upsertCachedShop(raw) {
   const shop = normalizeShop(raw)
@@ -323,6 +345,15 @@ export function toggleFavorite(id) {
   }
   uni.setStorageSync(FAVORITES_KEY, ids)
   return { favorited, ids }
+}
+
+/** 覆盖写入收藏 ID 列表（云端同步时使用，保留本地缓存结构） */
+export function saveFavoriteIds(ids) {
+  const list = Array.isArray(ids)
+    ? Array.from(new Set(ids.map((id) => String(id)).filter(Boolean)))
+    : []
+  uni.setStorageSync(FAVORITES_KEY, list)
+  return list
 }
 
 /** 收藏店铺 = 收藏 id 列表 ∩ 当前店铺缓存（已下架/不存在的店铺不会出现） */

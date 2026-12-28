@@ -1,4 +1,4 @@
-# 校园美食地图 · v0.4.0 升级部署与线上测试记录
+# 校园食集（Campus Eats） · v0.4.0 升级部署与线上测试记录
 
 > 执行时间：2026-12-28 08:10 起（UTC+8）
 > 目标版本：`0.4.0`（`/health` 返回 `version: "0.4.0"`；UniApp `versionName: v0.4.0` / `versionCode: 400`）
@@ -134,7 +134,7 @@ xvfb-run -a /opt/HBuilderX/cli pack \
 | 检查项 | 结果 |
 |---|---|
 | `assets/apps/__UNI__EE3DA10/www/manifest.json` | `id = __UNI__EE3DA10`，`version.name = v0.4.0`，`version.code = 400` |
-| `aapt2 dump badging` | `package: com.campus.foodmap`，`versionCode='400'`，`versionName='v0.4.0'`，`sdkVersion 23` / `targetSdkVersion 34`，`application-label: 校园美食地图` |
+| `aapt2 dump badging` | `package: com.campus.foodmap`，`versionCode='400'`，`versionName='v0.4.0'`，`sdkVersion 23` / `targetSdkVersion 34`，`application-label: 校园食集（Campus Eats）` |
 | `app-service.js` 内联接口 | `https://campus-food-map-api-production.up.railway.app/api` 出现 2 次；含 `/reviews`、`/vote` 调用及「人气投票」「同学评价」「加载更多评价」「评价已提交」「投票成功」「已取消今日投票」「请填写评价内容」「正在加载评价」「评价加载失败，请稍后重试」「当前显示离线缓存」等文案 |
 | 调试地址扫描（包内应用资源） | `127.0.0.1` 0、`localhost` 0、`41485` 0、`index.html` 0；`web-view` 仅 UniApp 运行时文件（`uni-app-view.umd.js`、`app.css`） |
 | 签名 | `META-INF/CERT.RSA` / `CERT.SF` / `MANIFEST.MF` 存在（云端证书签名） |

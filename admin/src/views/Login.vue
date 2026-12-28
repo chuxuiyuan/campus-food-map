@@ -7,13 +7,13 @@
             <AppIcon name="sparkles" :size="18" />
           </span>
           <span class="login-brand__text">
-            <strong>校园美食地图</strong>
-            <small>ADMIN CONSOLE · v0.2.0-test</small>
+            <strong>校园食集</strong>
+            <small>CAMPUS EATS · ADMIN CONSOLE · v0.7.0</small>
           </span>
         </div>
 
         <div class="login-hero__copy">
-          <span class="eyebrow">CAMPUS FOOD MAP</span>
+          <span class="eyebrow">CAMPUS EATS</span>
           <h1>把校园里的每一餐，<br />管理得井井有条。</h1>
           <p>
             统一维护店铺、分类与菜品，上架后同步到用户端。暖纸白与陶土红的编辑台，
@@ -36,7 +36,7 @@
           </div>
           <div class="hero-note hero-note--bottom">
             <span class="hero-note__k">管理接口</span>
-            <span class="hero-note__v">JWT 鉴权 + 角色校验</span>
+            <span class="hero-note__v">Supabase Auth · 角色校验</span>
           </div>
         </div>
 
@@ -53,7 +53,7 @@
         <div class="login-card__inner panel__inner">
           <span class="eyebrow">SIGN IN</span>
           <h2 class="login-card__title">管理员登录</h2>
-          <p class="login-card__desc">请输入后台账号与密码，登录状态保存在本机浏览器。</p>
+          <p class="login-card__desc">使用 Supabase Auth 邮箱与密码登录；仅 profiles.role 为 admin / super_admin 的账号可进入。</p>
 
           <el-form
             ref="formRef"
@@ -63,10 +63,10 @@
             size="large"
             class="login-form"
           >
-            <el-form-item label="管理员账号" prop="username">
+            <el-form-item label="管理员邮箱" prop="email">
               <el-input
-                v-model="form.username"
-                placeholder="请输入用户名"
+                v-model="form.email"
+                placeholder="请输入管理员邮箱"
                 autocomplete="username"
                 clearable
               >
@@ -112,8 +112,14 @@
 
           <div class="login-card__hint">
             <AppIcon name="shield" :size="15" />
-            <span>管理接口受 JWT 保护且不开放注册；首次登录后请尽快在「修改密码」页更新初始密码。</span>
+            <span>账号由 Supabase Auth 管理，不开放管理员注册；管理员角色仅由数据库 profiles.role 配置，管理接口会在后端再次校验角色。</span>
           </div>
+
+          <a class="login-card__switch" :href="userAppUrl">
+            <AppIcon name="shop" :size="15" />
+            <span>普通用户请前往用户端首页</span>
+            <AppIcon name="chevronRight" :size="14" />
+          </a>
         </div>
       </section>
     </div>
@@ -127,6 +133,7 @@ import { ElMessage } from 'element-plus'
 import AppIcon from '../components/AppIcon.vue'
 import CfButton from '../components/CfButton.vue'
 import { useAuthStore } from '../store/auth.js'
+import { resolveUserAppUrl } from '../utils/userApp.js'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -135,10 +142,14 @@ const route = useRoute()
 const formRef = ref()
 const loading = ref(false)
 const showPassword = ref(false)
-const form = reactive({ username: '', password: '' })
+const form = reactive({ email: '', password: '' })
+const userAppUrl = resolveUserAppUrl()
 
 const rules = {
-  username: [{ required: true, message: '请输入管理员账号', trigger: 'blur' }],
+  email: [
+    { required: true, message: '请输入管理员邮箱', trigger: 'blur' },
+    { type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }
+  ],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
 
@@ -148,7 +159,19 @@ async function onSubmit() {
   if (!valid) return
   loading.value = true
   try {
-    await auth.login({ username: form.username.trim(), password: form.password })
+    const data = await auth.login({ email: form.email.trim(), password: form.password })
+    const role = data?.user?.role
+    if (role !== 'admin' && role !== 'super_admin') {
+      ElMessage.warning('该账号为普通用户，无法进入管理后台，正在前往用户端')
+      await auth.logout()
+      const target = resolveUserAppUrl()
+      if (target) {
+        setTimeout(() => {
+          window.location.href = target
+        }, 600)
+      }
+      return
+    }
     ElMessage.success('登录成功，欢迎回来')
     const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
       ? route.query.redirect
@@ -410,6 +433,20 @@ async function onSubmit() {
   font-size: 12px;
   line-height: 1.7;
   color: var(--cf-ink-3);
+}
+
+.login-card__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--cf-clay);
+  text-decoration: none;
+}
+
+.login-card__switch:hover {
+  text-decoration: underline;
 }
 
 @media (max-width: 960px) {

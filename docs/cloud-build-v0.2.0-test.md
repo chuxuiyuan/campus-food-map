@@ -1,4 +1,4 @@
-# 校园美食地图 v0.2.0-test · Android 云打包执行报告
+# 校园食集（Campus Eats） v0.2.0-test · Android 云打包执行报告
 
 > **v0.3.0 更新（2026-12-28 05:20 UTC+8）**：DCloud 账号完成手机号验证后，v0.3.0 已改用**云端证书**（`--android.androidpacktype 3`）云打包成功，安装包保存在 `release/campus-food-map-v0.3.0.apk`（`versionName v0.3.0` / `versionCode 300`，SHA-256 与包内检查见 [`docs/deploy-status-v0.3.0.md`](deploy-status-v0.3.0.md)）。本文件保留为 v0.2.0-test 时期的云打包检查与阻塞记录，仅供追溯；当前交付以 v0.3.0 记录为准。
 

@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Ip, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
-import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { Public } from '../common/decorators/public.decorator';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Public, RequireAuth } from '../common/decorators/public.decorator';
+import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { MySubmissionsQueryDto } from './dto/my-submissions-query.dto';
 import { QueryShopsDto } from './dto/query-shops.dto';
 import { SubmitShopDto } from './dto/submit-shop.dto';
@@ -15,30 +16,34 @@ export class ShopsController {
   @Get()
   @ApiOperation({
     summary: '获取已上架店铺（仅 published 且分类 active）',
-    description: '公开只读接口，强制只返回 status=published 且所属分类 status=active 的店铺；支持关键词、分类、排序与分页。',
+    description: '公开只读接口，游客可直接浏览；强制只返回 status=published 且所属分类 status=active 的店铺；支持关键词、分类、排序与分页。',
   })
   list(@Query() query: QueryShopsDto) {
     return this.shopsService.list(query, { onlyPublished: true });
   }
 
   @Post()
+  @RequireAuth()
+  @ApiBearerAuth()
   @ApiOperation({
-    summary: '用户上传店铺（公开，提交后进入待审核）',
+    summary: '用户上传店铺（需登录，提交后进入待审核）',
     description:
-      '无需登录。提交的新店铺固定为 pending（待审核），不会出现在公开接口；source 记为 user。同一设备 10 分钟内最多提交 5 次，超出返回 429。',
+      '需携带 Supabase JWT。新店铺固定为 pending（待审核），source 记为 user，submitted_by 记录当前用户；不会出现在公开接口。同一用户 10 分钟内最多提交 5 次，超出返回 429。',
   })
-  submit(@Body() dto: SubmitShopDto, @Ip() ip?: string) {
-    return this.shopsService.submitPublic(dto, ip);
+  submit(@Body() dto: SubmitShopDto, @CurrentUser() user: AuthUser, @Ip() ip?: string) {
+    return this.shopsService.submitByUser(dto, user, ip);
   }
 
   @Get('my-submissions')
+  @RequireAuth()
+  @ApiBearerAuth()
   @ApiOperation({
-    summary: '我的提交记录（公开，按设备标识查询）',
+    summary: '我的提交记录（需登录）',
     description:
-      '按 deviceId 返回该设备提交的店铺及审核状态；被驳回的记录会返回驳回原因（reviewNote）。',
+      '返回当前登录用户提交的店铺及审核状态 / 审核记录；被驳回的记录会返回驳回原因（reviewNote）与历史审核记录列表（reviews）。',
   })
-  mySubmissions(@Query() query: MySubmissionsQueryDto) {
-    return this.shopsService.mySubmissions(query);
+  mySubmissions(@Query() query: MySubmissionsQueryDto, @CurrentUser() user: AuthUser) {
+    return this.shopsService.mySubmissions(user.id, query);
   }
 
   @Get(':id')

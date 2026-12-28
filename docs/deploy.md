@@ -1,4 +1,4 @@
-# 校园美食地图 · 部署与打包操作手册（v0.2.0-test）
+# 校园食集（Campus Eats） · 部署与打包操作手册（v0.2.0-test）
 
 > **重要说明**：v0.2.1 起移除了 v0.1 / v0.2 初版基于 Android WebView + 本地 HTTP 服务的壳工程（它会加载 `http://127.0.0.1:<随机端口>/index.html`，在部分设备上报 `net::ERR_HTTP_RESPONSE_CODE_FAILURE`）。当前 `app/` 为纯 UniApp 原生工程：`pages.json` 首页是 `pages/index/index`，没有 `<web-view>`，店铺数据全部通过 `uni.request` 请求 NestJS API；接口地址由环境变量配置。**Android 安装包统一使用 HBuilderX 真机运行 / 云打包生成。**
 
@@ -155,7 +155,7 @@ VITE_API_BASE_URL=https://api.example.com/api npm run build   # 产物 admin/dis
 
 | 配置项 | 位置 | 要求 |
 |---|---|---|
-| 应用名称 | `app/src/manifest.json` → `name` | 校园美食地图 |
+| 应用名称 | `app/src/manifest.json` → `name` | 校园食集（Campus Eats） |
 | 版本 | `versionName` / `versionCode` | 当前 `v0.2.0-test` / `200` |
 | AppID | `manifest.json` → `appid` | 已配置真实 AppID `__UNI__EE3DA10`（更换 DCloud 账号时需重新获取） |
 | 正式接口地址 | `app/.env.production` | 必须为 HTTPS 线上域名；当前已配置 `https://campus-food-map-api-production.up.railway.app/api`（线上 20 项测试已通过） |

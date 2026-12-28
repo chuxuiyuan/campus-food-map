@@ -1,8 +1,6 @@
 import 'reflect-metadata';
-import * as bcrypt from 'bcrypt';
 import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
-import { Admin } from '../../admins/entities/admin.entity';
 import { Category } from '../../categories/entities/category.entity';
 import { Dish } from '../../shops/entities/dish.entity';
 import { Shop, ShopStatus } from '../../shops/entities/shop.entity';
@@ -21,41 +19,12 @@ const CATEGORY_SEEDS = [
 
 async function seed() {
   await dataSource.initialize();
-  const adminRepo = dataSource.getRepository(Admin);
   const categoryRepo = dataSource.getRepository(Category);
   const shopRepo = dataSource.getRepository(Shop);
   const dishRepo = dataSource.getRepository(Dish);
 
-  const username = process.env.ADMIN_USERNAME || 'admin';
-  const password = (process.env.ADMIN_PASSWORD || '').trim();
-  const existingAdmin = await adminRepo.findOne({ where: { username } });
-  if (!existingAdmin) {
-    // 不在源码中写死默认密码：未配置或强度不足时停止，避免产生弱口令管理员
-    if (
-      !password ||
-      password.length < 8 ||
-      password.length > 64 ||
-      !/(?=.*[A-Za-z])(?=.*\d)/.test(password)
-    ) {
-      console.error(
-        '[seed] 缺少可用的 ADMIN_PASSWORD：请在环境变量中设置 8–64 位且同时包含字母与数字的密码后重试',
-      );
-      await dataSource.destroy();
-      process.exit(1);
-    }
-    await adminRepo.save(
-      adminRepo.create({
-        username,
-        passwordHash: await bcrypt.hash(password, 10),
-        role: 'super_admin',
-      }),
-    );
-    console.log(
-      `[seed] 已创建超级管理员：${username}（密码以 bcrypt 哈希保存，请登录后尽快修改）`,
-    );
-  } else {
-    console.log(`[seed] 管理员 ${username} 已存在，跳过`);
-  }
+  // v0.6 起账号与密码统一由 Supabase Auth 管理，seed 不再创建本地管理员账号；
+  // 管理员角色通过数据库配置：UPDATE profiles SET role = 'super_admin' WHERE id = '<auth user uuid>';
 
   for (const seed of CATEGORY_SEEDS) {
     const exists = await categoryRepo.findOne({ where: { name: seed.name } });

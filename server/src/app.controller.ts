@@ -6,7 +6,7 @@ export function buildHealthPayload() {
   return {
     status: 'ok',
     service: 'campus-food-map-server',
-    version: '0.5.0',
+    version: '0.7.0',
     time: new Date().toISOString(),
   };
 }

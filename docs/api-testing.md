@@ -1,18 +1,19 @@
-# 校园美食地图 · 后端接口测试顺序与示例请求（v0.4.0）
+# 校园食集（Campus Eats） · 后端接口测试顺序与示例请求（v0.7.0）
 
 > 适用目录：`server/`　|　技术栈：NestJS 11 + TypeScript + TypeORM 0.3 + PostgreSQL
 > 本地开发使用 PostgreSQL 16；生产使用 Supabase PostgreSQL（`DATABASE_URL` + SSL），两者表结构与行为一致。
 > 约定：接口统一前缀 `/api`；除根路径 `/health` 返回 `{ "status": "ok", ... }` 外，所有 JSON 响应统一为 `{ "code": ..., "message": "...", "data": ... }`。
-> 说明：本文件示例以基础 CRUD 为主；v0.3.0 店铺审核 / 榜单接口与 v0.4.0 评价 / 投票接口的完整请求、响应与字段说明以 [`docs/api.md`](./api.md) 为准，各版本自动化验收脚本与结果见 `docs/deploy-status-v0.3.0.md`、`docs/deploy-status-v0.4.0.md`。
+> 说明：本文件示例以基础流程为主；v0.3.0 店铺审核 / 榜单、v0.4.0 评价 / 投票、v0.6.0 账号与收藏、v0.7.0 社区 / 投票 / 发帖昵称接口的完整请求、响应与字段说明以 [`docs/api.md`](./api.md) 为准；自动化脚本为 `server/scripts/smoke-test.py`、`server/scripts/community-test.py`、`server/scripts/acceptance-v0_7_0.py` 与 `server/scripts/rls-test.py`。
 
 ## 一、启动与准备
 
 ```bash
 cd server
-cp .env.example .env          # 本地开发配置，填写自己的 ADMIN_PASSWORD；.env 已被 .gitignore 忽略，不要提交
+cp .env.example .env          # 本地开发配置，填写 SUPABASE_URL / SUPABASE_ANON_KEY；.env 已被 .gitignore 忽略
+# 本地无真实 Supabase 项目时另开终端：SUPABASE_JWT_SECRET=<测试密钥> node scripts/mock-supabase-auth.mjs
 npm install
-npm run migration:run         # 建表：admins / categories / shops / dishes / rankings / ranking_items
-npm run seed                  # 初始化管理员（读取 ADMIN_PASSWORD）、8 个分类、10 家示例店铺
+npm run migration:run         # 初始建表；随后按顺序执行 sql/migrations/*.sql（v0.3→v0.7，执行前先备份）
+npm run seed                  # 初始化 8 个分类、10 家示例店铺（v0.6 起不再创建本地管理员）
 npm run start:dev             # http://localhost:3000/api，Swagger http://localhost:3000/api/docs
 ```
 
@@ -362,3 +363,45 @@ curl -s -H "$AUTH" "$API/admin/votes/stats?keyword=食堂"
 | 上传 400 且提示格式不符 | 字段名必须为 `file`；仅允许真实 JPG/JPEG/PNG/WEBP，且要同时匹配扩展名与 MIME |
 | 生产环境上传 500 | 必须配置 `PUBLIC_BASE_URL` 或使用 Render 自动注入的 `RENDER_EXTERNAL_URL`，且不能为 `localhost` / `127.0.0.1` |
 | 管理接口 403 | 当前账号角色不足（例如删除分类仅 `super_admin`） |
+
+
+## 附：v0.6.0 账号 / 提交 / 审核 / 收藏测试流程（简化）
+
+```bash
+# 1. 注册普通用户并登录（返回 session.accessToken 与 user）
+curl -s -X POST "$API/auth/register" -H 'Content-Type: application/json' \
+  -d '{"email":"student@campus.edu","password":"Campus1234","nickname":"测试同学"}'
+curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' \
+  -d '{"email":"student@campus.edu","password":"Campus1234"}'
+export USER_TOKEN='<accessToken>'
+
+# 2. 未登录提交应返回 401；登录后提交进入 pending
+curl -s -X POST "$API/shops" -H 'Content-Type: application/json' \
+  -d '{"name":"测试店铺","categoryId":1,"location":"一食堂"}'
+curl -s -X POST "$API/shops" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"测试店铺","categoryId":1,"location":"一食堂"}'
+
+# 3. 我的提交（仅本人可见）与公开列表（不含 pending）
+curl -s "$API/shops/my-submissions" -H "Authorization: Bearer $USER_TOKEN"
+curl -s "$API/shops?keyword=测试店铺"
+
+# 4. 收藏与云端同步
+curl -s -X POST "$API/favorites" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"shopId":1}'
+curl -s -X PUT "$API/favorites/sync" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"shopIds":[1,2]}'
+curl -s "$API/favorites" -H "Authorization: Bearer $USER_TOKEN"
+
+# 5. 管理员账号需先在数据库配置：UPDATE profiles SET role='super_admin' WHERE id='<uuid>';
+curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' \
+  -d '{"email":"admin@campus.edu","password":"Admin1234"}'
+export ADMIN_TOKEN='<admin accessToken>'
+curl -s "$API/admin/shops?status=pending" -H "Authorization: Bearer $ADMIN_TOKEN"           # 200
+curl -s "$API/admin/shops?status=pending" -H "Authorization: Bearer $USER_TOKEN"            # 403
+curl -s -X PATCH "$API/admin/shops/45/approve" -H "Authorization: Bearer $ADMIN_TOKEN"      # 通过
+curl -s -X PATCH "$API/admin/shops/46/reject" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"reviewNote":"图片不清晰"}'
+
+# 6. 退出登录（撤销云端会话，refreshToken 失效）
+curl -s -X POST "$API/auth/logout" -H "Authorization: Bearer $USER_TOKEN"
+```
+
+自动化：`ADMIN_EMAIL=admin@campus.edu ADMIN_PASSWORD=Admin1234 npm run test:e2e`；RLS：`python3 scripts/rls-test.py`。

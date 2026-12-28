@@ -1,5 +1,84 @@
 # 版本更新说明
 
+## v0.7.0 更名校园食集 / 发帖昵称规范 / 管理员信息（2026-12-28，补全）
+
+- **品牌更名**：项目更名为「校园食集（Campus Eats）」，用户端 manifest / H5 标题 / 导航品牌、管理后台标题 / 登录页 / 管理员信息、后端 Swagger 标题与全部当前文档统一更新；技术标识（仓库目录、包名、数据库名）不变
+- **发帖昵称**：新增迁移 `server/sql/migrations/20261228_v0_7_0_author_nickname.sql`（可重复执行、迁移前备份），`posts / post_comments` 增加 `author_id` 与 `author_name`，回填既有数据、补充外键 / 一致性约束 / 索引与 RLS 防伪造策略；后端发帖 / 评论 / 编辑强制从当前登录账号与 `profiles.nickname` 生成作者信息，忽略前端 `author_name / authorName`，拒绝 `authorId / userId` 白名单外字段；无昵称返回 400 提示先完善资料；注册未填昵称默认邮箱前缀；个人中心补充缺失昵称提示
+- **用户端发帖页**：只读展示「发布身份（来自账号资料）」当前账号昵称，不提供昵称输入框；无昵称时提示并跳转个人中心
+- **管理后台**：新增「管理员信息」页 `/admin-info`（账号资料 / 角色 / 切换到用户端 / 修改密码 / 退出登录）；侧栏新增「管理员信息」与「用户端」切换入口；普通用户登录管理后台提示无权限、退出并跳转用户端；保留社区管理（帖子 / 评论 / 举报）、店铺审核、榜单、分类与备份
+- **验证**：新增 `server/scripts/acceptance-v0_7_0.py` 35 项验收全部通过；RLS 测试扩展至 79 项通过；`community-test.py` 65 项、`smoke-test.py` 53 项回归通过；旧结构数据备份后迁移连续执行两次并回填验证通过；三端构建通过；Chromium 验证管理后台登录 / 管理员信息 / 退出与 H5 登录 / 发帖页只读昵称
+- 生产迁移、部署与 v0.7.0 APK 云打包待按 `docs/deploy-status-v0.7.0.md` 执行（必须先备份）
+
+## v0.7.0 社区 / 投票 / 登录优先与榜单调整（2026-12-28）
+
+> 说明：本次需求标题写「升级到 v0.4.0」并要求当前版本 v0.4.0，但仓库基线已迭代至 v0.6.0（历史 `docs/deploy-status-v0.4.0.md` 与 `server/sql/migrations/20261228_v0_4_0_reviews_and_votes.sql` 已存在）。为不覆盖已有功能且避免版本号倒退，本次统一发布为 **v0.7.0**（`versionName v0.7.0` / `versionCode 700`）。
+
+### 榜单与启动流程
+
+- 首页移除「校园榜单 / 最新榜单」横向栏，仅保留店铺搜索、分类筛选、店铺列表、今天吃什么、上传店铺
+- 「全部榜单」页新增「全部榜单 / 最新榜单」切换项，最新榜单并入其中作为一项展示；榜单详情仍只展示 `published` 店铺；保留原有榜单数据与管理后台榜单管理
+- `pages.json` 首个页面改为登录页 `pages/login/index`（登录 / 注册 / 游客登录）；已登录直接进入首页，游客点击游客登录进入首页；退出登录返回登录页；保留管理员不开放注册
+
+### 权限与登录回跳
+
+- 必须登录：评论、收藏、投票、发帖、点赞、举报、上传店铺、查看我的收藏、查看我的帖子；游客可浏览店铺、全部榜单、社区帖子与评论
+- 新增 `app/src/utils/auth-guard.js`：未登录点击受限功能记录当前页面与待续操作（收藏 / 点赞 / 评论 / 投票 / 举报 / 店铺评价 / 店铺投票等）并跳转登录；登录成功后返回原页面并在 `onShow` 继续执行；个人中心新增「我的帖子」入口
+- 后端校验登录状态：`JwtAuthGuard` 对公开接口可选解析 Token（返回 `likedByMe / myOptionId`），其余接口强制 401；店铺评价提交与店铺人气投票自 v0.7.0 起也需登录；管理接口继续经 `RolesGuard` 校验 `admin / super_admin`，普通用户返回 403
+
+### 社区与投票
+
+- 新增表：`posts`、`post_comments`、`post_likes`、`votes`（帖子投票）、`vote_options`、`vote_records`、`reports`；旧店铺人气投票表 `votes` 重命名 `shop_votes` 并保留数据；迁移 SQL `server/sql/migrations/20261228_v0_7_0_community_posts_votes.sql` 可重复执行；同步 `schema.sql` 与完整 RLS
+- 新增接口：`GET/POST /api/posts`、`GET/PATCH/DELETE /api/posts/:id`、`GET /api/posts/mine`、`POST/DELETE /api/posts/:id/like`、`GET/POST /api/posts/:id/comments`、`DELETE /api/comments/:id`、`GET/POST /api/votes`、`GET /api/votes/:id`、`POST /api/votes/:id/options/:optionId`、`POST /api/reports`，以及管理员 `/api/admin/posts|comments|reports` 审核接口
+- 新增投票能力：创建投票（发帖时顺便创建或投票页创建）、查看投票列表 / 详情与结果、登录后投票、同一用户同一投票只能投一次（后端 + `uq_vote_record_user_vote` 唯一约束）；不实现多层评论、私信、关注与图片上传（可后续接入 Supabase Storage）
+- 管理后台新增「社区管理」页：帖子管理、评论管理、举报管理（查看举报原因、删除违规帖子 / 评论、恢复帖子、标记已处理 / 驳回举报）
+- 用户端新增页面：`community/index|detail|create|my-posts`、`votes/index|detail`、`cf-nav` 新增社区 / 投票入口；首页 / 榜单 / 个人中心联动更新；社区列表支持离线缓存回退
+
+### 测试与版本
+
+- 后端社区 e2e `server/scripts/community-test.py` 65 项通过；RLS 测试 `server/scripts/rls-test.py` 扩展至 76 项通过；v0.6 `smoke-test.py` 53 项回归通过；迁移脚本重复执行与旧票数据保留验证通过
+- Chromium H5 实测：登录优先 / 游客登录 / 首页无最新榜单 / 社区浏览 / 游客投票跳转登录 / 登录回跳自动投票 / 评论 / 点赞 / 榜单切换通过
+- 三端构建：`npm run build`（server / admin）、`npm run build:h5`、`npm run build:app` 通过；v0.7.0 未改变既有部署环境，上线前先执行迁移 SQL 再部署新后端（详见 `docs/deploy-status-v0.7.0.md`）
+
+## v0.6.0 云端账号系统（Supabase Auth · 方案 A，2026-12-28）
+
+### 账号与权限（方案 A：用户与管理员统一使用 Supabase Auth）
+
+- 新增 Supabase Auth 邮箱 + 密码注册 / 登录 / 刷新 / 退出接口（`/api/auth/register|login|refresh|logout`），密码与会话由 Supabase Auth 管理，暂不支持手机号短信登录；登录页、注册页、个人中心、我的提交页上线，保留游客浏览模式
+- 新增 `profiles` 表（`id → auth.users`、`nickname`、`avatar_url`、`role` 默认 `user`、`created_at`、`updated_at`）与 `auth.users` 注册触发器（角色固定 `user`）；管理员不开放注册，角色由数据库单独授权
+- NestJS 校验 Supabase JWT：支持旧版 HS256（`SUPABASE_JWT_SECRET`）与新版 JWKS 非对称公钥（RS256 / ES256 / EdDSA，自动拉取并缓存 `auth/v1/.well-known/jwks.json`）；按 `profiles.role` 加载角色，`RolesGuard` 对全部 `/admin/**` 与管理上传接口要求 `admin / super_admin`，普通用户访问返回 403
+- 管理后台登录改为 Supabase Auth 邮箱密码，登录后校验管理员角色（普通用户提示并退出）；修改密码改由 Supabase Auth 完成；退出登录撤销云端会话；请求拦截器支持 refresh token 自动续期
+
+### 用户端功能
+
+- 新增 `pages/login/index`、`pages/register/index`、`pages/profile/index`、`pages/my-submissions/index`；`cf-nav` 新增「我的」入口；设置页新增账号区块（登录状态 / 个人中心 / 退出登录）
+- 上传店铺改为**必须登录**：未登录点击「上传店铺」弹窗提示登录并可跳转登录页；提交时不再要求 `deviceId`，后端按当前用户记录 `submitted_by` 与频率限制（同一用户 10 分钟最多 5 次）；新店铺固定 `pending / source=user`，提交后提示「等待审核」
+- 我的提交按账号隔离，展示审核状态、驳回原因（`reviewNote`）与 `shop_reviews` 审核记录；未登录或切换账号不展示他人记录
+- 云端收藏：新增 `app/src/api/favorites.js`、`app/src/utils/favorites.js`；登录后自动云端同步（云端为准，首次登录将本地收藏并入云端），保留本地缓存与离线读取，离线操作标记 dirty 待联网合并；详情 / 首页 / 收藏页统一使用 `toggleFavoriteSynced`
+
+### 后端接口
+
+- 新增：`POST /api/auth/register`、`POST /api/auth/login`、`POST /api/auth/refresh`、`POST /api/auth/logout`、`GET/PATCH /api/auth/profile`、`POST /api/auth/change-password`；`GET /api/favorites`、`PUT /api/favorites/sync`、`POST /api/favorites`、`DELETE /api/favorites/:shopId`
+- 调整：`POST /api/shops` 与 `GET /api/shops/my-submissions` 改为需登录（无 `deviceId` 入参，按当前用户）；审核通过 / 驳回在同一事务写入 `shop_reviews`；管理端店铺响应增加 `submittedBy / submitter / reviewedByName / reviewHistory`；公开接口继续只返回 `published` 且分类 `active` 的店铺
+- 移除旧 NestJS 管理员账号密码登录、`AdminBootstrapService`、`admins` 实体与 bcrypt/JWT 本地登录逻辑；`/api/auth/login` 改为 Supabase Auth 邮箱密码登录
+
+### 数据库与 RLS
+
+- 新增正式迁移 SQL `server/sql/migrations/20261228_v0_6_0_supabase_auth_accounts.sql`（单事务、可重复执行）：`profiles`、`shop_reviews`、`favorites`、`shops.submitted_by`、`shops.reviewed_by` 调整为 `profiles(id)` UUID 外键、索引与 Supabase RLS 策略
+- RLS 最小权限：`anon` 仅可读 `published` 店铺 / 榜单 / 评价与 `active` 分类；`authenticated` 可提交自己的 `pending` 店铺（禁止 published / 冒名 / 伪造 source）、查看自己的提交与审核记录、管理自己的收藏、仅更新自己 `profiles.nickname / avatar_url`（`role` 无 UPDATE 列权限）；管理员经 `public.is_admin()` 可审核店铺、写审核记录、管理榜单与分类
+- `server/sql/schema.sql`、`docs/database.md` 同步更新为 v0.6.0；旧 `admins` 表保留但不再用于登录
+
+### 管理后台
+
+- 店铺审核页新增「提交用户」列；详情面板展示提交用户昵称与脱敏 ID、审核人昵称与 `reviewHistory` 审核记录（状态 / 原因 / 审核人 / 时间）；继续支持榜单管理、评价投票、分类与数据备份
+- 退出登录与修改密码改走云端会话；登录页文案与字段更新为邮箱 + 密码
+
+### 文档、版本与测试
+
+- 版本统一升级为 `0.6.0`（三端 `package.json`、`app/src/manifest.json` `versionName v0.6.0 / versionCode 600`、`constants.js` `APP_VERSION`、`/health` 与 Swagger）；`README.md`、`AGENTS.md`、`docs/api.md`、`docs/database.md`、`docs/testing.md`、`docs/api-testing.md`、`docs/project-structure.md`、`server/.env.example` 同步更新
+- 新增 `server/scripts/mock-supabase-auth.mjs`（本地测试桩）、`server/scripts/rls-test.py`（本地临时库模拟 auth 角色验证 31 项 RLS 断言）；`npm run test:e2e` 重写为 v0.6.0 流程（53 项断言通过）
+- 三端构建通过；用户端 `app/src` 与生产 H5 产物扫描无 `web-view`，无 `127.0.0.1` / `localhost` / `41485`（生产接口地址为 HTTPS）；完整记录见 `docs/deploy-status-v0.6.0.md`
+- 生产环境已部署：Railway 后端 v0.6.0、Cloudflare Pages 管理后台与 H5 v0.6.0（生产接口 16 项验收通过），DCloud 云端证书 Android APK 产物 `release/campus-food-map-v0.6.0.apk`（SHA-256 `c3598706b07b8b4ae4dfee82d6407d34d207d160c9e545d7697e1e4d5f71bbcf`）
+
 ## v0.5.0 用户上传店铺与首页分类栏修复（2026-12-28）
 
 ### 用户端首页分类栏横向滑动断层修复

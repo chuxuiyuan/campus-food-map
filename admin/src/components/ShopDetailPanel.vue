@@ -47,8 +47,12 @@
         <dt>提交来源</dt>
         <dd>{{ shop.source === 'user' ? '用户端提交' : '管理员新增' }}</dd>
       </div>
-      <div v-if="shop.submitterDeviceId">
-        <dt>提交设备</dt>
+      <div v-if="shop.submitter">
+        <dt>提交用户</dt>
+        <dd>{{ shop.submitter.nickname || '未设置昵称' }}（{{ shortId(shop.submitter.id) }}）</dd>
+      </div>
+      <div v-else-if="shop.submitterDeviceId">
+        <dt>提交设备（旧版）</dt>
         <dd class="num">{{ shop.submitterDeviceId }}</dd>
       </div>
     </dl>
@@ -86,7 +90,14 @@
       <p v-if="shop.reviewedAt" class="muted">
         审核人：{{ shop.reviewedByName || '管理员' }} · {{ formatTime(shop.reviewedAt) }}
       </p>
-      <p v-if="!shop.reviewNote && !shop.reviewedAt" class="muted">暂无审核记录</p>
+      <p v-if="!shop.reviewNote && !shop.reviewedAt && !(shop.reviewHistory || []).length" class="muted">暂无审核记录</p>
+      <div v-if="(shop.reviewHistory || []).length" class="shop-detail__history">
+        <p v-for="item in shop.reviewHistory" :key="item.id" class="shop-detail__history-item">
+          <strong>{{ item.status === 'approved' ? '审核通过' : '审核驳回' }}</strong>
+          <span class="muted"> · {{ item.reviewerName || '管理员' }} · {{ formatTime(item.createdAt) }}</span>
+          <span v-if="item.reason" class="shop-detail__history-reason">驳回原因：{{ item.reason }}</span>
+        </p>
+      </div>
     </div>
   </div>
 </template>
@@ -95,6 +106,11 @@
 defineProps({
   shop: { type: Object, default: null }
 })
+
+function shortId(id) {
+  const value = String(id || '')
+  return value ? `${value.slice(0, 8)}…` : '—'
+}
 
 function statusLabel(status) {
   return { published: '已通过', pending: '待审核', rejected: '已驳回', offline: '已下架' }[status] || status
@@ -200,6 +216,26 @@ function formatTime(value) {
 .shop-detail__block .muted {
   color: var(--cf-ink-3);
   font-size: 12px;
+}
+
+.shop-detail__history {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--cf-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shop-detail__history-item {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.shop-detail__history-reason {
+  display: block;
+  color: var(--cf-ink-2);
 }
 
 .shop-detail__block--note {

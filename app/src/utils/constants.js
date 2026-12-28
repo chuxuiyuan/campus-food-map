@@ -10,8 +10,11 @@ export const RANKINGS_META_KEY = 'campus_food_rankings_meta'
 export const RANKING_DETAIL_PREFIX = 'campus_food_ranking_detail_'
 export const REVIEWS_PREFIX = 'campus_food_reviews_'
 export const MY_VOTES_KEY = 'campus_food_my_votes'
+export const AUTH_SESSION_KEY = 'campus_food_auth_session'
+export const FAVORITES_DIRTY_KEY = 'campus_food_favorites_dirty'
+export const FAVORITES_SYNCED_KEY = 'campus_food_favorites_synced_at'
 
-export const APP_VERSION = 'v0.5.0'
+export const APP_VERSION = 'v0.7.0'
 /**
  * 不硬编码任何接口地址：接口地址统一由环境变量 VITE_API_BASE_URL 配置
  * （开发环境 app/.env.development，正式环境 app/.env.production）。

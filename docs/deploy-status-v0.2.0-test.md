@@ -1,4 +1,4 @@
-# 校园美食地图 v0.2.0-test · 部署与打包执行记录
+# 校园食集（Campus Eats） v0.2.0-test · 部署与打包执行记录
 
 > 首次执行：2026-12-28 02:40（UTC+8）｜最近更新：2026-12-28 04:15（UTC+8）
 > 结论：**线上部署与 20 项线上测试已全部通过**（接口 17/17、管理后台 7/7、H5 14/14）。后端原定 Render 因所有服务类型/区域均要求绑定信用卡（`402 Payment information is required`），在用户明确「不想绑卡」后改用 **Railway 免费实例（新加坡 `asia-southeast1`）**，其余仍为 Supabase + Cloudflare Pages。数据库当前仍使用 Supabase `eu-west-1` 项目；新加坡新项目因当前 Access Token 无建项目权限（403）尚未创建，待用户在 Dashboard 手动创建后切换。真实 AppID 已配置为 `__UNI__EE3DA10`；**APK 云打包尚未执行**，当前仅缺 DCloud 账号在 HBuilderX 中的登录；「线上测试全部通过」这一前置条件已满足。

@@ -1,6 +1,162 @@
-# 校园美食地图 · 测试用例与测试记录（v0.2.0-test）
+# 校园食集（Campus Eats） · 测试用例与测试记录（v0.7.0）
 
-依据《校园美食地图 v0.2 开发文档》「测试用例」「验收标准」整理，覆盖后端 API、管理后台、用户端 H5 与 Android 真机（HBuilderX 云打包）。
+## v0.7.0 更名 / 发帖昵称 / 管理员信息验收记录（2026-12-28，本次）
+
+> 环境：本机 PostgreSQL 16（`campus_food`，本轮环境重建后按最新 `schema.sql` + `npm run seed` 初始化）+ 本地模拟 Supabase Auth（`scripts/mock-supabase-auth.mjs`，HS256）+ 本地 NestJS 3000；用户端 H5 开发服务 5174 与管理后台 5173（Chromium 实测）；生产 Supabase 未执行 v0.7 迁移与部署（需先备份，见 `docs/deploy-status-v0.7.0.md`）。
+
+### 自动化与构建结果
+
+| 项目 | 命令 / 脚本 | 结果 |
+|---|---|---|
+| 后端构建 | `cd server && npm run build` | 通过 |
+| 管理后台构建 | `cd admin && npm run build` | 通过（产物 `admin/dist/`） |
+| 用户端 H5 构建 | `cd app && npm run build:h5` | 通过（产物 `app/dist/build/h5/`） |
+| 用户端 App 资源构建 | `cd app && npm run build:app` | 通过（manifest `v0.7.0` / `versionCode 700`） |
+| v0.7.0 交付验收 35 项 | `DB_PASSWORD=... API_BASE=http://127.0.0.1:3000 ADMIN_EMAIL=... ADMIN_PASSWORD=... python3 server/scripts/acceptance-v0_7_0.py` | **35 / 35 通过** |
+| 社区 / 投票 / 举报回归 | `API_BASE=http://127.0.0.1:3000/api ADMIN_EMAIL=... ADMIN_PASSWORD=... python3 server/scripts/community-test.py` | **65 / 65 通过** |
+| v0.6 账号 / 收藏 / 店铺回归 | `API_BASE=http://127.0.0.1:3000 ADMIN_EMAIL=... ADMIN_PASSWORD=... python3 server/scripts/smoke-test.py` | **53 / 53 通过** |
+| RLS 最小权限（含 author_id / author_name 防伪造） | `DB_PASSWORD=... python3 server/scripts/rls-test.py` | **79 / 79 通过** |
+| 新旧结构迁移与幂等 | 旧 v0.7 结构 + 既有帖子 / 评论 → `pg_dump` 备份 → 连续执行 `20261228_v0_7_0_author_nickname.sql` 两次 | 通过；`author_id` 回填为 `user_id`、`author_name` 回填 `profiles.nickname`；店铺 / 榜单数据保持 |
+| 浏览器：管理后台 | Chromium 1440 / 本地 5173 | 管理员登录进入 `/dashboard`；导航含社区管理、管理员信息；`/admin-info` 显示「超级管理员」与「切换到用户端」；退出确认后返回登录页；普通用户登录被拒并跳转用户端 |
+| 浏览器：用户端 H5 | Chromium 390 / 本地 5174 | `browser_demo@campus.edu` 登录后进入首页并显示「校园食集」；发帖页只读显示「发布身份（来自账号资料）浏览器同学」且无昵称输入框 |
+
+### 35 项验收测试逐条结果
+
+| # | 测试项 | 结果 | 验证方式 / 证据 |
+|---|---|---|---|
+| 1 | 注册账号 | 通过 | `POST /api/auth/register` 成功并返回会话与用户 |
+| 2 | 设置默认昵称 | 通过 | 未传昵称时默认昵称为邮箱前缀（截断至 20 字），角色 `user` |
+| 3 | 登录普通用户 | 通过 | `POST /api/auth/login` 返回 `role=user` 与 access token |
+| 4 | 发帖页面没有昵称输入框 | 通过 | `create.vue` 无 `form.nickname` / 昵称 `v-model`；仅只读展示当前账号昵称；浏览器实测无昵称 textbox |
+| 5 | 帖子显示账号昵称 | 通过 | 发帖响应 `authorName` 与 `author.nickname` 均为当前资料昵称 |
+| 6 | 评论显示账号昵称 | 通过 | 评论响应 `authorName` / `author.nickname` 均为当前资料昵称 |
+| 7 | 前端传入 author_name 时被忽略 | 通过 | 请求体传 `author_name / authorName=前端伪造昵称`，响应仍为真实账号昵称 |
+| 8 | 后端根据登录用户写入 author_id | 通过 | 帖子 / 评论 `authorId == user.id`，DB `author_id` 与 `user_id`、`author_name` 一致 |
+| 9 | 普通用户不能伪造作者 | 通过 | 传入 `userId / authorId` 被白名单拒绝 400；RLS 直写伪造 author_id / author_name 亦被拒绝 |
+| 10 | 修改个人资料昵称 | 通过 | `PATCH /api/auth/profile` 更新昵称成功 |
+| 11 | 新帖子使用新昵称 | 通过 | 修改昵称后发帖 `authorName` 为新昵称 |
+| 12 | 普通用户登录进入用户端 | 通过 | 用户端登录页默认 `reLaunch('/pages/index/index')`；H5 实测跳转首页 |
+| 13 | 管理员登录进入管理后台 | 通过 | 管理员 `role=super_admin` 登录后进入 `/dashboard`，导航与管理员信息页正常 |
+| 14 | 普通用户不能进入管理后台 | 通过 | 管理后台登录页角色判断 + 路由守卫 `fetchProfile` 校验；普通用户登录被拒并跳转用户端 |
+| 15 | 普通用户调用管理接口返回 403 | 通过 | `GET /api/admin/posts` 携带普通用户 token → 403 |
+| 16 | 未登录调用管理接口返回 401 | 通过 | `GET /api/admin/posts` 无 token → 401 |
+| 17 | 管理员可审核店铺 | 通过 | 用户提交店铺为 `pending`，管理员 `approve` 后公开详情为 `published` |
+| 18 | 管理员可删除违规帖子 | 通过 | 管理员 `DELETE /api/admin/posts/:id` 后公开详情 404，管理端 `hidden` 列表保留 |
+| 19 | 管理员可删除违规评论 | 通过 | 管理员 `DELETE /api/admin/comments/:id` 后公开评论列表不再显示 |
+| 20 | 退出登录 | 通过 | `/api/auth/logout` 返回 `loggedOut=true`，refreshToken 失效 401；App 退出后 `reLaunch` 登录页；管理后台退出实测回登录页 |
+| 21 | 游客浏览 | 通过 | 无 token 访问店铺、榜单、帖子列表 / 详情 / 评论、投票列表均 200 且仅公开状态 |
+| 22 | 游客不能发帖 | 通过 | `POST /api/posts` → 401 |
+| 23 | 游客不能评论 | 通过 | `POST /api/posts/:id/comments` → 401 |
+| 24 | 游客不能收藏 | 通过 | `POST /api/favorites` → 401 |
+| 25 | 游客不能投票 | 通过 | `POST /api/votes/:id/options/:optionId` → 401 |
+| 26 | 检查 RLS | 通过 | `rls-test.py` 79 项通过（含 author 防伪造、唯一约束、角色不可提权） |
+| 27 | 检查 web-view | 通过 | `app/dist/build/{app,h5}`、`admin/dist`、`app/src`、`admin/src` 均未命中 `<web-view>` |
+| 28 | 检查 127.0.0.1 | 通过 | App / H5 / 管理后台构建产物与业务源码未命中；`server/src` 仅保留本地开发 CORS / DB 主机校验与生产禁止回环校验逻辑 |
+| 29 | 检查 localhost | 通过（附说明） | 业务源码与 App 构建产物未命中；`admin/dist/assets/index-*.js` 命中 1 处为第三方 axios 内置 URL 校验/回退常量，非业务接口配置 |
+| 30 | 检查 41485 | 通过 | 全部构建产物与业务源码未命中 |
+| 31 | 当前版本统一为 v0.7.0 | 通过 | 三端 `package.json`、manifest `versionName v0.7.0` / `700`、`APP_VERSION`、`/health`、管理后台登录页一致 |
+| 32 | 现有数据库迁移已执行 | 通过 | 本地库具备 v0.7 全部 13 张业务表、`author_id / author_name`、2 个外键、2 个一致性约束、2 个索引；生产待备份后执行 |
+| 33 | 现有店铺、榜单和社区数据完整 | 通过 | 本地种子 10 店铺（8 `published`）/ 8 分类，社区与账号数据正常；`author_id` 无空值且与 `user_id` 一致；迁移模拟验证旧数据保留 |
+| 34 | 执行后端、管理后台和 UniApp 构建 | 通过 | 四类构建（server / admin / app:h5 / app:app）全部成功，产物存在 |
+| 35 | 检查 /health 和 /api/shops | 通过 | `/health` 返回 `version=0.7.0`；`/api/shops` 统一响应、仅返回 `published` 店铺 |
+
+> 补充（无昵称拦截）：临时将测试账号 `profiles.nickname` 置空后，`POST /api/posts` 与评论接口均返回 400「请先在个人资料中完善昵称后再发帖 / 评论」，恢复昵称后正常；前端发帖页同步显示前往个人中心完善的提示。
+
+---
+
+## v0.7.0 社区 / 投票 / 榜单调整实测记录（2026-12-28）
+
+> 环境：本机 PostgreSQL 16（`campus_food`）+ 真实 Supabase Auth（项目 `ewuemofxypdocauxgusx`，ES256 JWKS 校验）+ 本地 NestJS 3000；用户端 H5 开发服务（Chromium）；管理后台构建。生产 Supabase 未执行 v0.7 迁移（见 `docs/deploy-status-v0.7.0.md`）。
+
+### 自动化与构建结果
+
+| 项目 | 命令 / 脚本 | 结果 |
+|---|---|---|
+| 后端编译 | `cd server && npm run build` | 通过 |
+| 社区 / 投票 / 举报 e2e | `API_BASE=... ADMIN_EMAIL=... ADMIN_PASSWORD=... python3 server/scripts/community-test.py` | **65 / 65 通过** |
+| RLS 最小权限 | `python3 server/scripts/rls-test.py` | **76 / 76 通过**（v0.6 31 项 + v0.7 社区 45 项） |
+| v0.6 账号 / 收藏 / 店铺回归 | `python3 server/scripts/smoke-test.py`（真实 Supabase Auth） | **53 / 53 通过** |
+| 迁移幂等与旧数据保留 | 旧 `votes` 表（含历史票）执行迁移两次 | 通过：`votes` → `shop_votes` 数据保留，新 7 表创建成功，重复执行无错误 |
+| 管理后台构建 | `cd admin && npm run build` | 通过（Vite 构建成功；新增社区管理页面） |
+| 用户端 H5 构建 | `cd app && npm run build:h5` | 通过 |
+| 用户端 App 资源构建 | `cd app && npm run build:app` | 通过（manifest `v0.7.0` / `versionCode 700`） |
+| 生产包红线扫描 | 扫描 `app/dist/build/app`、`app/dist/build/h5` | 未发现 `<web-view>`、`127.0.0.1`、`localhost`、`41485` |
+
+### 36 项验收测试对应结果
+
+| # | 测试项 | 结果 | 验证方式 / 证据 |
+|---|---|---|---|
+| 1 | 首次进入显示登录注册页 | 通过 | Chromium 打开 H5 显示「登录注册」，含登录 / 注册 / 游客登录 |
+| 2 | 游客登录 | 通过 | 点击「先以游客身份逛逛」进入首页 `#/pages/index/index` |
+| 3 | 已登录直接进入首页 | 通过 | 已登录会话打开 H5 直接进入首页；登录成功默认跳转首页 |
+| 4 | 首页不再显示最新榜单 | 通过 | 首页文本检索「最新榜单」0 条；模板已移除榜单横向栏 |
+| 5 | 全部榜单显示最新榜单 | 通过 | `GET /api/rankings?sortBy=latest` 返回已发布榜单；浏览器「全部榜单 / 最新榜单」两个 Tab 均显示「校园必吃榜」（其唯一店铺 DB 状态为 `published`，名称含“待审核”为测试数据名） |
+| 6 | 游客浏览店铺 | 通过 | `GET /api/shops` 返回 9 家 `published` 店铺；游客首页列表正常 |
+| 7 | 游客查看帖子 | 通过 | 浏览器游客打开社区帖子列表与详情 |
+| 8 | 游客查看评论 | 通过 | 浏览器游客帖子详情显示 2 条评论；`GET /api/posts/:id/comments` 200 |
+| 9 | 游客不能评论 | 通过 | `POST /api/posts/:id/comments` 无 Token 返回 401；店铺评价提交同样 401 |
+| 10 | 游客不能收藏 | 通过 | `POST /api/favorites` 无 Token 返回 401；前端点击收藏跳转登录；收藏页未登录跳转登录 |
+| 11 | 游客不能投票 | 通过 | `POST /api/votes/:id/options/:optionId` 与店铺人气投票无 Token 均返回 401 |
+| 12 | 游客不能发帖 | 通过 | `POST /api/posts` 无 Token 返回 401；`GET /api/posts/mine` 401 |
+| 13 | 点击收藏跳转登录 | 通过 | 首页 / 详情收藏按钮通过 `requireLogin` 保存 `favorite` 待续操作并跳转登录 |
+| 14 | 点击评论跳转登录 | 通过 | 帖子详情游客点击「登录后评论」跳转登录并记录 `post-comment` |
+| 15 | 点击投票跳转登录 | 通过 | 浏览器游客在投票详情点击「黄焖鸡」跳转登录页并带 `redirect=/pages/votes/detail?id=1` |
+| 16 | 登录后返回原页面 | 通过 | 浏览器登录后自动返回投票详情页；`redirectTo` 原页面路径 |
+| 17 | 登录后可以发帖 | 通过 | e2e 登录用户 POST `/api/posts` 200，返回 `status=published`；帖子详情含作者 |
+| 18 | 登录后可以评论 | 通过 | e2e 登录用户评论 200，游客评论列表可见；浏览器发表评论成功 |
+| 19 | 登录后可以投票 | 通过 | 浏览器登录后自动续投成功，投票人数 1→2、选项 0→1 票（50%） |
+| 20 | 重复投票被拒绝 | 通过 | 同一用户第二次投票返回 400；`vote_records(user_id, vote_id)` 唯一约束兜底；票数保持 1 |
+| 21 | 收藏成功 | 通过 | 收藏接口及云端同步沿用 v0.6 smoke 53 项回归；未登录已拦截 |
+| 22 | 点赞成功 | 通过 | e2e 点赞 200 `likeCount=1`；重复点赞幂等；浏览器点赞 1→2；取消点赞恢复 0 |
+| 23 | 编辑自己的帖子 | 通过 | `PATCH /api/posts/:id` 作者 200；非作者 403 |
+| 24 | 删除自己的帖子 | 通过 | `DELETE /api/posts/:id` 作者 200；删除后公开详情 404 且列表不包含 |
+| 25 | 普通用户不能删除他人帖子 | 通过 | 用户 B 删除用户 A 帖子返回 403；评论同理返回 403 |
+| 26 | 管理员可以删除违规内容 | 通过 | 管理员 `DELETE /api/admin/posts/:id`、`/api/admin/comments/:id` 返回 `hidden`；公开接口 404 / 列表排除；帖子关联投票同步下架；支持恢复帖子 |
+| 27 | 举报提交成功 | 通过 | 登录用户举报帖子 / 评论均 200 且 `status=pending`；游客 401；举报列表含举报原因与举报人 |
+| 28 | 退出登录返回登录页 | 通过 | 浏览器个人中心「退出登录」确认后回到登录注册页 `#/` |
+| 29 | 管理接口鉴权 | 通过 | 游客 `/api/admin/posts` 401；普通用户 403；管理员 200；列表 / 评论 / 举报接口均鉴权 |
+| 30 | 公开接口不返回 pending / rejected / offline | 通过 | 店铺公开列表全部 `published`；帖子 / 评论 / 投票隐藏内容 404 或排除；榜单仅 `published`；管理员下架后公开不可见 |
+| 31 | 断网读取缓存 | 通过（沿用 v0.6 场景） | 首页继续使用 `storage.js` 缓存与失败回退；社区帖子列表新增 `campus_food_posts_cache_*` 回退缓存；本轮未单独模拟断网，v0.6 H5 离线场景保持；构建通过 |
+| 32 | 检查 RLS | 通过 | `rls-test.py` 76 项通过（游客只读 normal、普通用户仅写自己、唯一约束、管理员全量、角色不可提权） |
+| 33 | 检查 web-view | 未发现 | `app/src` 与生产构建产物无 `<web-view>` / `web-view` |
+| 34 | 检查 127.0.0.1 | 生产包未发现 | 用户端源码页面与 `app/dist/build/{h5,app}` 未发现；仅 `app/vite.config.js` 本地开发代理与后端启动/安全校验代码包含回环地址校验/目标，不进入正式接口配置 |
+| 35 | 检查 localhost | 生产接口与用户端包未发现 | 用户端源码与 `app/dist/build/{h5,app}` 未发现；生产 `app/.env.production` 为 Railway HTTPS 地址；管理后台 vendor bundle 含 Element Plus / axios 等依赖内置的 `localhost` 校验字符串，不是业务接口配置 |
+| 36 | 检查 41485 | 未发现 | 源码 / 构建产物 / 配置均未发现 |
+
+### 浏览器实测（Chromium）
+
+- 登录优先：首次访问进入登录页；游客登录 → 首页；首页搜索 / 分类 / 店铺列表 / 今天吃什么 / 上传店铺均存在，页面无「最新榜单」文本。
+- 社区：游客可进入社区列表与帖子详情，查看评论与内嵌投票；游客点击投票选项跳转登录，登录后返回原页面并自动完成投票（票数变化），可发表评论与点赞。
+- 榜单：游客可进入全部榜单，查看「全部榜单 / 最新榜单」Tab 与已发布榜单「校园必吃榜」及其详情（数据库确认详情条目店铺为 `published`）。
+- 退出：清除登录会话后回到登录注册页。
+- 管理后台实测（Chromium 1440×950）：管理员登录成功；侧边栏「社区管理」打开 `/moderation`；帖子管理（3 条）、评论管理（7 条）、举报管理（2 条）三个 Tab 均正常加载并显示「删除违规 / 恢复展示 / 标记已处理 / 驳回举报」等操作按钮，无控制台错误。
+
+## v0.6.0 账号系统实测记录（2026-12-28）
+
+| 检查项 | 方式 | 结果 |
+| --- | --- | --- |
+| 游客浏览公开店铺与榜单 | 接口 + H5 浏览器 | ✅ 仅返回 published / 已发布榜单，游客无登录拦截 |
+| 用户注册 / 登录 / 刷新 / 退出 | `npm run test:e2e`（真实 Supabase Auth，53 项） | ✅ 注册默认 role=user；退出后 refreshToken 失效 401；JWT 为 ES256 且经 JWKS 校验通过 |
+| 未登录提交店铺 | 接口 + H5 点击上传店铺 | ✅ 接口 401；H5 弹窗提示登录并可跳转登录页 |
+| 登录后上传店铺 / 新店 pending | 接口 + H5 浏览器 | ✅ 提示「提交成功，等待审核」；我的提交显示待审核 |
+| pending 不显示在公开接口 | 接口（列表 / 详情 404）+ RLS | ✅ |
+| 管理员通过 / 驳回填写原因 | 接口 + 管理后台页面 | ✅ 通过后公开可见；空原因 400；驳回原因必填并写入 shop_reviews |
+| 用户查看自己的提交 | 接口（两个用户对比） | ✅ 仅返回本人提交、驳回原因与审核记录，看不到他人提交 |
+| 收藏同步 + 本地缓存 | 接口 + H5 浏览器 | ✅ 收藏写入云端、收藏页显示「已与云端同步」；未登录时仅本地 |
+| 断网读取缓存 | 停后端后 H5 浏览器重载 | ✅ 显示「离线缓存 · 最后同步」并渲染上次线上缓存店铺，不白屏 |
+| 普通用户访问管理接口 403 / 管理员 200 | 接口（店铺、榜单、审核） | ✅ 未登录 401；普通用户 403；管理员通过 |
+| RLS 隔离（本地模拟） | `python3 server/scripts/rls-test.py`（31 项） | ✅ 游客只读 published；普通用户无法提权 / 越权写店铺或收藏；可管理自己的提交与收藏；管理员可审核与管理榜单 |
+| RLS 隔离（真实 Supabase 在线） | PostgREST + anon key / 真实用户与管理员 access token（30 项） | ✅ anon 仅可读 published 店铺 / 榜单 / 启用分类，无法读 profiles / favorites 或写店铺；普通用户仅能读改自己 profile（不能改 role 提权）、仅能读写自己的收藏、只能提交 pending 且 submitted_by 为本人，不能直接插入 published、不能写 shop_reviews；管理员可读全部 profiles、可审核店铺；临时数据已清理 |
+| 真实 Supabase 迁移与结构 | Management API SQL 执行迁移 ×2 + 结构核验 | ✅ 连续两次幂等成功；11 张表、10 张表启用 RLS、25 条策略、`profiles → auth.users` 等外键与 `on_auth_user_created` 触发器存在；测试管理员 `admin@campus.edu` 设为 `super_admin` |
+| 默认管理员不开放注册 | 注册接口 + 触发器 | ✅ 注册固定 role=user，忽略元数据 role；角色只能由数据库配置 |
+| 红线扫描 | `app/src` 与 H5 生产产物 | ✅ 无 web-view、无 127.0.0.1 / localhost / 41485；线上接口为 HTTPS |
+| 三端构建 | `server/admin/app` | ✅ 后端 `npm run build`、管理后台 `npm run build`、用户端 `npm run build:h5` 与 `build:app` 通过 |
+| 生产部署（Railway + Cloudflare Pages） | 线上 `/health`、管理后台 / H5 静态资产、生产 API 16 项 + CORS 白名单 | ✅ Railway 后端 v0.6.0、Cloudflare Pages 管理后台 / H5 v0.6.0；生产接口注册 / 登录 / 资料 / 刷新 / 提交 pending / 我的提交 / 管理员审核通过 / 公开详情 / 收藏同步 / 权限 403 / 退出全部通过；测试数据已清理 |
+| Android 云打包 | HBuilderX 5.39 + DCloud 云端证书 | ✅ `release/campus-food-map-v0.6.0.apk`（36 MB，v0.6.0 / versionCode 600，SHA-256 `c3598706b07b8b4ae4dfee82d6407d34d207d160c9e545d7697e1e4d5f71bbcf`）；内嵌 HTTPS Railway API，无红线项；真机安装待人工执行 |
+
+> 说明：真实 Supabase 项目 `ewuemofxypdocauxgusx` 已完成 v0.6.0 迁移、`mailer_autoconfirm=true` 配置与管理员角色授权，后端使用真实 `SUPABASE_URL / SUPABASE_ANON_KEY` 并通过 ES256 JWKS 校验 JWT；`server/scripts/mock-supabase-auth.mjs` 仅保留用于无网络本地开发。真实环境验证与生产接口验收期间创建的测试账号、临时店铺与收藏已清理，远程仅保留管理员账号 `admin@campus.edu`（初始密码不在仓库记录，首次登录后请修改）。生产后端、管理后台、H5 与 Android APK 已全部部署 / 产出，详见 `docs/deploy-status-v0.6.0.md` 第三至六节。
+
+依据《校园食集（Campus Eats） v0.2 开发文档》「测试用例」「验收标准」整理，覆盖后端 API、管理后台、用户端 H5 与 Android 真机（HBuilderX 云打包）。
 
 > v0.2.1 修复：移除基于 WebView + 本地 HTTP 服务的 Android 壳（会加载 `http://127.0.0.1:<随机端口>/index.html` 并报 `net::ERR_HTTP_RESPONSE_CODE_FAILURE`）。当前 `app/` 为原生 UniApp 工程，`pages.json` 首页为 `pages/index/index`，无 `<web-view>`，数据经 `uni.request` 请求 NestJS API；接口地址由 `.env.development`（开发，局域网 IP，从 `.env.development.example` 复制，不入库）/ `.env.production`（正式，HTTPS 域名）配置。Android 安装包通过 HBuilderX 云打包产出。
 
@@ -12,7 +168,7 @@
 | 后端 API | `ADMIN_PASSWORD=<测试密码> npm run test:e2e`（`scripts/smoke-test.py`，真实 PostgreSQL 16） | **82 项断言全部通过** |
 | 管理后台 | 无头 Chromium（1440×950）端到端 25 个功能点 | 登录、数据概览、店铺新增/编辑/上下架/筛选/删除二次确认、分类 CRUD、封面图上传、修改密码并重新登录、退出、失效 Token 跳转全部通过 |
 | 用户端 H5 | 无头 Chromium（手机 390×844）22 项端到端断言 | 首页 8 家线上店铺、分类、搜索、详情 `GET /api/shops/:id`、收藏、设置页、断网读缓存、无缓存 10 家示例全部通过 |
-| 用户端 Android 工程 | 全局搜索关键字、`npm run build:app` 编译原生 App 资源、构建产物接口地址核对 | `app/src` 无 `web-view`、`127.0.0.1`、`localhost`、`41485` 引用；首页 `pages/index/index`；App 资源编译通过；旧 WebView 壳 APK 已移除；安装测试待 HBuilderX 云打包后执行 |
+| 用户端 Android 工程 | 全局搜索关键字、`npm run build:app` 编译原生 App 资源、构建产物接口地址核对 | `app/src` 无 `web-view`、`127.0.0.1`、`localhost`、`41485` 引用；首页 `pages/index/index`；App 资源编译通过；旧 WebView 壳 APK 已移除；v0.6.0 云打包 APK 已生成，真机安装与运行验收待人工执行 |
 | 生产模式与部署配置 | 构建后以 `NODE_ENV=production` 启动独立实例 | `/health` 返回 `status=ok`；`/api/health` 统一响应；`SWAGGER_ENABLED=false` 时 `/api/docs` 404；白名单来源返回 ACAO、`localhost` 不返回；上传返回 HTTPS 地址且 `MAX_FILE_SIZE` 生效（1MB 时响应 `maxSize=1048576`、超限 413 提示 1MB）；普通 `admin` 删除分类返回 403；82 项接口回归 + H5/管理后台构建通过 |
 
 ### 后端 82 项断言覆盖

@@ -284,7 +284,7 @@
           @tap="onToggleFavorite"
         />
         <text class="detail-actions__note">
-          {{ shop.isFavorite ? '已收入「我的收藏」，仅保存在本机' : '店铺信息与上下架由管理后台维护' }}
+          {{ shop.isFavorite ? '已收入「我的收藏」，已登录时自动同步到云端' : '店铺信息与上下架由管理后台维护' }}
         </text>
       </view>
     </template>
@@ -293,12 +293,13 @@
 
 <script setup>
 import { ref, computed, reactive } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
 import CfButton from '../../components/cf-button/cf-button.vue'
 import EmptyState from '../../components/empty-state/empty-state.vue'
-import { getShopById, toggleFavorite, isFavorite, upsertCachedShop } from '../../utils/storage.js'
+import { getShopById, isFavorite, upsertCachedShop } from '../../utils/storage.js'
+import { toggleFavoriteSynced } from '../../utils/favorites.js'
 import { fetchShopDetail } from '../../api/shop.js'
 import {
   cancelVote,
@@ -314,6 +315,12 @@ import {
   saveReviewsCache
 } from '../../utils/community.js'
 import { formatDateTime } from '../../utils/format.js'
+import { hasSession } from '../../utils/session.js'
+import {
+  consumePendingAction,
+  getCurrentPageUrl,
+  requireLogin
+} from '../../utils/auth-guard.js'
 
 const REVIEW_PAGE_SIZE = 5
 
@@ -369,6 +376,27 @@ onLoad((options) => {
   if (!shop.value) loading.value = true
   loadRemote()
   if (shopId.value) loadReviews()
+})
+
+onShow(() => {
+  if (!shopId.value || !hasSession()) return
+  const favorite = consumePendingAction('favorite')
+  if (favorite && String(favorite.shopId) === String(shopId.value)) {
+    onToggleFavorite()
+    return
+  }
+  const vote = consumePendingAction('shop-vote')
+  if (vote) {
+    onToggleVote()
+    return
+  }
+  const review = consumePendingAction('shop-review')
+  if (review) {
+    if (review.rating) form.rating = Number(review.rating) || 5
+    if (review.content) form.content = String(review.content)
+    if (review.nickname !== undefined) form.nickname = String(review.nickname || '')
+    if (form.content) onSubmitReview()
+  }
 })
 
 /** 详情优先取线上最新数据；失败（离线/超时）回退本地缓存 */
@@ -493,6 +521,18 @@ function formatReviewTime(value) {
 
 async function onSubmitReview() {
   if (submittingReview.value || !shopId.value) return
+  if (!hasSession()) {
+    requireLogin({
+      redirect: getCurrentPageUrl(),
+      action: {
+        type: 'shop-review',
+        rating: form.rating,
+        content: form.content,
+        nickname: form.nickname
+      }
+    })
+    return
+  }
   const rating = Number(form.rating)
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
     uni.showToast({ title: '请先选择评分', icon: 'none' })
@@ -552,6 +592,13 @@ function patchShopCache(patch) {
 
 async function onToggleVote() {
   if (voting.value || !shopId.value) return
+  if (!hasSession()) {
+    requireLogin({
+      redirect: getCurrentPageUrl(),
+      action: { type: 'shop-vote', shopId: shopId.value }
+    })
+    return
+  }
   voting.value = true
   const deviceId = getDeviceId()
   try {
@@ -597,9 +644,23 @@ async function onToggleVote() {
   }
 }
 
-function onToggleFavorite() {
-  const result = toggleFavorite(shopId.value)
+async function onToggleFavorite() {
+  if (!hasSession()) {
+    requireLogin({
+      redirect: getCurrentPageUrl(),
+      action: { type: 'favorite', shopId: shopId.value }
+    })
+    return
+  }
+  const result = await toggleFavoriteSynced(shopId.value)
   if (shop.value) shop.value = { ...shop.value, isFavorite: result.favorited }
+  if (result && !result.synced && !result.guest) {
+    uni.showToast({
+      title: result.favorited ? '已收藏（待同步到云端）' : '已取消收藏（待同步）',
+      icon: 'none'
+    })
+    return
+  }
   uni.showToast({ title: result.favorited ? '已收藏' : '已取消收藏', icon: 'none' })
 }
 

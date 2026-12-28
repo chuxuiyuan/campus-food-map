@@ -1,0 +1,42 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AdminModerationController } from './admin-moderation.controller';
+import { CommentsController } from './comments.controller';
+import { Poll } from './entities/poll.entity';
+import { PostComment } from './entities/post-comment.entity';
+import { PostLike } from './entities/post-like.entity';
+import { Post } from './entities/post.entity';
+import { Report } from './entities/report.entity';
+import { VoteOption } from './entities/vote-option.entity';
+import { VoteRecord } from './entities/vote-record.entity';
+import { PollsController } from './polls.controller';
+import { PollsService } from './polls.service';
+import { PostsController } from './posts.controller';
+import { PostsService } from './posts.service';
+import { ReportsController } from './reports.controller';
+import { ProfilesModule } from '../profiles/profiles.module';
+
+@Module({
+  imports: [
+    ProfilesModule,
+    TypeOrmModule.forFeature([
+      Post,
+      PostComment,
+      PostLike,
+      Poll,
+      VoteOption,
+      VoteRecord,
+      Report,
+    ]),
+  ],
+  controllers: [
+    PostsController,
+    CommentsController,
+    PollsController,
+    ReportsController,
+    AdminModerationController,
+  ],
+  providers: [PostsService, PollsService],
+  exports: [PostsService, PollsService],
+})
+export class CommunityPostsModule {}

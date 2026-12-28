@@ -1,6 +1,6 @@
 # 迁移到 Trae（AI 编程助手）操作手册
 
-> 适用版本：**校园美食地图 v0.5.0**
+> 适用版本：**校园食集（Campus Eats） v0.5.0**
 > 官方规则文档：[docs.trae.ai/ide/rules](https://docs.trae.ai/ide/rules) ｜ [docs.trae.cn/work_rules](https://docs.trae.cn/work_rules)
 > 本文所述菜单路径以 Trae 官方文档为准；不同版本界面措辞可能略有差异，以实际界面为准。
 

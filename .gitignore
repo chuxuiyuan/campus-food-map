@@ -23,3 +23,7 @@ uploads/
 
 # 交付安装包（不提交体积较大的 APK，产物保存在本地 release/）
 release/
+
+# HBuilderX 本地缓存与临时软链（不提交）
+app/HBuilder X/
+app/static

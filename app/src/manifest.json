@@ -1,74 +1,67 @@
 {
-  "name": "校园美食地图",
-  "appid": "__UNI__EE3DA10",
-  "description": "校园美食地图 v0.5.0：店铺目录、收藏、随机推荐、校园榜单、评价与投票、用户上传店铺（原生 UniApp + REST API + 本地缓存）",
-  "versionName": "v0.5.0",
-  "versionCode": "500",
-  "transformPx": false,
-  "app-plus": {
-    "usingComponents": true,
-    "nvueStyleCompiler": "uni-app",
-    "compilerVersion": 3,
-    "splashscreen": {
-      "alwaysShowBeforeRender": true,
-      "waiting": true,
-      "autoclose": true,
-      "delay": 0
-    },
-    "modules": {},
-    "distribute": {
-      "android": {
-        "permissions": [
-          "<uses-permission android:name=\"android.permission.INTERNET\"/>"
-        ],
-        "abiFilters": [
-          "armeabi-v7a",
-          "arm64-v8a"
-        ],
-        "minSdkVersion": 23,
-        "targetSdkVersion": 34,
-        "usesCleartextTraffic": false
-      },
-      "icons": {
-        "android": {
-          "mdpi": "static/icon-mdpi.png",
-          "hdpi": "static/icon-hdpi.png",
-          "xhdpi": "static/icon-xhdpi.png",
-          "xxhdpi": "static/icon-xxhdpi.png",
-          "xxxhdpi": "static/icon-xxxhdpi.png"
+    "name" : "校园食集",
+    "appid" : "__UNI__EE3DA10",
+    "description" : "校园食集（Campus Eats）v0.7.0：店铺目录、收藏、随机推荐、校园榜单、评价与投票、用户上传店铺、社区帖子 / 评论 / 投票 / 举报（原生 UniApp + REST API + 本地缓存）",
+    "versionName" : "v0.7.0",
+    "versionCode" : "700",
+    "transformPx" : false,
+    "app-plus" : {
+        "usingComponents" : true,
+        "nvueStyleCompiler" : "uni-app",
+        "compilerVersion" : 3,
+        "splashscreen" : {
+            "alwaysShowBeforeRender" : true,
+            "waiting" : true,
+            "autoclose" : true,
+            "delay" : 0
+        },
+        "modules" : {},
+        "distribute" : {
+            "android" : {
+                "permissions" : [ "<uses-permission android:name=\"android.permission.INTERNET\"/>" ],
+                "abiFilters" : [ "armeabi-v7a", "arm64-v8a" ],
+                "minSdkVersion" : 23,
+                "targetSdkVersion" : 34,
+                "usesCleartextTraffic" : false
+            },
+            "icons" : {
+                "android" : {
+                    "mdpi" : "static/icon-mdpi.png",
+                    "hdpi" : "static/icon-hdpi.png",
+                    "xhdpi" : "static/icon-xhdpi.png",
+                    "xxhdpi" : "static/icon-xxhdpi.png",
+                    "xxxhdpi" : "static/icon-xxxhdpi.png"
+                }
+            },
+            "apple" : {},
+            "splashscreen" : {
+                "androidStyle" : "default",
+                "android" : {
+                    "hdpi" : "static/splash-hdpi.png",
+                    "xhdpi" : "static/splash-xhdpi.png",
+                    "xxhdpi" : "static/splash-xxhdpi.png"
+                }
+            },
+            "ios" : {
+                "dSYMs" : false
+            }
+        },
+        "screenOrientation" : [ "portrait-primary" ],
+        "statusbar" : {
+            "style" : "dark"
         }
-      },
-      "apple": {},
-      "splashscreen": {
-        "androidStyle": "default",
-        "android": {
-          "hdpi": "static/splash-hdpi.png",
-          "xhdpi": "static/splash-xhdpi.png",
-          "xxhdpi": "static/splash-xxhdpi.png"
+    },
+    "h5" : {
+        "title" : "校园食集",
+        "router" : {
+            "mode" : "hash",
+            "base" : "./"
+        },
+        "domain" : "",
+        "devServer" : {
+            "https" : false,
+            "port" : 5174
         }
-      },
-      "ios": {
-        "dSYMs": false
-      }
     },
-    "screenOrientation": [
-      "portrait-primary"
-    ],
-    "statusbar": {
-      "style": "dark"
-    }
-  },
-  "h5": {
-    "title": "校园美食地图",
-    "router": {
-      "mode": "hash",
-      "base": "./"
-    },
-    "domain": "",
-    "devServer": {
-      "https": false,
-      "port": 5174
-    }
-  },
-  "vueVersion": "3"
+    "vueVersion" : "3"
 }

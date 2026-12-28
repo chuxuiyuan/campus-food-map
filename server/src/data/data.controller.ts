@@ -1,3 +1,4 @@
+import { Roles } from '../common/decorators/roles.decorator';
 import {
   Body,
   Controller,
@@ -33,6 +34,7 @@ export class ImportShopsDto {
 
 @ApiTags('admin-data')
 @ApiBearerAuth()
+@Roles('admin', 'super_admin')
 @Controller('admin/data')
 export class DataController {
   constructor(

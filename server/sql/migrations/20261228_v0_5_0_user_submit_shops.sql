@@ -1,4 +1,4 @@
--- 校园美食地图 v0.5.0 · 正式数据库迁移 SQL
+-- 校园食集（Campus Eats） v0.5.0 · 正式数据库迁移 SQL
 -- 适用：v0.4.0 已初始化的 PostgreSQL 14+ / Supabase 数据库（可重复执行）
 -- 内容：
 --   1. shops 表新增 source（admin 管理员新增 / user 用户端提交，默认 admin）。

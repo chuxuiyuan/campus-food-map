@@ -76,6 +76,14 @@
               </template>
             </el-table-column>
 
+            <el-table-column label="提交用户" width="112">
+              <template #default="{ row }">
+                <span class="submitter-cell">
+                  {{ row.submitter?.nickname || (row.source === 'user' ? '普通用户' : '—') }}
+                </span>
+              </template>
+            </el-table-column>
+
             <el-table-column label="状态" width="92">
               <template #default="{ row }">
                 <span class="status-tag" :class="`status-tag--${row.status}`">{{ statusLabel(row.status) }}</span>
@@ -638,5 +646,14 @@ onMounted(load)
   justify-content: flex-end;
   gap: 10px;
   padding-top: 8px;
+}
+.submitter-cell {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cf-ink-2);
+  font-size: 13px;
 }
 </style>

@@ -14,7 +14,7 @@ import { Shop } from '../../shops/entities/shop.entity';
  * 同一设备（device_id）对同一店铺（shop_id）每天（vote_date，按 Asia/Shanghai 自然日）只能投 1 票；
  * 取消投票会删除当天记录，可重新投票。
  */
-@Entity('votes')
+@Entity('shop_votes')
 @Unique('uq_vote_shop_device_date', ['shopId', 'deviceId', 'voteDate'])
 export class Vote {
   @PrimaryGeneratedColumn()

@@ -1,3 +1,4 @@
+import { Roles } from '../common/decorators/roles.decorator';
 import {
   Body,
   Controller,
@@ -18,6 +19,7 @@ import { UpdateReviewStatusDto } from './dto/update-review-status.dto';
 
 @ApiTags('评价与投票管理')
 @ApiBearerAuth()
+@Roles('admin', 'super_admin')
 @Controller('admin')
 export class AdminCommunityController {
   constructor(private readonly communityService: CommunityService) {}

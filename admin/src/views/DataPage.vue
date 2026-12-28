@@ -98,7 +98,7 @@
               </div>
               <div class="sys-row">
                 <dt>当前账号</dt>
-                <dd>{{ auth.admin?.username || '—' }}</dd>
+                <dd>{{ auth.admin?.nickname || auth.admin?.email || '—' }}</dd>
               </div>
               <div class="sys-row">
                 <dt>账号角色</dt>

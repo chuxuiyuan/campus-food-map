@@ -1,9 +1,15 @@
 {
   "pages": [
     {
+      "path": "pages/login/index",
+      "style": {
+        "navigationBarTitleText": "登录注册"
+      }
+    },
+    {
       "path": "pages/index/index",
       "style": {
-        "navigationBarTitleText": "校园美食地图",
+        "navigationBarTitleText": "校园食集",
         "enablePullDownRefresh": true,
         "backgroundTextStyle": "dark"
       }
@@ -29,7 +35,7 @@
     {
       "path": "pages/rankings/index",
       "style": {
-        "navigationBarTitleText": "校园榜单",
+        "navigationBarTitleText": "全部榜单",
         "enablePullDownRefresh": true,
         "onReachBottomDistance": 80,
         "backgroundTextStyle": "dark"
@@ -44,16 +50,79 @@
       }
     },
     {
+      "path": "pages/community/index",
+      "style": {
+        "navigationBarTitleText": "校园食集 · 社区",
+        "enablePullDownRefresh": true,
+        "onReachBottomDistance": 100,
+        "backgroundTextStyle": "dark",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
+      "path": "pages/community/detail",
+      "style": {
+        "navigationBarTitleText": "帖子详情",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
+      "path": "pages/community/create",
+      "style": {
+        "navigationBarTitleText": "发布帖子",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
+      "path": "pages/community/my-posts",
+      "style": {
+        "navigationBarTitleText": "我的帖子",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
+      "path": "pages/votes/index",
+      "style": {
+        "navigationBarTitleText": "投票",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark"
+      }
+    },
+    {
+      "path": "pages/votes/detail",
+      "style": {
+        "navigationBarTitleText": "投票详情"
+      }
+    },
+    {
       "path": "pages/settings/settings",
       "style": {
         "navigationBarTitleText": "设置"
+      }
+    },
+    {
+      "path": "pages/register/index",
+      "style": {
+        "navigationBarTitleText": "注册账号"
+      }
+    },
+    {
+      "path": "pages/profile/index",
+      "style": {
+        "navigationBarTitleText": "个人中心"
+      }
+    },
+    {
+      "path": "pages/my-submissions/index",
+      "style": {
+        "navigationBarTitleText": "我的提交"
       }
     }
   ],
   "globalStyle": {
     "navigationStyle": "custom",
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "校园美食地图",
+    "navigationBarTitleText": "校园食集",
     "navigationBarBackgroundColor": "#F6F1E7",
     "backgroundColor": "#F6F1E7",
     "backgroundColorTop": "#F6F1E7",

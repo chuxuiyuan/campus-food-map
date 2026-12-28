@@ -1,4 +1,5 @@
 import { API_BASE_KEY, DEFAULT_API_BASE, API_TIMEOUT } from '../utils/constants.js'
+import { clearSession, getSession, saveSession } from '../utils/session.js'
 
 /** 读取构建期环境变量 VITE_API_BASE_URL（来自 .env.development / .env.production / .env.local） */
 export function getEnvApiBase() {
@@ -30,6 +31,8 @@ function isProductionBuild() {
 export function normalizeApiBase(raw) {
   let value = String(raw || '').trim().replace(/\/+$/, '')
   if (!value) return ''
+  // 仅本地开发代理使用相对路径（如 /api）；正式构建会在 getApiBase 中过滤非 HTTPS 地址
+  if (value.startsWith('/')) return value || '/api'
   if (!/^https?:\/\//i.test(value)) {
     const host = value.split(/[/:]/)[0]
     value = `${isPrivateHost(host) ? 'http' : 'https'}://${value}`
@@ -111,12 +114,53 @@ function noApiBaseError() {
   return error
 }
 
-/**
- * 通用请求：解包统一响应 { code, message, data }
- * 成功 resolve data；业务失败、网络异常或未配置接口地址时 reject Error
- */
-export function request(path, options = {}) {
-  const { method = 'GET', data, timeout = API_TIMEOUT } = options
+function authHeader(skipAuth) {
+  const header = { Accept: 'application/json' }
+  if (skipAuth) return header
+  const session = getSession()
+  if (session && session.accessToken) {
+    header.Authorization = `Bearer ${session.accessToken}`
+  }
+  return header
+}
+
+/** 用 refreshToken 换取新会话（直接走 uni.request，避免与 request 递归） */
+function refreshSession(base, refreshToken) {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: `${base}/auth/refresh`,
+      method: 'POST',
+      data: { refreshToken },
+      timeout: API_TIMEOUT,
+      header: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      success: (res) => {
+        const body = res.data
+        if (body && typeof body === 'object' && body.code === 0 && body.data?.session?.accessToken) {
+          saveSession(body.data)
+          resolve(body.data.session)
+          return
+        }
+        const error = new Error((body && body.message) || '登录已过期，请重新登录')
+        error.statusCode = res.statusCode
+        reject(error)
+      },
+      fail: () => {
+        const error = new Error('网络异常，无法刷新登录状态')
+        error.network = true
+        reject(error)
+      }
+    })
+  })
+}
+
+function performRequest(path, options, retried) {
+  const {
+    method = 'GET',
+    data,
+    timeout = API_TIMEOUT,
+    skipAuth = false,
+    skipAuthRefresh = false
+  } = options
   const base = getApiBase()
   if (!base) return Promise.reject(noApiBaseError())
   const url = `${base}${String(path).startsWith('/') ? path : `/${path}`}`
@@ -127,16 +171,39 @@ export function request(path, options = {}) {
       method,
       data: method === 'GET' ? cleanQuery(data) : data,
       timeout,
-      header: { Accept: 'application/json' },
-      success: (res) => {
+      header: authHeader(skipAuth),
+      success: async (res) => {
         const body = res.data
         if (body && typeof body === 'object' && body.code === 0) {
           resolve(body.data)
           return
         }
         const message = (body && body.message) || `请求失败（HTTP ${res.statusCode}）`
+
+        // access token 过期：使用 refreshToken 自动续期并重放一次请求
+        if (res.statusCode === 401 && !skipAuthRefresh && !retried) {
+          const session = getSession()
+          if (session && session.refreshToken) {
+            try {
+              await refreshSession(base, session.refreshToken)
+              performRequest(path, options, true).then(resolve).catch(reject)
+              return
+            } catch (refreshError) {
+              if (refreshError && (refreshError.statusCode === 400 || refreshError.statusCode === 401)) {
+                clearSession()
+              }
+              const error = new Error('登录已过期，请重新登录')
+              error.statusCode = 401
+              error.code = 401
+              reject(error)
+              return
+            }
+          }
+        }
+
         const error = new Error(message)
         error.statusCode = res.statusCode
+        error.code = (body && body.code) || res.statusCode
         reject(error)
       },
       fail: (err) => {
@@ -152,6 +219,15 @@ export function request(path, options = {}) {
   })
 }
 
+/**
+ * 通用请求：解包统一响应 { code, message, data }
+ * 成功 resolve data；业务失败、网络异常或未配置接口地址时 reject Error。
+ * 已登录时自动附带 Supabase access token，401 时自动用 refreshToken 续期重试一次。
+ */
+export function request(path, options = {}) {
+  return performRequest(path, options, false)
+}
+
 export function get(path, data) {
   return request(path, { method: 'GET', data })
 }
@@ -164,13 +240,14 @@ export function upload(path, filePath, name = 'file') {
   const base = getApiBase()
   if (!base) return Promise.reject(noApiBaseError())
   const url = `${base}${String(path).startsWith('/') ? path : `/${path}`}`
+  const header = authHeader(false)
 
   return new Promise((resolve, reject) => {
     uni.uploadFile({
       url,
       filePath,
       name,
-      header: { Accept: 'application/json' },
+      header,
       success: (res) => {
         let body = res.data
         try {

@@ -51,6 +51,12 @@ const routes = [
         meta: { title: '评价与投票', requiresAuth: true }
       },
       {
+        path: 'moderation',
+        name: 'moderation',
+        component: () => import('../views/Moderation.vue'),
+        meta: { title: '社区管理', requiresAuth: true }
+      },
+      {
         path: 'categories',
         name: 'categories',
         component: () => import('../views/Categories.vue'),
@@ -67,6 +73,12 @@ const routes = [
         name: 'password',
         component: () => import('../views/Password.vue'),
         meta: { title: '修改密码', requiresAuth: true }
+      },
+      {
+        path: 'admin-info',
+        name: 'adminInfo',
+        component: () => import('../views/AdminInfo.vue'),
+        meta: { title: '管理员信息', requiresAuth: true }
       }
     ]
   },
@@ -82,8 +94,8 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
   document.title = to.meta.title
-    ? `${to.meta.title} · 校园美食地图管理后台`
-    : '校园美食地图 · 管理后台'
+    ? `${to.meta.title} · 校园食集（Campus Eats）管理后台`
+    : '校园食集（Campus Eats） · 管理后台'
 
   if (to.meta.public) {
     if (auth.token && to.path === '/login') return '/dashboard'

@@ -1,42 +1,72 @@
 import {
+  CanActivate,
   ExecutionContext,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { AuthGuard } from '@nestjs/passport';
+import { SupabaseTokenService } from '../../auth/supabase-token.service';
+import { ProfilesService } from '../../profiles/profiles.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
-/** 全局 JWT 守卫：除 @Public() 标记的接口外全部要求 Bearer Token */
+/**
+ * 全局鉴权守卫：除 @Public() 标记的接口外，全部校验 Supabase Auth 签发的 Bearer Token；
+ * 校验通过后按 profiles 表加载当前用户与角色（管理员角色不取自客户端，也不取自 JWT 自定义字段）。
+ */
 @Injectable()
-export class JwtAuthGuard extends AuthGuard('jwt') {
-  constructor(private readonly reflector: Reflector) {
-    super();
-  }
+export class JwtAuthGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly tokenService: SupabaseTokenService,
+    private readonly profilesService: ProfilesService,
+  ) {}
 
-  canActivate(context: ExecutionContext) {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
-    if (isPublic) return true;
-    return super.canActivate(context);
+    const request = context.switchToHttp().getRequest();
+    const header = String(request.headers?.authorization || '');
+    const matched = /^Bearer\s+(.+)$/i.exec(header.trim());
+    const token = matched ? matched[1].trim() : '';
+
+    // 公开接口：游客可访问；若携带了有效 token，仍解析当前用户，便于返回 likedByMe / hasVoted 等个性化字段
+    if (isPublic) {
+      if (token) {
+        try {
+          await this.attachUser(request, token);
+        } catch {
+          // 公开接口忽略无效 token，按游客处理
+        }
+      }
+      return true;
+    }
+
+    if (!token) {
+      throw new UnauthorizedException('请先登录');
+    }
+
+    await this.attachUser(request, token);
+    return true;
   }
 
-  handleRequest(err: any, user: any, info: any) {
-    if (info?.name === 'TokenExpiredError') {
-      throw new UnauthorizedException('登录已过期，请重新登录');
-    }
-    if (
-      info?.name === 'JsonWebTokenError' ||
-      info?.name === 'NotBeforeError' ||
-      info?.message === 'No auth token'
-    ) {
-      throw new UnauthorizedException('登录凭证无效或未登录，请重新登录');
-    }
-    if (err || !user) {
-      throw err || new UnauthorizedException('未登录或登录已过期');
-    }
-    return user;
+  private async attachUser(request: any, token: string) {
+    const payload = await this.tokenService.verifyAccessToken(token);
+    const profile = await this.profilesService.ensureProfile({
+      id: payload.sub,
+      email: payload.email || '',
+      nickname: payload.user_metadata?.nickname || '',
+      avatarUrl: payload.user_metadata?.avatar_url || '',
+    });
+
+    request.accessToken = token;
+    request.user = {
+      id: profile.id,
+      email: payload.email || '',
+      nickname: profile.nickname,
+      avatarUrl: profile.avatarUrl,
+      role: profile.role,
+    };
   }
 }

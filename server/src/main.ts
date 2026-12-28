@@ -9,6 +9,7 @@ import { mkdirSync } from 'fs';
 import { resolve } from 'path';
 import { AppModule } from './app.module';
 import { buildHealthPayload } from './app.controller';
+import { assertSupabaseConfigForProduction } from './common/config/supabase';
 import { formatFileSize, resolveMaxFileSize } from './upload/upload.config';
 
 async function bootstrap() {
@@ -18,20 +19,9 @@ async function bootstrap() {
   const isProduction = process.env.NODE_ENV === 'production';
   const port = Number(config.get<string>('PORT') || process.env.PORT) || 3000;
 
-  // 生产环境强制要求配置足够强度的 JWT_SECRET，避免使用示例密钥上线
-  const jwtSecret = (
-    process.env.JWT_SECRET ||
-    config.get<string>('JWT_SECRET') ||
-    ''
-  ).trim();
-  if (
-    isProduction &&
-    (jwtSecret.length < 32 ||
-      /^(please-change|change-me|changeme|replace-with|change-this)/i.test(jwtSecret))
-  ) {
-    throw new Error(
-      '生产环境必须配置 JWT_SECRET：至少 32 位随机字符串（可用 openssl rand -hex 32 生成），不能使用示例值',
-    );
+  // 生产环境强制要求配置 HTTPS 的 Supabase 项目地址与 anon key（Supabase Auth）
+  if (isProduction) {
+    assertSupabaseConfigForProduction(config);
   }
 
   // Render 等平台位于反向代理之后，开启后限流可以按真实客户端 IP 统计
@@ -121,11 +111,11 @@ async function bootstrap() {
       : !isProduction;
   if (swaggerEnabled) {
     const swaggerConfig = new DocumentBuilder()
-      .setTitle('校园美食地图 API')
+      .setTitle('校园食集（Campus Eats） API')
       .setDescription(
-        'v0.5.0：公开接口（只读取已通过审核店铺、启用分类、已发布榜单、店铺评价与投票）、用户上传店铺提交、我的提交记录、管理员认证（JWT）、店铺审核、榜单管理与评价投票管理接口。点击右上角 Authorize 输入 Bearer Token 后即可调试管理接口。',
+        'v0.7.0：登录优先启动、社区帖子 / 评论 / 点赞 / 投票 / 举报、管理员社区内容管理；保留游客浏览公开店铺、榜单、帖子与评论，以及 Supabase Auth 账号、店铺审核、榜单管理与云端收藏能力。点击右上角 Authorize 输入 Supabase access token 后即可调试需登录接口。',
       )
-      .setVersion('0.5.0')
+      .setVersion('0.7.0')
       .addBearerAuth(
         { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
         'bearer',

@@ -1,9 +1,9 @@
-# 校园美食地图 · REST API 清单（v0.5.0）
+# 校园食集（Campus Eats） · REST API 清单（v0.7.0）
 
 > 基础前缀：`/api`　|　文档：Swagger UI `/api/docs`（旧 `/docs` 302 跳转；OpenAPI JSON `/api/docs-json`）；是否开放由 `SWAGGER_ENABLED` 控制，非生产默认开启、生产默认关闭
-> 健康检查：`GET /health`（根路径，云平台探活）返回 `{ status: 'ok', service, version, time }`；`GET /api/health` 返回统一响应 `{ code, message, data }`，`data` 内含 `{ status, service, version, time }`；v0.5.0 起 `version` 为 `"0.5.0"`
+> 健康检查：`GET /health`（根路径，云平台探活）返回 `{ status: 'ok', service, version, time }`；`GET /api/health` 返回统一响应 `{ code, message, data }`，`data` 内含 `{ status, service, version, time }`；v0.7.0 起 `version` 为 `"0.7.0"`
 > 接口测试顺序与完整 curl 示例：[`docs/api-testing.md`](./api-testing.md)
-> 鉴权：JWT Bearer（`Authorization: Bearer <token>`），`JWT_EXPIRES_IN=7d`
+> 鉴权（v0.6.0，方案 A）：用户与管理员统一使用 **Supabase Auth** 邮箱密码登录，接口使用 `Authorization: Bearer <Supabase access token>`；后端校验 Supabase JWT（HS256 密钥或 JWKS 非对称公钥）并按 `profiles.role` 判断管理员角色
 > 字段校验：`class-validator` DTO（`whitelist: true`、`forbidNonWhitelisted: true`，传入未声明字段直接 400）
 > 数据库结构、审核状态机、评价与投票表结构与迁移 SQL：[`docs/database.md`](./database.md)
 
@@ -46,7 +46,7 @@
 
 - 时间：ISO 8601（`2026-12-28T00:00:00.000Z`）
 - `price` / `rating`：响应为 `number`（TypeORM `numeric` 字符串转数字）
-- 管理端写操作不返回 `password_hash`；任何接口均不返回密码哈希、`JWT_SECRET`、堆栈信息
+- 管理端写操作不返回密码哈希；任何接口均不返回密码哈希、Supabase `anon / service_role` key、`SUPABASE_JWT_SECRET`、堆栈信息
 
 ### 4. 状态枚举
 
@@ -262,7 +262,9 @@
 }
 ```
 
-### POST `/api/shops/:id/reviews`
+### POST `/api/shops/:id/reviews`（需登录，v0.7.0 起）
+
+> v0.7.0 起「评论 / 投票 / 收藏」均需登录，未登录调用返回 401；公开读取评价列表仍无需 Token。
 
 请求体：
 
@@ -286,7 +288,7 @@
 - 同一 `deviceId` 对同一店铺每天（Asia/Shanghai 自然日）只能提交 1 条评价，重复返回 `400 {"code":400,"message":"今天已经评价过这家店铺了，明天再来吧","data":null}`
 - 校验失败（缺字段、字段类型错误、评分越界、内容为空或超长、传入未声明字段如 `status`）返回 400；成功返回创建后的公开评价对象（`reply` 为空字符串、`repliedAt` 为 `null`），默认状态 `published` 立即展示
 
-### POST `/api/shops/:id/vote`
+### POST `/api/shops/:id/vote`（需登录，v0.7.0 起）
 
 请求体：
 
@@ -307,19 +309,18 @@
 }
 ```
 
-### DELETE `/api/shops/:id/vote?deviceId=...`
+### DELETE `/api/shops/:id/vote?deviceId=...`（需登录，v0.7.0 起）
 
 - `deviceId` 通过 query 传入（必填，格式同上）；仅取消**当天**对该店铺的投票
 - 未投过票 / 已取消 → `404 {"code":404,"message":"今天还没有为这家店铺投票","data":null}`
 - 成功返回 `{ shopId, voteCount, todayVoteCount, hasVotedToday: false }`；取消后可重新投票
 
-### POST `/api/shops`（用户端上传店铺）
+### POST `/api/shops`（用户端上传店铺，需登录）
 
-无需登录。提交的新店铺**固定为 `pending`（待审核）**，不会出现在任何公开接口；`source` 记为 `user`。
+需携带 `Authorization: Bearer <Supabase access token>`（未登录 401）。提交的新店铺**固定为 `pending`（待审核）**，不会出现在任何公开接口；`source` 记为 `user`，`submitted_by` 记录当前登录用户 ID，管理员可在后台看到提交用户昵称。
 
 | 字段 | 类型 | 必填 | 校验 |
 |---|---|---|---|
-| `deviceId` | string | 是 | 匿名设备标识，`^[A-Za-z0-9_-]{8,64}$`；用于频率限制与「我的提交记录」 |
 | `name` | string | 是 | 店铺名称，1–100 字符 |
 | `categoryId` | int | 是 | 分类 ID，必须是 `active` 分类，否则 400 |
 | `location` | string | 是 | 位置，1–200 字符 |
@@ -328,8 +329,8 @@
 | `description` | string | 否 | 简介，≤ 500 字符 |
 | `imageUrl` | string | 否 | 封面图片地址，须以 `https://`、`http://` 或 `/uploads/` 开头，≤ 500 字符 |
 
-- 防刷：同一 `deviceId` 10 分钟内最多提交 5 次，超出返回 `429 {"code":429,"message":"提交过于频繁，请稍后再试","data":null}`；每次成功提交写服务端日志（店铺 ID、名称、脱敏设备标识、IP、状态）。
-- 传入 `status` / `rating` / `source` 等未声明字段 → `400`（全局 `ValidationPipe` 开启 `forbidNonWhitelisted`），用户无法自行绕过审核上架。
+- 防刷：同一登录用户 10 分钟内最多提交 5 次，超出返回 `429 {"code":429,"message":"提交过于频繁，请稍后再试","data":null}`；每次成功提交写服务端日志（店铺 ID、名称、脱敏用户 ID、IP、状态）。
+- 传入 `status` / `rating` / `source` / `submittedBy` / `reviewNote` 等未声明字段 → `400`（全局 `ValidationPipe` 开启 `forbidNonWhitelisted`），用户无法自行绕过审核上架。
 - 成功响应（HTTP 201）：
 
 ```json
@@ -347,59 +348,136 @@
 }
 ```
 
-### GET `/api/shops/my-submissions?deviceId=...`（我的提交记录）
+### GET `/api/shops/my-submissions`（我的提交记录，需登录）
 
-按设备标识返回该设备提交的店铺（按提交时间倒序，支持 `page` / `pageSize`，最大 50）。响应 `list` 中每项包含 `id / name / category / location / price / businessHours / description / imageUrl / status / reviewNote / reviewedAt / createdAt / updatedAt`：
+需携带 Supabase access token；按当前登录用户返回本人提交的店铺（按提交时间倒序，支持 `page` / `pageSize`，最大 50），未登录 401。响应 `list` 中每项包含：
+
+`id / name / category / location / price / businessHours / description / imageUrl / status / reviewNote / reviewedAt / reviews[] / createdAt / updatedAt`
 
 - `status`：`pending` 待审核、`published` 已通过、`rejected` 已驳回、`offline` 已下架
-- `reviewNote`：**仅 `rejected` 时**返回驳回原因（管理员填写），其余状态返回空字符串
-- 响应不包含 `deviceId` 原始值，也不包含审核人等内部字段
-- `deviceId` 格式非法 → `400`
+- `reviewNote`：**仅 `rejected` 时**返回最新驳回原因，其余状态返回空字符串
+- `reviews[]`：来自 `shop_reviews` 表的审核记录，每项为 `{ id, status: 'approved' | 'rejected', reason, createdAt }`（最新在前）
+- 用户只能看到自己的提交，响应不返回其他用户信息与审核人内部字段
 
 ### POST `/api/upload/public`（用户端上传图片）
 
 无需登录，供「上传店铺」页面上传封面；参数、限制与 `POST /api/upload` 完全一致（`multipart/form-data`、字段名 `file`、jpg/jpeg/png/webp、单张 ≤ 5MB）。同一 IP 10 分钟内最多上传 10 张，超出返回 `429`。
 
-## 三、认证接口
+## 三、账号与用户接口（Supabase Auth，方案 A）
+
+> 用户与管理员统一使用 Supabase Auth 邮箱 + 密码；账号与密码由 Supabase Auth 管理，NestJS 仅做代理与 JWT 校验，并把登录会话写入 `profiles` 表。管理员**不开放注册**，角色仅由数据库 `profiles.role` 配置（`user` / `admin` / `super_admin`，默认 `user`）。
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| POST | `/api/auth/login` | 公开 | 账号密码登录，返回 `{ token, admin }` |
-| GET | `/api/auth/profile` | JWT | 当前登录管理员信息 |
-| POST | `/api/auth/change-password` | JWT | 修改密码（校验原密码） |
+| POST | `/api/auth/register` | 公开 | 邮箱密码注册普通用户；角色固定 `user` |
+| POST | `/api/auth/login` | 公开 | 邮箱密码登录（用户与管理员共用），返回 Supabase 会话与 `profiles` 用户 |
+| POST | `/api/auth/refresh` | 公开 | 使用 `refreshToken` 刷新会话 |
+| POST | `/api/auth/logout` | 登录 | 撤销 Supabase 云端会话 |
+| GET | `/api/auth/profile` | 登录 | 当前用户资料（昵称、头像、角色、邮箱） |
+| PATCH | `/api/auth/profile` | 登录 | 修改昵称 / 头像（不能修改角色） |
+| POST | `/api/auth/change-password` | 登录 | 校验原密码后由 Supabase Auth 更新密码 |
+| GET | `/api/favorites` | 登录 | 我的云端收藏：`{ shopIds, list, total }`（`list` 只含仍已上架店铺） |
+| PUT | `/api/favorites/sync` | 登录 | 把本地收藏 ID 并入云端（不删除云端已有收藏），返回合并后列表 |
+| POST | `/api/favorites` | 登录 | 收藏店铺 `{ shopId }`（仅允许已上架且分类 active，幂等） |
+| DELETE | `/api/favorites/:shopId` | 登录 | 取消收藏（幂等） |
 
-### POST `/api/auth/login`
+### POST `/api/auth/register`
 
 ```json
-{ "username": "admin", "password": "your-admin-password" }
+{ "email": "student@campus.edu", "password": "Campus1234", "nickname": "爱吃面的同学" }
 ```
 
-成功：
+- `email` 合法邮箱；`password` 8–64 位且同时包含字母与数字；`nickname` 选填 1–20 字符，**未填写时默认使用邮箱前缀（最多 20 字）作为昵称**，注册后可在个人资料中修改。
+- 成功（HTTP 200，Supabase 未开启邮箱验证时）：
 
 ```json
 {
   "code": 0,
   "message": "ok",
   "data": {
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "admin": { "id": 1, "username": "admin", "role": "super_admin" }
+    "requiresEmailConfirmation": false,
+    "session": {
+      "accessToken": "eyJhbGciOi...",
+      "refreshToken": "v1.Mr...",
+      "expiresIn": 3600,
+      "expiresAt": 1798433812000,
+      "tokenType": "bearer"
+    },
+    "user": {
+      "id": "uuid",
+      "nickname": "爱吃面的同学",
+      "avatarUrl": "",
+      "role": "user",
+      "email": "student@campus.edu",
+      "createdAt": "2026-12-28T04:00:00.000Z",
+      "updatedAt": "2026-12-28T04:00:00.000Z"
+    }
   }
 }
 ```
 
-失败：`401 {"code":401,"message":"用户名或密码错误","data":null}`（不区分账号不存在与密码错误）。
+- 若 Supabase 项目开启邮箱验证：返回 `{ "requiresEmailConfirmation": true, "email": "...", "message": "注册成功，请前往邮箱完成验证后登录" }`，前端提示前往邮箱验证。
+- 错误：邮箱已注册 409「该邮箱已注册，请直接登录」；密码强度不足 400；触发限流 429（10 次/分钟）。
+
+### POST `/api/auth/login`
+
+```json
+{ "email": "student@campus.edu", "password": "Campus1234" }
+```
+
+- 成功返回结构同注册（`session` + `user`，`user.role` 来自 `profiles`）。
+- 失败：`401 {"code":401,"message":"邮箱或密码错误","data":null}`；邮箱未验证 401；超过 10 次/分钟返回 429。
+- 管理员与普通用户使用同一登录接口，管理后台登录后前端与后端两次校验 `role`：`admin / super_admin` 进入管理后台；普通用户登录管理后台会被拒绝并跳转用户端；普通用户访问 `/api/admin/**` 返回 403，未登录返回 401。管理员不开放注册，角色仅由数据库 `profiles.role` 配置。
+
+### POST `/api/auth/refresh`
+
+```json
+{ "refreshToken": "v1.Mr..." }
+```
+
+成功返回新的 `session` + `user`；`refreshToken` 失效返回 401「登录已过期，请重新登录」。
+
+### POST `/api/auth/logout`
+
+需登录。调用 Supabase Auth 注销当前云端会话（撤销 refresh token），返回 `{ "loggedOut": true }`；客户端同时清理本地会话，但保留本地收藏缓存。
+
+### GET / PATCH `/api/auth/profile`
+
+- GET 返回 `{ id, nickname, avatarUrl, role, email, createdAt, updatedAt }`。
+- PATCH 请求体可传 `{ "nickname": "新昵称", "avatarUrl": "https://..." }`（至少一项；昵称 1–20 字符，头像需以 `https://`、`http://` 或 `/uploads/` 开头，≤ 500 字符）。
+- 普通用户只能查看与修改自己的资料；`role` 不在可修改字段内（DTO 白名单 + 数据库列权限 + RLS 三重约束）。
 
 ### POST `/api/auth/change-password`
 
 ```json
-{ "oldPassword": "your-current-password", "newPassword": "NewPassword123" }
+{ "oldPassword": "Campus1234", "newPassword": "NewCampus5678" }
 ```
 
-- 新密码至少 8 位、包含字母与数字；成功后旧 Token 仍可用至过期，建议前端跳回登录页重新登录。
+通过重新校验原密码确认身份，再调用 Supabase Auth 更新密码并注销旧会话；成功后客户端应清理本地会话并重新登录。
 
-## 四、管理接口（全部 JWT，`Authorization: Bearer <token>`）
+### 收藏接口说明
 
-全局 `JwtAuthGuard` + `RolesGuard`；缺失/失效/伪造 Token → 401；需要 `super_admin` 的接口（分类删除）普通 `admin` → 403。所有管理接口（含审核与榜单接口）均要求 JWT，公开接口不暴露任何管理能力。
+- 所有收藏接口均需登录；普通用户只能读写自己的 `favorites` 记录（后端按当前用户 ID 过滤，数据库 RLS 同步约束）。
+- `GET /api/favorites` 响应示例：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "shopIds": [15, 3],
+    "list": [{ "id": 15, "name": "已上架店铺", "isFavorite": true, "status": "published" }],
+    "total": 2
+  }
+}
+```
+
+- 用户端本地 `campus_food_favorites` 缓存继续保留：登录后拉取云端覆盖本地；首次登录云端为空而本地有收藏时通过 `PUT /api/favorites/sync` 并入云端；离线操作先更新本地并标记 dirty，联网后自动并入云端。
+- 收藏不存在的店铺或未上架店铺返回 404「店铺不存在或已下架」。
+
+## 四、管理接口（全部需登录且校验管理员角色）
+
+全局 `JwtAuthGuard` 校验 Supabase access token（缺失/失效/伪造 → 401）；`RolesGuard` 校验当前用户的 `profiles.role` 必须为 `admin` 或 `super_admin`（普通用户 → 403），所有 `/admin/**` 路径默认要求管理员角色，`@Roles(...)` 显式标注在管理控制器上；分类删除等接口仅 `super_admin`。管理后台不开放管理员注册，管理员角色由数据库 `profiles.role` 配置。审核通过 / 驳回会在同一事务内写入 `shop_reviews` 审核记录，管理端店铺响应增加 `submittedBy / submitter / reviewedByName / reviewHistory` 字段。
 
 ### 1. 数据概览
 
@@ -782,14 +860,120 @@
 ### 8. Swagger 与 CORS
 
 - `/api/docs`：Swagger UI（Bearer 认证已配置，可右上角 Authorize 填 Token 直接调试管理接口）；旧 `/docs` 302 跳转
-- `/api/docs-json`：OpenAPI 3 JSON（`version: 0.4.0`）
+- `/api/docs-json`：OpenAPI 3 JSON（`version: 0.7.0`）
 - 开关：`SWAGGER_ENABLED=true|false`；未设置时非生产开启、生产关闭（生产未显式开启时 `/api/docs` 返回 404）
 - 生产环境（`NODE_ENV=production`）CORS 仅放行 `CORS_ORIGIN` 白名单中的域名（兼容旧 `CORS_ORIGINS`，`CORS_ORIGIN` 优先），忽略 `*`，不放行 `localhost` / `127.0.0.1`
 - Swagger 标签分组：`公开接口`、`auth`、`店铺管理`、`榜单管理`、`评价与投票管理`、`admin-categories`、`upload`、`admin-dashboard`、`admin-data`
 
-## 五、用户端访问策略（App / H5）
+## 五、社区、投票与举报接口（v0.7.0）
 
-1. 用户端为**原生 UniApp 页面**（首页 `pages/index/index`），不使用 `<web-view>`、不加载任何本地 `index.html`；所有数据通过 `uni.request` 请求 NestJS API。v0.3.0 新增榜单列表 `pages/rankings/index` 与榜单详情 `pages/rankings/detail`；v0.4.0 在店铺详情页 `pages/detail/detail` 新增人气投票与同学评价模块。
+所有接口返回统一响应 `{ "code": 0, "message": "ok", "data": ... }`；公开接口携带有效 Token 时会附加个性化字段（如 `likedByMe` / `myOptionId`），游客请求不带 Token 也能访问。
+
+### 帖子
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/posts?page=1&pageSize=10&keyword=` | 公开 | 帖子列表，仅 `status=published`；返回作者、点赞数、评论数、`likedByMe`、关联已上架店铺摘要、`hasVote` |
+| GET | `/api/posts/mine?page=1&pageSize=10&keyword=` | 登录 | 我的帖子（含管理员下架的 `hidden` 状态），仅返回当前用户发布 |
+| GET | `/api/posts/:id` | 公开 | 帖子详情，仅 `published` 可见，其余 404 |
+| POST | `/api/posts` | 登录 | 发布帖子，body：`{ title(1–120), content(1–5000), shopId? }`；`user_id / author_id` 取自当前登录用户，`author_name` 由后端读取 `profiles.nickname` 生成，`status` 固定 `published`；`shopId` 只能关联已上架且分类启用的店铺；前端传入 `author_name / authorName` 会被忽略；`userId / authorId` 等未授权字段返回 400；账号无昵称返回 400「请先在个人资料中完善昵称后再发帖」 |
+| PATCH | `/api/posts/:id` | 登录（仅作者） | 编辑自己的帖子，body 可含 `title / content / shopId`；`author_name` 同步刷新为当前资料昵称；非作者返回 403 |
+| DELETE | `/api/posts/:id` | 登录（仅作者） | 删除自己的帖子（级联评论 / 点赞 / 投票），返回 `{ id, deleted: true }` |
+| POST | `/api/posts/:id/like` | 登录 | 点赞（幂等），返回 `{ postId, liked: true, likeCount }` |
+| DELETE | `/api/posts/:id/like` | 登录 | 取消点赞，返回 `{ postId, liked: false, likeCount }` |
+
+### 评论
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/posts/:id/comments?page=1&pageSize=10` | 公开 | 评论列表，仅 `status=published` 且所属帖子为 `published`；按时间正序 |
+| POST | `/api/posts/:id/comments` | 登录 | 发布评论，body：`{ content(1–1000), parentId? }`；`user_id / author_id / author_name` 由后端按登录账号与 `profiles.nickname` 写入；忽略前端 `author_name / authorName`；账号无昵称返回 400「请先在个人资料中完善昵称后再评论」；第一版不实现多层评论 |
+| DELETE | `/api/comments/:id` | 登录（作者或管理员） | 删除自己的评论；管理员也可调用；非本人返回 403 |
+
+### 投票
+
+> 说明：旧版店铺人气投票表已由 `votes` 重命名为 `shop_votes`（历史数据保留），`votes / vote_options / vote_records` 用于帖子投票。
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/votes?page=1&pageSize=10&postId=` | 公开 | 投票列表（仅 `published`），含选项、票数、百分比、总票数、`hasVoted / myOptionId` |
+| GET | `/api/votes/:id` | 公开 | 投票详情与结果；未登录时 `myOptionId=null`、`hasVoted=false` |
+| POST | `/api/votes` | 登录 | 创建投票（扩展接口，支持发帖时创建），body：`{ title(1–200), options: string[] 或 {text}[]（2–10 个）, postId? }`；关联帖子时必须为自己的已发布帖子 |
+| POST | `/api/votes/:id/options/:optionId` | 登录 | 投票；`vote_records(user_id, vote_id)` 唯一约束 + 后端校验，同一用户同一投票只能投一次，重复返回 400；返回最新投票结果 |
+
+### 举报
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| POST | `/api/reports` | 登录 | 举报帖子或评论，body：`{ targetType: 'post' | 'comment', targetId, reason(1–500) }`；默认 `status=pending`，由管理员处理 |
+
+### 社区管理接口（全部需管理员角色 `admin / super_admin`）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/posts?status=&keyword=&id=&page=&pageSize=` | 帖子管理列表（含 `published / hidden`、作者、互动数、待处理举报数） |
+| DELETE | `/api/admin/posts/:id` | 删除 / 下架违规帖子（置 `hidden`，同步下架其投票并处理相关待处理举报） |
+| PATCH | `/api/admin/posts/:id/restore` | 恢复已下架帖子 |
+| GET | `/api/admin/comments?postId=&status=&keyword=&page=&pageSize=` | 评论管理列表（含所属帖子、作者、待处理举报数） |
+| DELETE | `/api/admin/comments/:id` | 隐藏违规评论并处理相关待处理举报 |
+| GET | `/api/admin/reports?status=&targetType=&page=&pageSize=` | 举报列表：举报原因、举报人、被举报内容摘要与处理状态 |
+| PATCH | `/api/admin/reports/:id` | 处理举报，body：`{ status: 'resolved' | 'rejected' }`，记录处理人与处理时间 |
+
+### 作者昵称规则（v0.7.0）
+
+- 帖子与评论响应包含 `authorId`、`authorName`、保留兼容字段 `userId`，以及 `author: { id, nickname, avatarUrl }`；`authorName` / `author.nickname` 来自当前账号 `profiles.nickname`（`author_name` 为后端生成冗余快照，显示优先取账号资料当前昵称）。
+- 前端发帖 / 评论不得传入昵称作为作者名；即使传入 `author_name / authorName` 也会被忽略；传入 `authorId / userId` 等作者字段会被 `ValidationPipe` 白名单拒绝（400）。
+- 普通用户只能编辑 / 删除自己的帖子与评论；管理员可删除违规内容（帖子 / 评论置 `hidden`，管理端保留记录）。
+
+### 社区响应示例
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "id": 1,
+    "userId": "uuid",
+    "authorId": "uuid",
+    "authorName": "同学一",
+    "title": "二食堂新窗口测评",
+    "content": "分量很足，微辣刚刚好。",
+    "shopId": 1,
+    "status": "published",
+    "author": { "id": "uuid", "nickname": "同学一", "avatarUrl": "" },
+    "likeCount": 1,
+    "commentCount": 2,
+    "likedByMe": true,
+    "shop": { "id": 1, "name": "示例店铺" },
+    "hasVote": true,
+    "createdAt": "2026-12-28T12:00:00.000Z",
+    "updatedAt": "2026-12-28T12:00:00.000Z"
+  }
+}
+```
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "id": 1,
+    "postId": 1,
+    "title": "这周去二食堂吃哪家？",
+    "totalVotes": 2,
+    "hasVoted": true,
+    "myOptionId": 2,
+    "options": [
+      { "id": 1, "text": "麻辣香锅", "count": 1, "percentage": 50 },
+      { "id": 2, "text": "黄焖鸡", "count": 1, "percentage": 50 }
+    ]
+  }
+}
+```
+
+## 六、用户端访问策略（App / H5）
+
+1. 用户端为**原生 UniApp 页面**，不使用 `<web-view>`、不加载任何本地 `index.html`；所有数据通过 `uni.request` 请求 NestJS API。v0.7.0 起 `pages.json` 首个页面为登录页 `pages/login/index`（提供登录 / 注册 / 游客登录，已登录用户自动进入首页），登录后进入首页 `pages/index/index`；v0.3.0 新增榜单列表 `pages/rankings/index` 与榜单详情 `pages/rankings/detail`；v0.4.0 在店铺详情页 `pages/detail/detail` 新增人气投票与同学评价模块；v0.7.0 新增社区 `pages/community/*`（发帖页只读展示当前账号昵称、不提供昵称输入框）与投票 `pages/votes/*`。
 2. `baseUrl` 优先级：设置页保存的接口地址 > 环境变量 `VITE_API_BASE_URL` > 未配置（不硬编码 `localhost`/`127.0.0.1`，直接回退缓存 / 示例数据）。
    - 开发环境：`app/.env.development`（由 `.env.development.example` 复制，不入库）或 `.env.local` 填写电脑局域网 IP，如 `http://192.168.1.100:3000/api`；
    - 正式环境：`app/.env.production` 或 Cloudflare Pages 环境变量填写线上后端的 HTTPS 地址（当前为 `https://campus-food-map-api-production.up.railway.app/api`）；生产构建会校验 HTTPS 且拒绝 `localhost` / `127.0.0.1`；
@@ -799,23 +983,39 @@
    - 失败（网络异常 / 超时 / 5xx / 未配置地址）：读取本地缓存并显示「离线缓存 · 最后同步 …」；无缓存时回退内置示例数据（`source='sample'`，来自 `app/src/data/sample-shops.json`）。
    - 自动同步最短间隔 60 秒；首页「刷新数据」、下拉刷新、设置页「刷新线上数据」会强制同步。
 4. 详情页按 `id` 请求 `GET /api/shops/:id`，成功后回写缓存；失败（离线 / 超时 / 404）回退缓存。
-5. 收藏仅保存在本地（`campus_food_favorites`，存店铺 id 列表），不依赖后端；店铺数据经 `campus_food_shops` 注入 `isFavorite`；随机推荐仅从当前筛选结果中抽取。
+5. 收藏本地缓存 `campus_food_favorites`（店铺 id 列表）保留；**v0.7.0 起收藏与查看我的收藏均需登录**：未登录点击收藏按钮记录当前页面并跳转登录页，登录成功后返回原页面并继续执行收藏操作；登录后自动通过 `/api/favorites` 与云端同步，离线仍读取本地缓存，离线操作标记 `campus_food_favorites_dirty` 并在联网后合并；店铺数据经 `campus_food_shops` 注入 `isFavorite`；随机推荐仅从当前筛选结果中抽取。
 6. 设置页提供：刷新线上数据、设置接口地址、导出本地收藏 JSON（`campus-food-favorites-YYYYMMDD.json`）、导入 JSON（文件 / 粘贴 / 剪贴板）、清除店铺缓存（保留收藏）、查看版本。
 7. JSON 导入合并到本地缓存并标记 `source='import'`；60 秒内首页不自动覆盖，手动刷新或超过 60 秒后的同步以线上 `published` 数据为准。
 
-### 榜单数据访问策略（v0.3.0）
+### 榜单数据访问策略（v0.3.0，v0.7.0 调整）
 
-1. 首页同步店铺时同步请求 `GET /api/rankings?page=1&pageSize=20&sortBy=sort`，写入 `campus_food_rankings` 与元信息 `campus_food_rankings_meta`（`source='api'`、`syncedAt`、`apiBase`）；首页「校园榜单」模块取其中 `sort` 最高的 3 个作为热门榜单、`createdAt` 最新的 3 个作为最新榜单，并显示「全部榜单」入口；无榜单时显示空态但可进入榜单页。
-2. 榜单列表页 `pages/rankings/index`：分页下拉刷新 / 上拉加载（`page` + `pageSize=10`），仅展示接口返回的 `published` 榜单；接口失败读取 `campus_food_rankings` 缓存并提示，无缓存时显示空态（不整页空白）。
+1. **v0.7.0 起首页不再展示「校园榜单 / 最新榜单」横向栏**，首页仅保留店铺搜索、分类筛选、店铺列表、今天吃什么、上传店铺；榜单统一在「全部榜单」页 `pages/rankings/index` 展示。
+2. 榜单列表页 `pages/rankings/index` 分页下拉刷新 / 上拉加载（`page` + `pageSize=10`），展示全部已发布榜单；顶部提供「全部榜单 / 最新榜单」两个切换项，最新榜单作为其中一项（`sortBy=latest`）展示；仅展示接口返回的 `published` 榜单；接口失败读取 `campus_food_rankings` 缓存并提示，无缓存时显示空态（不整页空白）。
 3. 榜单详情页 `pages/rankings/detail?id=<id>`：请求 `GET /api/rankings/:id`；成功写入 `campus_food_ranking_detail_<id>` 缓存（含 `syncedAt`），仅保留 `shop.status==='published'` 的条目并按 `sort` 升序展示；失败或离线读取对应缓存并标记「离线缓存」，无缓存或榜单不存在/已下线时显示空态「重新加载」。
 4. 榜单内店铺卡片展示名称、分类、位置、价格、评分与推荐理由；点击进入店铺详情 `pages/detail/detail?id=<shopId>`；店铺详情仍只展示 `published` 店铺，收藏能力不受影响。
-5. 缓存清理：设置页「清除店铺缓存」仅清除店铺相关缓存（`campus_food_shops` / `campus_food_meta` / `campus_food_categories`），保留收藏与榜单缓存；榜单缓存随成功同步自动刷新。
+5. 缓存清理：设置页「清除店铺缓存」仅清除店铺相关缓存（`campus_food_shops` / `campus_food_meta` / `campus_food_categories`），保留收藏与榜单缓存；榜单缓存随成功同步自动刷新；v0.7.0 社区帖子列表缓存 `campus_food_posts_cache_<keyword>` 在离线时回退读取。
 
-### 评价与投票数据访问策略（v0.4.0）
+### 评价与投票数据访问策略（v0.4.0 / v0.7.0 权限调整）
 
-1. 设备标识：客户端首次使用生成匿名 `deviceId`（格式 `d_<时间戳36进制><随机串>`，满足 `^[A-Za-z0-9_-]{8,64}$`），保存在本地 `campus_food_device_id`；用于服务端限制「同一设备同店每天 1 条评价、1 票」，不涉及账号登录，也不在公开接口返回。昵称仅本机保存（`campus_food_nickname`），提交评价时作为默认值。
+1. 设备标识：客户端首次使用生成匿名 `deviceId`（格式 `d_<时间戳36进制><随机串>`，满足 `^[A-Za-z0-9_-]{8,63}$`），保存在本地 `campus_food_device_id`；用于服务端限制「同一设备同店每天 1 条评价、1 票」；v0.7.0 起提交店铺评价与店铺人气投票均需登录，公开读取评价列表仍允许游客访问。昵称仅本机保存（`campus_food_nickname`），提交评价时作为默认值。
 2. 店铺详情页 `pages/detail/detail?id=<id>` 请求 `GET /api/shops/:id?deviceId=<deviceId>`，同时获取 `voteCount`、`todayVoteCount`、`reviewCount`、`reviewAvg` 与 `hasVotedToday`；断网时回退 `campus_food_shops` 缓存中的票数并展示。
 3. 人气投票：点击按钮调用 `POST /api/shops/:id/vote`，已投时调用 `DELETE /api/shops/:id/vote?deviceId=...`；成功后用返回的 `voteCount`、`todayVoteCount`、`hasVotedToday` 更新界面与店铺缓存，并在本地记录当日已投状态（`campus_food_my_votes`，按本地自然日隔离）；失败时展示服务端中文提示，若提示当日已投则自动刷新详情以服务端状态为准。
 4. 评价列表：进入详情页请求 `GET /api/shops/:id/reviews?page=1&pageSize=5`；成功写入 `campus_food_reviews_<shopId>` 缓存（含 `list`、`total`、`averageRating`、`syncedAt`）；支持「加载更多评价」分页；失败时读取缓存并提示「评价加载失败，已显示缓存」，无缓存时评价区显示失败提示与「重新加载」按钮（不影响店铺详情主体），不整页空白。
 5. 提交评价：前端校验评分 1–5、内容非空且不超过 300 字、昵称不超过 20 字；成功后清空内容并重新拉取第一页，更新平均分与总数；同一设备同店当日重复提交时展示服务端提示「今天已经评价过这家店铺了，明天再来吧」。
 6. 公开接口只返回展示中的评价与已上架店铺的数据；管理员在后台隐藏、回复或删除评价后，用户端下一次加载即同步更新。店铺被下架或重新进入审核时，其公开评价与投票接口返回 404。
+
+### 账号、提交与收藏数据访问策略（v0.6.0）
+
+1. 账号页：`pages/login/index`（邮箱 + 密码登录，支持 `redirect` 回跳）、`pages/register/index`（昵称选填、邮箱、密码 8–64 位含字母与数字、确认密码）、`pages/profile/index`（个人资料、修改昵称、我的提交 / 我的收藏 / 上传店铺 / 退出登录）、`pages/my-submissions/index`（按账号展示提交与审核记录）。设置页顶部新增账号区块，「我的」入口加入 `cf-nav`。
+2. 会话管理：`utils/session.js` 使用 `campus_food_auth_session` 保存 `accessToken / refreshToken / expiresAt / user`；`request.js` 自动附带 `Authorization: Bearer <accessToken>`，遇到 401 时用 `refreshToken` 调用 `/api/auth/refresh` 续期并重放请求一次，失败则清理会话；退出登录调用 `/api/auth/logout` 撤销云端会话并清理本地会话与提交缓存，但保留本地收藏缓存。
+3. 上传店铺：未登录点击首页「上传店铺」弹出「请先登录」提示并可跳转登录页（带 `redirect=/pages/submit-shop/index`）；提交页未登录时展示登录引导而非表单；登录后提交固定 `pending / source=user / submitted_by=当前用户`，不再传 `deviceId`。
+4. 我的提交：登录后请求 `GET /api/shops/my-submissions?page=1&pageSize=20`，仅返回当前账号提交；离线时回退本地 `campus_food_submissions` 缓存；展示 `pending / published / rejected / offline` 状态、驳回原因 `reviewNote` 与 `reviews[]` 审核记录。
+5. 收藏同步：登录后进入首页 / 收藏页 / 个人中心 / 启动时调用 `syncFavoritesFromCloud`；云端返回的已上架店铺详情会合并进本地店铺缓存以便离线查看；收藏页显示「已与云端同步 · HH:mm」或「离线模式：正在读取本机收藏缓存」。
+
+### 社区、投票与登录回跳策略（v0.7.0）
+
+1. 启动流程：`pages.json` 第一页为 `pages/login/index`；登录页提供登录、注册、游客登录，已登录用户 `onShow` 直接 `reLaunch` 首页；游客登录后清除登录暂存并进入首页；退出登录（个人中心 / 设置）清理会话后 `reLaunch` 登录页。
+2. 登录回跳：`utils/auth-guard.js` 统一处理 `requireLogin`、`getCurrentPageUrl`、`setLoginRedirect`、`setPendingAction`、`consumePendingAction`；未登录点击受限操作时保存当前页面与待续操作（如 `favorite` / `post-like` / `post-comment` / `poll-vote` / `shop-vote` / `shop-review` / `report-post` / `report-comment`），登录成功后 `redirectTo` 原页面并在目标页 `onShow` 消费待续操作；游客可浏览店铺、全部榜单、社区帖子与评论。
+3. 游客限制：评论、收藏、投票、发帖、点赞、举报、上传店铺、查看我的收藏、查看我的帖子均必须登录；前端隐藏或跳转登录不能替代后端校验，后端全局 `JwtAuthGuard` 对未标记 `@Public()` 的接口校验 Supabase JWT，管理接口额外经 `RolesGuard` 校验 `admin / super_admin`。
+4. 社区页面：`pages/community/index`（帖子列表 / 搜索 / 缓存）、`pages/community/detail`（详情 / 点赞 / 评论 / 内嵌投票 / 举报 / 作者编辑删除）、`pages/community/create`（发帖与编辑，可关联已上架店铺并顺便创建投票）、`pages/community/my-posts`（我的帖子含下架状态）；`pages/votes/index`（投票列表与创建投票）、`pages/votes/detail`（投票详情与实时结果）。
+5. 公开内容过滤：公开接口只返回 `posts.status='published'`、`post_comments.status='published'` 且所属帖子正常、`votes.status='published'`；管理员下架帖子会同步隐藏其投票与评论；列表 / 详情 / 投票响应仅返回公开所需的作者昵称、头像与聚合计数，不返回用户邮箱等敏感信息。

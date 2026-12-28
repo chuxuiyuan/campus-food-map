@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
-"""校园美食地图 v0.2 后端接口冒烟测试（无第三方依赖）。"""
-import io
+"""校园食集（Campus Eats） v0.6.0 接口端到端测试（无第三方依赖）。
+
+前置条件：
+- 后端运行在 API_BASE（默认 http://127.0.0.1:3000），已连接数据库并执行 v0.6.0 迁移；
+- 后端已配置 Supabase Auth（本地测试可用 scripts/mock-supabase-auth.mjs）；
+- 环境变量提供已配置为管理员角色的账号：
+    ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=****** npm run test:e2e
+"""
 import json
-import math
 import os
-import struct
+import random
+import string
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-import zlib
 
 BASE = os.environ.get('API_BASE', 'http://127.0.0.1:3000')
 API = BASE + '/api'
-ADMIN_USER = os.environ.get('ADMIN_USERNAME', 'admin')
-ADMIN_PASS = os.environ.get('ADMIN_PASSWORD', '')
-if not ADMIN_PASS:
-    print('缺少 ADMIN_PASSWORD：请先在后端环境变量与测试命令中设置管理员密码（不要在源码中写死）')
+ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', '').strip()
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', '')
+if not ADMIN_EMAIL or not ADMIN_PASSWORD:
+    print('缺少 ADMIN_EMAIL / ADMIN_PASSWORD：请先在数据库中将测试管理员 profiles.role 设为 admin/super_admin')
     sys.exit(2)
 
 passed = 0
@@ -32,25 +37,20 @@ def check(name, cond, detail=''):
     print(f'PASS  {name}')
 
 
-def request(method, path, body=None, token=None, raw=None, content_type=None, headers=None):
+def request(method, path, body=None, token=None):
     url = path if path.startswith('http') else API + path
     data = None
-    hdrs = dict(headers or {})
+    headers = {'Accept': 'application/json'}
     if body is not None:
         data = json.dumps(body).encode('utf-8')
-        hdrs['Content-Type'] = 'application/json'
-    elif raw is not None:
-        data = raw
-        if content_type:
-            hdrs['Content-Type'] = content_type
+        headers['Content-Type'] = 'application/json'
     if token:
-        hdrs['Authorization'] = f'Bearer {token}'
-    req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
+        headers['Authorization'] = f'Bearer {token}'
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             payload = resp.read()
-            ctype = resp.headers.get('Content-Type', '')
-            parsed = json.loads(payload.decode('utf-8')) if 'json' in ctype else payload
+            parsed = json.loads(payload.decode('utf-8')) if payload else None
             return resp.status, parsed
     except urllib.error.HTTPError as err:
         payload = err.read()
@@ -61,294 +61,255 @@ def request(method, path, body=None, token=None, raw=None, content_type=None, he
         return err.code, parsed
 
 
-def make_png(width=8, height=8, color=(181, 70, 44)):
-    def chunk(tag, data):
-        return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data) & 0xFFFFFFFF)
-
-    raw = b''.join(b'\x00' + bytes(color) * width for _ in range(height))
-    return (
-        b'\x89PNG\r\n\x1a\n'
-        + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
-        + chunk(b'IDAT', zlib.compress(raw))
-        + chunk(b'IEND', b'')
-    )
+def data_of(res):
+    return res[1].get('data') if isinstance(res[1], dict) else None
 
 
-def multipart_file(filename, content, mime, field='file'):
-    boundary = '----campus' + uuid.uuid4().hex
-    body = (
-        f'--{boundary}\r\n'
-        f'Content-Disposition: form-data; name="{field}"; filename="{filename}"\r\n'
-        f'Content-Type: {mime}\r\n\r\n'
-    ).encode('utf-8') + content + f'\r\n--{boundary}--\r\n'.encode('utf-8')
-    return body, f'multipart/form-data; boundary={boundary}'
+def random_password():
+    suffix = ''.join(random.choices(string.ascii_letters + string.digits, k=6))
+    return f'Test{suffix}1234'
 
 
 def main():
-    # 1. 健康检查
-    status, res = request('GET', '/health')
-    check('健康检查 /api/health 统一响应且 code=0',
-          status == 200 and res['code'] == 0 and res['message'] == 'ok' and res['data']['status'] == 'ok')
-    status, res = request('GET', BASE + '/health')
-    check('根路径 /health 返回 status=ok',
-          status == 200 and res.get('status') == 'ok' and res.get('service') == 'campus-food-map-server'
-          and 'code' not in res, str(res))
-    status, res = request('GET', '/not-exist-route')
-    check('未知接口返回 404 统一响应',
-          status == 404 and res['code'] == 404 and res['data'] is None and res['message'] == '接口不存在', str(res))
+    suffix = uuid.uuid4().hex[:8]
+    user_email = f'e2e_user_{suffix}@campus.edu'
+    user2_email = f'e2e_user2_{suffix}@campus.edu'
+    user_password = random_password()
+    user2_password = random_password()
 
-    # 2. 公开分类
-    status, res = request('GET', '/categories')
-    cats = res['data']
-    check('公开分类为 8 个启用分类且按 sort 升序',
-          status == 200 and len(cats) == 8 and [c['sort'] for c in cats] == sorted(c['sort'] for c in cats))
-    cat_map = {c['name']: c['id'] for c in cats}
-    check('分类包含「快餐」与「奶茶饮品」', '快餐' in cat_map and '奶茶饮品' in cat_map)
+    # 1. 游客浏览
+    status, body = request('GET', '/shops?page=1&pageSize=100&sort=default&order=desc')
+    check('游客可浏览公开店铺（200 + 统一响应）', status == 200 and body.get('code') == 0)
+    shops = body['data']['list']
+    check('公开列表仅返回 published 店铺', all(s.get('status') == 'published' for s in shops))
+    status, body = request('GET', '/rankings?page=1&pageSize=100')
+    check('游客可浏览公开榜单', status == 200 and body.get('code') == 0)
+    rankings = body['data']['list'] if isinstance(body.get('data'), dict) else []
+    check('公开榜单仅返回 published', all(r.get('status') == 'published' for r in rankings))
 
-    # 3. 公开店铺列表：仅 published
-    status, res = request('GET', '/shops?pageSize=100')
-    data = res['data']
-    pubs = data['list']
-    check('公开列表只返回 8 家已上架店铺', status == 200 and data['total'] == 8 and len(pubs) == 8)
-    check('公开列表不包含 pending 店铺「三食堂麻辣香锅」', all(s['name'] != '三食堂麻辣香锅' for s in pubs))
-    check('公开列表不包含 offline 店铺「西门手作煎饼」', all(s['name'] != '西门手作煎饼' for s in pubs))
-    check('公开店铺字段含 category/dishes/price(number)/rating(number)',
-          all(isinstance(s['price'], (int, float)) and isinstance(s['rating'], (int, float))
-              and s['category'] and isinstance(s['dishes'], list) for s in pubs))
+    # 2. 用户注册
+    res = request(
+        'POST',
+        '/auth/register',
+        {'email': user_email, 'password': user_password, 'nickname': '端到端同学'},
+    )
+    check('用户注册成功', res[0] == 200 and data_of(res).get('requiresEmailConfirmation') is False, str(res))
+    reg = data_of(res)
+    check('注册默认角色为 user', reg['user']['role'] == 'user')
+    user_token = reg['session']['accessToken']
+    refresh_token = reg['session']['refreshToken']
+    user_id = reg['user']['id']
 
-    # 4. 搜索 / 分类筛选 / 排序
-    status, res = request('GET', '/shops?keyword=' + urllib.parse.quote('黄焖鸡'))
-    check('关键词搜索「黄焖鸡」命中 1 家', status == 200 and res['data']['total'] == 1 and res['data']['list'][0]['name'] == '一食堂黄焖鸡')
-    status, res = request('GET', '/shops?keyword=' + urllib.parse.quote('烤冷面'))
-    check('关键词搜索匹配菜品/店名「烤冷面」', status == 200 and res['data']['total'] >= 1)
+    res = request('POST', '/auth/register', {'email': user_email, 'password': user_password})
+    check('重复邮箱注册返回 409', res[0] == 409, str(res))
 
-    status, res = request('GET', f"/shops?categoryId={cat_map['快餐']}&pageSize=100")
-    check('分类筛选「快餐」结果均属于该分类且只含已上架',
-          status == 200 and res['data']['total'] >= 1
-          and all(s['category']['name'] == '快餐' and s['status'] == 'published' for s in res['data']['list']))
+    # 3. 用户登录
+    res = request('POST', '/auth/login', {'email': user_email, 'password': user_password})
+    check('用户登录成功', res[0] == 200 and data_of(res)['user']['email'] == user_email, str(res))
+    user_token = data_of(res)['session']['accessToken']
+    refresh_token = data_of(res)['session']['refreshToken']
 
-    status, res = request('GET', '/shops?sort=price&order=asc&pageSize=100')
-    prices = [s['price'] for s in res['data']['list']]
-    check('价格升序排序正确', status == 200 and prices == sorted(prices))
-    status, res = request('GET', '/shops?sort=rating&order=desc&pageSize=100')
-    ratings = [s['rating'] for s in res['data']['list']]
-    check('评分降序排序正确', status == 200 and ratings == sorted(ratings, reverse=True))
+    res = request('POST', '/auth/login', {'email': user_email, 'password': 'WrongPass123'})
+    check('错误密码登录返回 401', res[0] == 401, str(res))
 
-    status, res = request('GET', '/shops?page=1&pageSize=3')
-    check('分页 totalPages 正确（8 条 / 每页 3）', status == 200 and len(res['data']['list']) == 3 and res['data']['totalPages'] == 3)
-    status, res = request('GET', '/shops?sort=unknown')
-    check('非法排序参数返回 400', status == 400 and res['code'] == 400)
+    res = request('GET', '/auth/profile', token=user_token)
+    check('登录后可获取个人资料', res[0] == 200 and data_of(res)['email'] == user_email)
 
-    # 5. 公开详情
-    first = pubs[0]
-    status, res = request('GET', f"/shops/{first['id']}")
-    check('已上架店铺详情可访问且含菜品', status == 200 and res['data']['id'] == first['id'] and len(res['data']['dishes']) >= 1)
-    status, res = request('GET', '/shops?keyword=' + urllib.parse.quote('三食堂麻辣香锅'))
-    check('公开列表搜索 pending 店铺无结果', status == 200 and res['data']['total'] == 0)
+    res = request('PATCH', '/auth/profile', {'nickname': '爱吃面的同学'}, token=user_token)
+    check('可修改昵称', res[0] == 200 and data_of(res)['nickname'] == '爱吃面的同学')
 
-    # 6. 未授权访问
-    for method, path in [('GET', '/admin/shops'), ('GET', '/admin/categories'), ('GET', '/admin/dashboard'),
-                         ('POST', '/admin/shops'), ('POST', '/upload'), ('GET', '/auth/profile')]:
-        status, res = request(method, path, body={} if method == 'POST' else None)
-        check(f'无 Token 访问 {method} {path} 返回 401', status == 401 and res['code'] == 401, f'{status} {res}')
-    status, res = request('GET', '/admin/shops', token='invalid.token.value')
-    check('无效 Token 返回 401', status == 401)
+    # 4. 退出登录（云端会话撤销：refresh token 失效）
+    res = request('POST', '/auth/refresh', {'refreshToken': refresh_token})
+    check('refreshToken 可刷新会话', res[0] == 200 and data_of(res)['session']['accessToken'])
+    refreshed = data_of(res)
+    user_token = refreshed['session']['accessToken']
+    refresh_token = refreshed['session']['refreshToken']
 
-    # 7. 登录
-    status, res = request('POST', '/auth/login', body={'username': ADMIN_USER, 'password': 'wrong-password'})
-    check('错误密码登录返回 401', status == 401 and res['code'] == 401)
-    status, res = request('POST', '/auth/login', body={'username': ADMIN_USER, 'password': ADMIN_PASS})
-    check('正确密码登录返回 token 与 admin',
-          status == 200 and res['code'] == 0 and res['data']['token'] and res['data']['admin']['username'] == ADMIN_USER)
-    check('登录响应不包含 password_hash', 'password' not in json.dumps(res['data']['admin']).lower())
-    token = res['data']['token']
+    res = request('POST', '/auth/logout', token=user_token)
+    check('退出登录成功', res[0] == 200 and data_of(res)['loggedOut'] is True, str(res))
+    res = request('POST', '/auth/refresh', {'refreshToken': refresh_token})
+    check('退出后 refreshToken 失效（401）', res[0] == 401, str(res))
 
-    status, res = request('GET', '/auth/profile', token=token)
-    check('JWT profile 返回当前管理员', status == 200 and res['data']['username'] == ADMIN_USER and res['data']['role'] == 'super_admin')
-    status, res = request('POST', '/auth/login', body={'username': 'admin'})
-    check('登录缺少密码返回 400', status == 400)
+    # 重新登录用于后续测试
+    res = request('POST', '/auth/login', {'email': user_email, 'password': user_password})
+    check('退出后可重新登录', res[0] == 200)
+    user_token = data_of(res)['session']['accessToken']
 
-    # 8. Dashboard
-    status, res = request('GET', '/admin/dashboard', token=token)
-    d = res['data']
-    check('数据概览统计正确（10 总数 / 8 上架 / 1 待审 / 1 下架 / 8 分类）',
-          status == 200 and d['shopTotal'] == 10 and d['published'] == 8 and d['pending'] == 1
-          and d['offline'] == 1 and d['categoryTotal'] == 8 and len(d['recentShops']) == 5, str(d))
-    check('数据概览最近新增店铺按创建时间返回且含 createdAt',
-          all('createdAt' in s and s.get('categoryName') is not None for s in d['recentShops']), str(d['recentShops']))
+    # 14. 未登录不能提交店铺
+    res = request(
+        'POST',
+        '/shops',
+        {'name': f'E2E未登录店铺{suffix}', 'categoryId': 1, 'location': '一食堂'},
+    )
+    check('未登录提交店铺返回 401', res[0] == 401, str(res))
 
-    # 9. 分类管理
-    status, res = request('GET', '/admin/categories', token=token)
-    check('管理端分类含 shopCount', status == 200 and len(res['data']) == 8 and all('shopCount' in c for c in res['data']))
+    # 5/6. 登录后提交店铺，新店铺为 pending
+    shop1_name = f'E2E待审核店铺{suffix}'
+    res = request(
+        'POST',
+        '/shops',
+        {
+            'name': shop1_name,
+            'categoryId': 1,
+            'location': '一食堂一楼',
+            'price': 12.5,
+            'businessHours': '10:00-20:00',
+            'description': '端到端测试店铺',
+        },
+        token=user_token,
+    )
+    check('登录后提交店铺成功', res[0] in (200, 201) and data_of(res)['status'] == 'pending', str(res))
+    check('提交后提示等待审核', '等待审核' in (data_of(res).get('message') or ''))
+    shop1_id = data_of(res)['id']
 
-    status, res = request('POST', '/admin/categories', token=token, body={'name': '冒烟测试分类', 'icon': 'test', 'sort': 50})
-    check('新增分类成功', status == 200 and res['data']['name'] == '冒烟测试分类', str(res))
-    test_cat_id = res['data']['id']
-    status, res = request('POST', '/admin/categories', token=token, body={'name': '冒烟测试分类'})
-    check('重复分类名返回 409', status == 409)
-    status, res = request('PUT', f'/admin/categories/{test_cat_id}', token=token, body={'name': '冒烟测试分类2', 'status': 'inactive'})
-    check('编辑分类名称与状态成功', status == 200 and res['data']['name'] == '冒烟测试分类2' and res['data']['status'] == 'inactive')
-    status, res = request('GET', '/categories')
-    check('停用分类不出现在公开分类', all(c['id'] != test_cat_id for c in res['data']))
-    status, res = request('DELETE', f'/admin/categories/{cat_map["快餐"]}', token=token)
-    check('删除仍有店铺的分类返回 409', status == 409, str(res))
-    status, res = request('DELETE', f'/admin/categories/{test_cat_id}', token=token)
-    check('删除空分类成功', status == 200 and res['data']['deleted'] is True)
+    # 7. pending 不显示在公开列表 / 详情 404
+    res = request('GET', f'/shops?keyword={urllib.parse.quote(shop1_name)}&page=1&pageSize=10')
+    check('pending 店铺不出现在公开列表', res[0] == 200 and len(data_of(res)['list']) == 0)
+    res = request('GET', f'/shops/{shop1_id}')
+    check('pending 店铺公开详情返回 404', res[0] == 404, str(res))
 
-    # 10. 店铺 CRUD 与上下架
-    new_shop = {
-        'name': '冒烟测试店铺',
-        'categoryId': cat_map['快餐'],
-        'location': '测试楼一层',
-        'price': 18.5,
-        'rating': 4.2,
-        'businessHours': '09:00-21:00',
-        'tags': ['测试', '新店'],
-        'description': '仅用于接口冒烟测试',
-        'dishes': [{'name': '测试招牌菜', 'price': 18.5, 'description': '招牌'}, {'name': '测试小食', 'price': 5}],
-    }
-    status, res = request('POST', '/admin/shops', token=token, body=new_shop)
-    check('新增店铺成功且默认 pending', status == 200 and res['data']['status'] == 'pending' and len(res['data']['dishes']) == 2, str(res))
-    sid = res['data']['id']
+    # 12. 用户只能查看自己的提交
+    res = request('GET', '/shops/my-submissions?page=1&pageSize=20', token=user_token)
+    check(
+        '用户可查看自己的提交（含 pending 状态）',
+        res[0] == 200
+        and any(item['id'] == shop1_id and item['status'] == 'pending' for item in data_of(res)['list']),
+        str(res),
+    )
+    res = request('POST', '/auth/register', {'email': user2_email, 'password': user2_password, 'nickname': '同学二号'})
+    check('第二个用户注册成功', res[0] == 200)
+    user2_token = data_of(res)['session']['accessToken']
+    res = request('GET', '/shops/my-submissions?page=1&pageSize=20', token=user2_token)
+    check(
+        '用户看不到他人的提交记录',
+        res[0] == 200 and all(item['id'] != shop1_id for item in data_of(res)['list']),
+        str(res),
+    )
+    res = request('GET', '/shops/my-submissions?page=1&pageSize=20')
+    check('未登录查看我的提交返回 401', res[0] == 401)
 
-    status, res = request('GET', f'/shops/{sid}')
-    check('pending 店铺公开详情不可见（404）', status == 404)
-    status, res = request('GET', '/shops?keyword=' + urllib.parse.quote('冒烟测试店铺'))
-    check('pending 店铺不出现在公开列表', status == 200 and res['data']['total'] == 0)
-    status, res = request('GET', f'/admin/shops/{sid}', token=token)
-    check('管理端可查看 pending 店铺详情', status == 200 and res['data']['name'] == '冒烟测试店铺')
+    # 15. 普通用户不能访问管理接口
+    res = request('GET', '/admin/shops?page=1&pageSize=10', token=user_token)
+    check('普通用户访问管理接口返回 403', res[0] == 403, str(res))
+    res = request('PATCH', f'/admin/shops/{shop1_id}/approve', token=user_token)
+    check('普通用户审核店铺返回 403', res[0] == 403, str(res))
+    res = request('GET', '/admin/rankings?page=1&pageSize=10', token=user_token)
+    check('普通用户访问榜单管理返回 403', res[0] == 403)
+    res = request('GET', '/admin/shops?page=1&pageSize=10')
+    check('未登录访问管理接口返回 401', res[0] == 401)
 
-    status, res = request('POST', '/admin/shops', token=token, body={'name': '', 'categoryId': cat_map['快餐'], 'rating': 6})
-    check('新增店铺表单校验失败返回 400', status == 400)
-    status, res = request('POST', '/admin/shops', token=token, body={'name': '分类不存在测试', 'categoryId': 999999})
-    check('新增店铺分类不存在返回 400', status == 400)
+    # 管理员登录
+    res = request('POST', '/auth/login', {'email': ADMIN_EMAIL, 'password': ADMIN_PASSWORD})
+    check('管理员通过 Supabase Auth 登录成功', res[0] == 200, str(res))
+    admin_data = data_of(res)
+    check('管理员角色来自 profiles（admin / super_admin）', admin_data['user']['role'] in ('admin', 'super_admin'))
+    admin_token = admin_data['session']['accessToken']
+    admin_id = admin_data['user']['id']
 
-    status, res = request('PATCH', f'/admin/shops/{sid}/status', token=token, body={'status': 'published'})
-    check('上架店铺成功', status == 200 and res['data']['status'] == 'published')
-    status, res = request('GET', f'/shops/{sid}')
-    check('上架后公开详情可见且含菜品', status == 200 and res['data']['name'] == '冒烟测试店铺' and len(res['data']['dishes']) == 2)
-    status, res = request('GET', '/shops?keyword=' + urllib.parse.quote('冒烟测试店铺'))
-    check('上架后公开列表可搜索到', status == 200 and res['data']['total'] == 1)
-    status, res = request('GET', '/shops?keyword=' + urllib.parse.quote('测试招牌菜'))
-    check('公开接口可按菜品名搜索', status == 200 and res['data']['total'] == 1)
+    # 16. 管理员可访问 + 查看提交用户
+    res = request('GET', f'/admin/shops?status=pending&keyword={urllib.parse.quote(shop1_name)}&page=1&pageSize=10', token=admin_token)
+    check('管理员可访问管理接口并看到待审核店铺', res[0] == 200 and data_of(res)['total'] >= 1, str(res))
+    admin_shop = data_of(res)['list'][0]
+    check('管理端返回提交用户信息', admin_shop.get('submittedBy') == user_id and admin_shop.get('source') == 'user', str(admin_shop))
 
-    upd = {'name': '冒烟测试店铺（已编辑）', 'price': 20, 'rating': 4.8, 'tags': ['测试', '已编辑'],
-           'dishes': [{'name': '仅一道菜', 'price': 20, 'description': '更新后', 'sort': 0}]}
-    status, res = request('PUT', f'/admin/shops/{sid}', token=token, body=upd)
-    check('编辑店铺成功且菜品整体替换', status == 200 and res['data']['name'] == '冒烟测试店铺（已编辑）'
-          and res['data']['price'] == 20 and res['data']['rating'] == 4.8 and len(res['data']['dishes']) == 1, str(res))
+    # 8/9. 管理员通过 → 通过后显示
+    res = request('PATCH', f'/admin/shops/{shop1_id}/approve', token=admin_token)
+    check('管理员审核通过成功', res[0] == 200 and data_of(res)['status'] == 'published', str(res))
+    approved = data_of(res)
+    check('审核记录 reviewed_by / reviewedByName 正确', approved.get('reviewedBy') == admin_id and approved.get('reviewedByName'))
+    check(
+        'shop_reviews 写入通过记录',
+        any(item['status'] == 'approved' for item in approved.get('reviewHistory', [])),
+        str(approved.get('reviewHistory')),
+    )
+    res = request('GET', f'/shops/{shop1_id}')
+    check('审核通过后公开详情可见', res[0] == 200 and data_of(res)['name'] == shop1_name)
 
-    status, res = request('PATCH', f'/admin/shops/{sid}/status', token=token, body={'status': 'offline'})
-    check('下架店铺成功', status == 200 and res['data']['status'] == 'offline')
-    status, res = request('GET', f'/shops/{sid}')
-    check('下架后公开详情 404', status == 404)
-    status, res = request('GET', '/shops?keyword=' + urllib.parse.quote('冒烟测试店铺'))
-    check('下架后公开列表不可见', status == 200 and res['data']['total'] == 0)
-    status, res = request('GET', '/admin/shops?status=offline&pageSize=100', token=token)
-    check('管理端按 offline 状态筛选包含该店铺', status == 200 and any(s['id'] == sid for s in res['data']['list']))
-    status, res = request('PATCH', f'/admin/shops/{sid}/status', token=token, body={'status': 'archived'})
-    check('非法状态值返回 400', status == 400)
+    # 10/11. 驳回填写原因 → 驳回后不显示
+    shop2_name = f'E2E驳回店铺{suffix}'
+    res = request(
+        'POST',
+        '/shops',
+        {'name': shop2_name, 'categoryId': 1, 'location': '二食堂', 'description': '将被驳回'},
+        token=user_token,
+    )
+    check('提交第二个店铺成功', res[0] in (200, 201) and data_of(res)['status'] == 'pending')
+    shop2_id = data_of(res)['id']
 
-    # 11. 图片上传
-    png = make_png()
-    body, ctype = multipart_file('test.png', png, 'image/png')
-    status, res = request('POST', '/upload', token=token, raw=body, content_type=ctype)
-    check('上传合法 PNG 成功并返回 url', status == 200 and res['data']['url'].startswith('http') and res['data']['mime'] == 'image/png', str(res))
-    upload_data = res['data']
-    filename_parts = upload_data.get('filename', '').split('/')
-    check('上传文件使用安全唯一文件名（不含原始文件名 test）',
-          len(filename_parts) == 2 and filename_parts[0].isdigit() and len(filename_parts[0]) == 6
-          and filename_parts[1].endswith('.png') and 'test' not in filename_parts[1]
-          and len(filename_parts[1]) == len('xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.png'), str(upload_data))
-    check('上传响应包含 5MB 上限信息', upload_data.get('maxSize') == 5 * 1024 * 1024, str(upload_data))
-    upload_url = upload_data['url']
-    status, content = request('GET', upload_url)
-    check('上传图片可通过 URL 访问', status == 200 and content[:4] == b'\x89PNG')
+    res = request('PATCH', f'/admin/shops/{shop2_id}/reject', {'reviewNote': ''}, token=admin_token)
+    check('驳回未填写原因返回 400', res[0] == 400, str(res))
+    res = request('PATCH', f'/admin/shops/{shop2_id}/reject', {'reviewNote': '图片不清晰，请补充后重新提交'}, token=admin_token)
+    check(
+        '驳回填写原因成功',
+        res[0] == 200
+        and data_of(res)['status'] == 'rejected'
+        and data_of(res)['reviewNote'] == '图片不清晰，请补充后重新提交',
+        str(res),
+    )
+    check(
+        'shop_reviews 写入驳回原因',
+        any(
+            item['status'] == 'rejected' and item['reason'] == '图片不清晰，请补充后重新提交'
+            for item in data_of(res).get('reviewHistory', [])
+        ),
+    )
+    res = request('GET', f'/shops/{shop2_id}')
+    check('驳回店铺公开详情返回 404', res[0] == 404)
+    res = request('GET', f'/shops?keyword={urllib.parse.quote(shop2_name)}&page=1&pageSize=10')
+    check('驳回店铺不出现在公开列表', res[0] == 200 and len(data_of(res)['list']) == 0)
+    res = request('GET', '/shops/my-submissions?page=1&pageSize=20', token=user_token)
+    mine2 = next((item for item in data_of(res)['list'] if item['id'] == shop2_id), None)
+    check(
+        '用户我的提交显示驳回原因与审核记录',
+        mine2 is not None
+        and mine2['status'] == 'rejected'
+        and mine2['reviewNote'] == '图片不清晰，请补充后重新提交'
+        and any(r['status'] == 'rejected' for r in mine2.get('reviews', [])),
+        str(mine2),
+    )
 
-    jpg = b'\xff\xd8\xff\xe0' + b'\x00' * 64
-    body, ctype = multipart_file('test.jpg', jpg, 'image/jpeg')
-    status, res = request('POST', '/upload', token=token, raw=body, content_type=ctype)
-    check('上传合法 JPG 成功', status == 200 and res['data']['mime'] == 'image/jpeg'
-          and res['data']['url'].endswith('.jpg'), str(res))
+    # 13. 收藏同步
+    res = request('GET', '/favorites')
+    check('未登录访问收藏返回 401', res[0] == 401)
+    res = request('GET', '/favorites', token=user_token)
+    check('登录用户初始收藏为空', res[0] == 200 and data_of(res)['shopIds'] == [])
+    res = request('POST', '/favorites', {'shopId': shop1_id}, token=user_token)
+    check('收藏店铺成功', res[0] == 200 and data_of(res)['favorited'] is True)
+    # 再取一个公开店铺用于同步
+    res = request('GET', '/shops?page=1&pageSize=2')
+    public_ids = [s['id'] for s in data_of(res)['list'] if s['id'] != shop1_id]
+    sync_ids = [shop1_id] + public_ids[:1]
+    res = request('PUT', '/favorites/sync', {'shopIds': sync_ids}, token=user_token)
+    check(
+        '本地收藏同步到云端（合并）',
+        res[0] == 200 and all(shop_id in data_of(res)['shopIds'] for shop_id in sync_ids),
+        str(res),
+    )
+    res = request('GET', '/favorites', token=user_token)
+    check(
+        '云端收藏列表包含已收藏店铺详情',
+        res[0] == 200
+        and any(item['id'] == shop1_id for item in data_of(res)['list'])
+        and all(item['status'] == 'published' for item in data_of(res)['list']),
+    )
+    res = request('GET', '/favorites', token=user2_token)
+    check('其他用户看不到该用户的收藏', res[0] == 200 and data_of(res)['shopIds'] == [])
+    res = request('DELETE', f'/favorites/{shop1_id}', token=user_token)
+    check('取消收藏成功', res[0] == 200 and data_of(res)['favorited'] is False)
+    res = request('GET', '/favorites', token=user_token)
+    check('取消后收藏 ID 中不再包含该店铺', res[0] == 200 and shop1_id not in data_of(res)['shopIds'])
 
-    webp = b'RIFF' + b'\x00\x00\x00\x00' + b'WEBP' + b'VP8 ' + b'\x00' * 16
-    body, ctype = multipart_file('test.webp', webp, 'image/webp')
-    status, res = request('POST', '/upload', token=token, raw=body, content_type=ctype)
-    check('上传合法 WEBP 成功', status == 200 and res['data']['mime'] == 'image/webp'
-          and res['data']['url'].endswith('.webp'), str(res))
+    # 管理榜单权限
+    res = request('GET', '/admin/rankings?page=1&pageSize=10', token=admin_token)
+    check('管理员可访问榜单管理接口', res[0] == 200)
 
-    body, ctype = multipart_file('test.png', png, 'image/png', field='image')
-    status, res = request('POST', '/upload', token=token, raw=body, content_type=ctype)
-    check('上传字段名不是 file 返回 400 且提示字段名',
-          status == 400 and 'file' in str(res.get('message', '')), f'{status} {res}')
+    # 管理员退出
+    res = request('POST', '/auth/logout', token=admin_token)
+    check('管理员退出登录成功', res[0] == 200)
 
-    body, ctype = multipart_file('note.txt', b'hello world', 'text/plain')
-    status, res = request('POST', '/upload', token=token, raw=body, content_type=ctype)
-    check('上传 txt 被拒绝（400）', status == 400)
-    body, ctype = multipart_file('fake.png', b'not a real png file', 'image/png')
-    status, res = request('POST', '/upload', token=token, raw=body, content_type=ctype)
-    check('伪造 MIME 的假 PNG 被拒绝（400）', status == 400)
-    big = b'\x89PNG\r\n\x1a\n' + b'0' * (5 * 1024 * 1024 + 1024)
-    body, ctype = multipart_file('big.png', big, 'image/png')
-    status, res = request('POST', '/upload', token=token, raw=body, content_type=ctype)
-    check('超过 5MB 的图片被拒绝（413）且提示 5MB',
-          status == 413 and '5MB' in str(res.get('message', '')), f'{status} {res}')
-    body, ctype = multipart_file('nosecurity.png', png, 'image/png')
-    status, res = request('POST', '/upload', raw=body, content_type=ctype)
-    check('无 Token 上传返回 401', status == 401)
-
-    # 12. 导出 / 导入 / 清理
-    status, res = request('GET', '/admin/data/export', token=token)
-    exported = res['data']
-    check('导出 JSON 为数组且含 11 家店铺（10 示例 + 1 测试）',
-          status == 200 and isinstance(exported, list) and len(exported) == 11
-          and any(s['name'] == '一食堂黄焖鸡' for s in exported) and 'recommendedDishes' in exported[0])
-
-    status, res = request('POST', '/admin/data/import', token=token,
-                          body={'shops': [{'name': '导入测试店铺', 'category': '小吃', 'price': 9.9, 'rating': 3.9, 'status': 'published'}]})
-    check('导入新店铺 created=1', status == 200 and res['data']['created'] == 1, str(res))
-    status, res = request('POST', '/admin/data/import', token=token,
-                          body={'shops': [{'name': '导入测试店铺', 'category': '小吃', 'price': 11, 'rating': 4.1, 'status': 'published'}]})
-    check('同名导入覆盖 updated=1', status == 200 and res['data']['updated'] == 1, str(res))
-    status, res = request('GET', '/shops?keyword=' + urllib.parse.quote('导入测试店铺'))
-    check('导入的店铺公开可见', status == 200 and res['data']['total'] == 1 and res['data']['list'][0]['price'] == 11)
-
-    # 清理
-    status, res = request('GET', '/shops?keyword=' + urllib.parse.quote('导入测试店铺'))
-    for shop in res['data']['list']:
-        request('DELETE', f"/admin/shops/{shop['id']}", token=token)
-    status, res = request('DELETE', f'/admin/shops/{sid}', token=token)
-    check('删除店铺成功', status == 200 and res['data']['deleted'] is True)
-    status, res = request('GET', f'/admin/shops/{sid}', token=token)
-    check('删除后管理端详情 404', status == 404)
-
-    # 13. 修改密码（改后改回）
-    status, res = request('POST', '/auth/change-password', token=token, body={'oldPassword': 'wrong', 'newPassword': 'NewPass@123456'})
-    check('修改密码原密码错误返回 400', status == 400)
-    status, res = request('POST', '/auth/change-password', token=token, body={'oldPassword': ADMIN_PASS, 'newPassword': 'short'})
-    check('修改密码新密码不合规返回 400', status == 400)
-    status, res = request('POST', '/auth/change-password', token=token, body={'oldPassword': ADMIN_PASS, 'newPassword': 'NewPass@123456'})
-    check('修改密码成功', status == 200 and res['data']['changed'] is True)
-    status, res = request('POST', '/auth/login', body={'username': ADMIN_USER, 'password': 'NewPass@123456'})
-    check('新密码可登录', status == 200 and res['data']['token'])
-    token2 = res['data']['token']
-    status, res = request('POST', '/auth/change-password', token=token2, body={'oldPassword': 'NewPass@123456', 'newPassword': ADMIN_PASS})
-    check('恢复原密码成功', status == 200)
-    status, res = request('POST', '/auth/login', body={'username': ADMIN_USER, 'password': ADMIN_PASS})
-    check('原密码重新登录成功', status == 200)
-
-    # 14. Swagger
-    status, page = request('GET', BASE + '/api/docs')
-    check('Swagger UI（/api/docs）可访问', status == 200 and b'Swagger UI' in page)
-    status, page = request('GET', BASE + '/docs')
-    check('旧 /docs 地址重定向到 /api/docs', status == 200 and b'Swagger UI' in page)
-    status, doc = request('GET', BASE + '/api/docs-json')
-    check('OpenAPI JSON 含管理员接口且配置 Bearer', status == 200 and '/api/admin/shops' in doc['paths']
-          and any(s.get('scheme') == 'bearer' for s in doc['components']['securitySchemes'].values()))
-    check('Swagger 含登录、分类、店铺、上传、数据概览说明',
-          all('/api/' + path in doc['paths'] for path in ['auth/login', 'categories', 'shops', 'upload', 'admin/dashboard']))
-
-    print(f'\nALL {passed} CHECKS PASSED')
+    print(f'\n全部通过：{passed} 项')
+    print(f'测试用户：{user_email} / {user_email.replace("user_", "user2_")}')
+    print(f'测试店铺：{shop1_id}（已通过），{shop2_id}（已驳回）')
 
 
 if __name__ == '__main__':

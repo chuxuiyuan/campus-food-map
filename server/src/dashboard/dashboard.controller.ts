@@ -1,3 +1,4 @@
+import { Roles } from '../common/decorators/roles.decorator';
 import { Controller, Get } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -9,6 +10,7 @@ import { Shop } from '../shops/entities/shop.entity';
 
 @ApiTags('admin-dashboard')
 @ApiBearerAuth()
+@Roles('admin', 'super_admin')
 @Controller('admin/dashboard')
 export class DashboardController {
   constructor(

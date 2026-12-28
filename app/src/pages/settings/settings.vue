@@ -6,12 +6,47 @@
       <text class="cf-eyebrow">SETTINGS</text>
       <text class="cf-display settings-head__title">设置</text>
       <text class="cf-lead settings-head__desc">
-        店铺来自线上接口并缓存到本机；离线时自动读取缓存，收藏与导入导出仅保存在本设备。
+        店铺来自线上接口并缓存到本机；离线时自动读取缓存，登录后收藏会同步到云端并保留本地缓存。
       </text>
     </view>
 
     <view class="cf-container cf-section settings-body">
       <view class="settings-body__main">
+        <!-- 账号 -->
+        <view class="group">
+          <view class="group__bezel">
+            <view class="group__inner">
+              <text class="group__title">账号</text>
+
+              <view class="action-row" :class="{ 'action-row--last': !loggedIn }" @click="goAccount">
+                <view class="action-row__icon">
+                  <cf-icon name="spark" :size="18" color="var(--cf-ink-2)" />
+                </view>
+                <view class="action-row__text">
+                  <text class="action-row__label">
+                    {{ loggedIn ? (user.nickname || '个人中心') : '登录 / 注册' }}
+                  </text>
+                  <text class="action-row__desc">
+                    {{ loggedIn ? `${user.email || ''} · ${roleLabel}` : '登录后可上传店铺、查看我的提交并同步收藏到云端' }}
+                  </text>
+                </view>
+                <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+              </view>
+
+              <view v-if="loggedIn" class="action-row action-row--last" @click="onLogout">
+                <view class="action-row__icon action-row__icon--danger">
+                  <cf-icon name="arrowLeft" :size="18" color="var(--cf-danger)" />
+                </view>
+                <view class="action-row__text">
+                  <text class="action-row__label action-row__label--danger">退出登录</text>
+                  <text class="action-row__desc">撤销云端会话，本机收藏缓存保留</text>
+                </view>
+                <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+              </view>
+            </view>
+          </view>
+        </view>
+
         <!-- 线上数据 -->
         <view class="group">
           <view class="group__bezel">
@@ -150,7 +185,7 @@
               </view>
               <view class="info-row">
                 <text class="info-row__label">接入方式</text>
-                <text class="info-row__value">REST API + 本地缓存，离线可读</text>
+                <text class="info-row__value">REST API + Supabase Auth + 本地缓存</text>
               </view>
               <view class="info-row">
                 <text class="info-row__label">接口地址</text>
@@ -186,6 +221,8 @@ import {
 } from '../../utils/storage.js'
 import { getApiBase, getEnvApiBase, setApiBase, validateApiBase } from '../../api/request.js'
 import { syncShops } from '../../utils/sync.js'
+import { getSession } from '../../utils/session.js'
+import { logoutUser, refreshUserProfile } from '../../utils/auth.js'
 import { exportFavoritesJson, importFromText, readFileAsText } from '../../utils/export.js'
 import { formatDateTime } from '../../utils/format.js'
 
@@ -200,6 +237,14 @@ const editingApi = ref(false)
 const syncing = ref(false)
 const importText = ref('')
 const favoriteCount = ref(getFavoriteIds().length)
+const user = ref(getSession()?.user || null)
+const loggedIn = computed(() => Boolean(user.value))
+const roleLabel = computed(() => {
+  const role = user.value?.role
+  if (role === 'super_admin') return '超级管理员'
+  if (role === 'admin') return '管理员'
+  return '普通用户'
+})
 
 const SOURCE_LABELS = {
   api: '线上数据',
@@ -228,9 +273,42 @@ function refreshState() {
   meta.value = getMeta()
   apiBase.value = getApiBase()
   favoriteCount.value = getFavoriteIds().length
+  user.value = getSession()?.user || null
 }
 
-onShow(refreshState)
+onShow(() => {
+  refreshState()
+  if (getSession()) {
+    refreshUserProfile()
+      .then(() => refreshState())
+      .catch(() => {})
+  }
+})
+
+function goAccount() {
+  if (loggedIn.value) {
+    uni.reLaunch({ url: '/pages/profile/index' })
+    return
+  }
+  uni.navigateTo({ url: `/pages/login/index?redirect=${encodeURIComponent('/pages/settings/settings')}` })
+}
+
+function onLogout() {
+  uni.showModal({
+    title: '退出登录',
+    content: '退出后会撤销云端会话；本机收藏缓存与已缓存数据会保留。确定退出吗？',
+    confirmText: '退出登录',
+    cancelText: '取消',
+    confirmColor: '#B5462C',
+    success: async (res) => {
+      if (!res.confirm) return
+      await logoutUser()
+      refreshState()
+      uni.showToast({ title: '已退出登录', icon: 'none' })
+      setTimeout(() => uni.reLaunch({ url: '/pages/login/index' }), 250)
+    }
+  })
+}
 
 async function onRefresh() {
   if (syncing.value) return

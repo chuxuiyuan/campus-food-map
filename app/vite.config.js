@@ -50,7 +50,18 @@ export default defineConfig(({ command, mode }) => {
     ],
     server: {
       host: '0.0.0.0',
-      port: 5174
+      port: 5174,
+      // 仅本地开发服务器：接口与图片代理到本机后端，避免浏览器跨域；生产构建不使用代理
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:3000',
+          changeOrigin: true
+        },
+        '/uploads': {
+          target: 'http://127.0.0.1:3000',
+          changeOrigin: true
+        }
+      }
     }
   }
 })

@@ -7,14 +7,16 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
-import { AuthAdmin } from '../common/decorators/current-admin.decorator';
+import { DataSource, In, Repository } from 'typeorm';
+import { AuthUser } from '../common/decorators/current-user.decorator';
 import { Category } from '../categories/entities/category.entity';
 import { CommunityService, ShopInteractionStats } from '../community/community.service';
+import { ProfilesService } from '../profiles/profiles.service';
 import { RankingItem } from '../rankings/entities/ranking-item.entity';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
 import { Dish } from './entities/dish.entity';
+import { ShopReview } from './entities/shop-review.entity';
 import { Shop, ShopSource, ShopStatus } from './entities/shop.entity';
 import { QueryShopsDto } from './dto/query-shops.dto';
 import { SubmitShopDto } from './dto/submit-shop.dto';
@@ -39,7 +41,10 @@ export class ShopsService {
     private readonly dishRepository: Repository<Dish>,
     @InjectRepository(Category)
     private readonly categoryRepository: Repository<Category>,
+    @InjectRepository(ShopReview)
+    private readonly shopReviewRepository: Repository<ShopReview>,
     private readonly communityService: CommunityService,
+    private readonly profilesService: ProfilesService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -55,7 +60,8 @@ export class ShopsService {
       .createQueryBuilder('shop')
       .leftJoinAndSelect('shop.category', 'category');
     if (!options.onlyPublished) {
-      qb.leftJoinAndSelect('shop.reviewedByAdmin', 'reviewedByAdmin');
+      qb.leftJoinAndSelect('shop.reviewedByProfile', 'reviewedByProfile');
+      qb.leftJoinAndSelect('shop.submitter', 'submitter');
     }
 
     if (options.onlyPublished) {
@@ -159,9 +165,40 @@ export class ShopsService {
     return this.loadAdminShop(id);
   }
 
+  /** 收藏模块使用：按 ID 列表返回仍已上架的店铺详情（保持传入顺序） */
+  async findPublishedByIds(ids: number[]) {
+    const unique = Array.from(
+      new Set((ids || []).map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)),
+    );
+    if (!unique.length) return [];
+    const shops = await this.shopRepository
+      .createQueryBuilder('shop')
+      .leftJoinAndSelect('shop.category', 'category')
+      .where('shop.id IN (:...ids)', { ids: unique })
+      .andWhere('shop.status = :status', { status: 'published' })
+      .andWhere('category.status = :active', { active: 'active' })
+      .getMany();
+    const map = new Map(shops.map((shop) => [shop.id, shop]));
+    const ordered = unique
+      .map((id) => map.get(id))
+      .filter((shop): shop is Shop => Boolean(shop));
+    const shopIds = ordered.map((shop) => shop.id);
+    const [dishMap, statsMap] = await Promise.all([
+      this.loadDishes(shopIds),
+      this.communityService.getShopStatsMap(shopIds),
+    ]);
+    return ordered.map((shop) =>
+      this.serialize(shop, dishMap.get(shop.id) || [], false, statsMap.get(shop.id)),
+    );
+  }
+
   async create(
     dto: CreateShopDto,
-    options: { source?: ShopSource; submitterDeviceId?: string | null } = {},
+    options: {
+      source?: ShopSource;
+      submitterDeviceId?: string | null;
+      submittedBy?: string | null;
+    } = {},
   ) {
     await this.assertCategory(dto.categoryId);
     const shop = this.shopRepository.create({
@@ -181,6 +218,7 @@ export class ShopsService {
       reviewedBy: null,
       source: options.source ?? 'admin',
       submitterDeviceId: options.submitterDeviceId ?? null,
+      submittedBy: options.submittedBy ?? null,
     });
     const saved = await this.shopRepository.save(shop);
     if (dto.dishes && dto.dishes.length) {
@@ -199,13 +237,13 @@ export class ShopsService {
   }
 
   /**
-   * 用户端公开提交店铺：
-   * - 新店铺固定 pending（待审核），source = user，记录匿名设备标识（仅管理端脱敏展示）；
+   * 用户端提交店铺（需登录）：
+   * - 新店铺固定 pending（待审核），source = user，submitted_by = 当前登录用户；
    * - 分类必须存在且启用；
-   * - 同一设备 10 分钟内最多 5 次，超出返回 429 并记录日志；每次成功提交记录日志。
+   * - 同一用户 10 分钟内最多 5 次，超出返回 429 并记录脱敏日志；每次成功提交记录日志。
    */
-  async submitPublic(dto: SubmitShopDto, ip?: string) {
-    this.enforceSubmitRateLimit(dto.deviceId);
+  async submitByUser(dto: SubmitShopDto, user: AuthUser, ip?: string) {
+    this.enforceSubmitRateLimit(user.id);
     const category = await this.categoryRepository.findOne({
       where: { id: dto.categoryId },
     });
@@ -223,10 +261,10 @@ export class ShopsService {
         description: dto.description ?? '',
         imageUrl: dto.imageUrl ?? '',
       },
-      { source: 'user', submitterDeviceId: dto.deviceId },
+      { source: 'user', submittedBy: user.id },
     );
     this.submitLogger.log(
-      `用户提交店铺 id=${created.id} name=${created.name} device=${this.maskDeviceId(dto.deviceId)} ip=${ip || '-'} status=pending`,
+      `用户提交店铺 id=${created.id} name=${created.name} user=${this.maskDeviceId(user.id)} ip=${ip || '-'} status=pending`,
     );
     return {
       id: created.id,
@@ -238,19 +276,31 @@ export class ShopsService {
     };
   }
 
-  /** 公开查询「我的提交记录」：按设备标识返回该设备提交的店铺与审核状态 / 驳回原因 */
-  async mySubmissions(query: MySubmissionsQueryDto) {
+  /** 我的提交记录：按当前登录用户返回提交的店铺、审核状态、驳回原因与审核记录 */
+  async mySubmissions(userId: string, query: MySubmissionsQueryDto) {
     const page = Math.max(1, Number(query.page) || 1);
     const pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20));
     const [rows, total] = await this.shopRepository.findAndCount({
-      where: { submitterDeviceId: query.deviceId },
+      where: { submittedBy: userId },
       relations: ['category'],
       order: { createdAt: 'DESC', id: 'DESC' },
       skip: (page - 1) * pageSize,
       take: pageSize,
     });
+    const shopIds = rows.map((row) => row.id);
+    const reviewMap = new Map<number, ShopReview[]>();
+    if (shopIds.length) {
+      const reviews = await this.shopReviewRepository.find({
+        where: { shopId: In(shopIds) },
+        order: { createdAt: 'DESC', id: 'DESC' },
+      });
+      for (const review of reviews) {
+        if (!reviewMap.has(review.shopId)) reviewMap.set(review.shopId, []);
+        reviewMap.get(review.shopId)!.push(review);
+      }
+    }
     return {
-      list: rows.map((shop) => this.serializeSubmission(shop)),
+      list: rows.map((shop) => this.serializeSubmission(shop, reviewMap.get(shop.id) || [])),
       total,
       page,
       pageSize,
@@ -258,30 +308,30 @@ export class ShopsService {
     };
   }
 
-  /** 提交频率限制（内存滑动窗口，按设备计数） */
-  private enforceSubmitRateLimit(deviceId: string) {
+  /** 提交频率限制（内存滑动窗口，按用户计数） */
+  private enforceSubmitRateLimit(key: string) {
     const now = Date.now();
     const windowStart = now - SUBMIT_WINDOW_MS;
     if (this.submitLog.size > 2000) {
-      for (const [key, hits] of this.submitLog) {
+      for (const [itemKey, hits] of this.submitLog) {
         const kept = hits.filter((t) => t > windowStart);
-        if (kept.length) this.submitLog.set(key, kept);
-        else this.submitLog.delete(key);
+        if (kept.length) this.submitLog.set(itemKey, kept);
+        else this.submitLog.delete(itemKey);
       }
     }
-    const hits = (this.submitLog.get(deviceId) || []).filter((t) => t > windowStart);
+    const hits = (this.submitLog.get(key) || []).filter((t) => t > windowStart);
     if (hits.length >= SUBMIT_MAX_PER_WINDOW) {
       this.submitLogger.warn(
-        `用户提交店铺过于频繁 device=${this.maskDeviceId(deviceId)} hits=${hits.length}`,
+        `用户提交店铺过于频繁 user=${this.maskDeviceId(key)} hits=${hits.length}`,
       );
       throw new HttpException('提交过于频繁，请稍后再试', HttpStatus.TOO_MANY_REQUESTS);
     }
     hits.push(now);
-    this.submitLog.set(deviceId, hits);
+    this.submitLog.set(key, hits);
   }
 
-  /** 公开提交响应与我的提交记录：不返回设备标识、审核人等内部字段 */
-  private serializeSubmission(shop: Shop) {
+  /** 我的提交记录：仅返回本人提交内容与审核信息，不返回其他用户信息 */
+  private serializeSubmission(shop: Shop, reviews: ShopReview[] = []) {
     return {
       id: shop.id,
       name: shop.name,
@@ -298,6 +348,12 @@ export class ShopsService {
       status: shop.status,
       reviewNote: shop.status === 'rejected' ? shop.reviewNote || '' : '',
       reviewedAt: shop.reviewedAt || null,
+      reviews: reviews.map((review) => ({
+        id: review.id,
+        status: review.status,
+        reason: review.status === 'rejected' ? review.reason || '' : '',
+        createdAt: review.createdAt,
+      })),
       createdAt: shop.createdAt,
       updatedAt: shop.updatedAt,
     };
@@ -372,8 +428,8 @@ export class ShopsService {
     return { deleted: true };
   }
 
-  /** 审核通过：pending / rejected → published，记录 reviewed_at、reviewed_by */
-  async approve(id: number, admin: AuthAdmin) {
+  /** 审核通过：pending / rejected → published，记录 reviewed_at、reviewed_by 并写入 shop_reviews */
+  async approve(id: number, admin: AuthUser) {
     const shop = await this.findShopOrFail(id);
     if (shop.status === 'published') {
       throw new BadRequestException('该店铺已通过审核，无需重复操作');
@@ -381,16 +437,27 @@ export class ShopsService {
     if (shop.status === 'offline') {
       throw new BadRequestException('已下架店铺需先重新提交审核，再审核通过');
     }
-    shop.status = 'published';
-    shop.reviewNote = '';
-    shop.reviewedAt = new Date();
-    shop.reviewedBy = admin.id;
-    await this.shopRepository.save(shop);
+    await this.dataSource.transaction(async (manager) => {
+      shop.status = 'published';
+      shop.reviewNote = '';
+      shop.reviewedAt = new Date();
+      shop.reviewedBy = admin.id;
+      await manager.save(Shop, shop);
+      await manager.save(
+        ShopReview,
+        manager.create(ShopReview, {
+          shopId: shop.id,
+          status: 'approved',
+          reason: '',
+          reviewerId: admin.id,
+        }),
+      );
+    });
     return this.findOneAdmin(id);
   }
 
-  /** 审核驳回：必须填写驳回原因，记录 reviewed_at、reviewed_by */
-  async reject(id: number, admin: AuthAdmin, reviewNote: string) {
+  /** 审核驳回：必须填写驳回原因，记录 reviewed_at、reviewed_by 并写入 shop_reviews */
+  async reject(id: number, admin: AuthUser, reviewNote: string) {
     const note = typeof reviewNote === 'string' ? reviewNote.trim() : '';
     if (!note) throw new BadRequestException('请填写驳回原因');
     const shop = await this.findShopOrFail(id);
@@ -400,16 +467,27 @@ export class ShopsService {
     if (shop.status === 'offline') {
       throw new BadRequestException('已下架店铺不能驳回，需先重新提交审核');
     }
-    shop.status = 'rejected';
-    shop.reviewNote = note;
-    shop.reviewedAt = new Date();
-    shop.reviewedBy = admin.id;
-    await this.shopRepository.save(shop);
+    await this.dataSource.transaction(async (manager) => {
+      shop.status = 'rejected';
+      shop.reviewNote = note;
+      shop.reviewedAt = new Date();
+      shop.reviewedBy = admin.id;
+      await manager.save(Shop, shop);
+      await manager.save(
+        ShopReview,
+        manager.create(ShopReview, {
+          shopId: shop.id,
+          status: 'rejected',
+          reason: note,
+          reviewerId: admin.id,
+        }),
+      );
+    });
     return this.findOneAdmin(id);
   }
 
   /** 下架：状态变为 offline，从公开接口隐藏 */
-  async offline(id: number, admin: AuthAdmin) {
+  async offline(id: number, admin: AuthUser) {
     const shop = await this.findShopOrFail(id);
     if (shop.status === 'offline') return this.findOneAdmin(id);
     shop.status = 'offline';
@@ -435,7 +513,7 @@ export class ShopsService {
   }
 
   /** 兼容旧状态接口：published → 审核通过；offline → 下架；pending → 重新提交审核 */
-  async updateStatus(id: number, status: ShopStatus, admin: AuthAdmin) {
+  async updateStatus(id: number, status: ShopStatus, admin: AuthUser) {
     if (status === 'published') return this.approve(id, admin);
     if (status === 'offline') return this.offline(id, admin);
     if (status === 'pending') return this.resubmit(id);
@@ -544,6 +622,7 @@ export class ShopsService {
         reviewNote: shop.reviewNote || '',
         reviewedAt: shop.reviewedAt,
         reviewedBy: shop.reviewedBy,
+        submittedBy: shop.submittedBy || null,
         createdAt: shop.createdAt,
         updatedAt: shop.updatedAt,
       };
@@ -556,17 +635,36 @@ export class ShopsService {
     return shop;
   }
 
-  private async loadAdminShop(id: number) {
+  private async loadAdminShop(id: number): Promise<Record<string, any>> {
     const shop = await this.shopRepository.findOne({
       where: { id },
-      relations: ['category', 'reviewedByAdmin'],
+      relations: ['category', 'reviewedByProfile', 'submitter'],
     });
     if (!shop) throw new NotFoundException('店铺不存在');
-    const [dishes, statsMap] = await Promise.all([
+    const [dishes, statsMap, history] = await Promise.all([
       this.loadDishes([id]),
       this.communityService.getShopStatsMap([id]),
+      this.shopReviewRepository.find({
+        where: { shopId: id },
+        order: { createdAt: 'DESC', id: 'DESC' },
+      }),
     ]);
-    return this.serialize(shop, dishes.get(id) || [], true, statsMap.get(id));
+    const reviewerIds = history
+      .map((item) => item.reviewerId)
+      .filter((item): item is string => Boolean(item));
+    const profileMap = await this.profilesService.findByIds(reviewerIds);
+    const base = this.serialize(shop, dishes.get(id) || [], true, statsMap.get(id));
+    return {
+      ...base,
+      reviewHistory: history.map((item) => ({
+        id: item.id,
+        status: item.status,
+        reason: item.reason || '',
+        reviewerId: item.reviewerId || null,
+        reviewerName: item.reviewerId ? profileMap.get(item.reviewerId)?.nickname || null : null,
+        createdAt: item.createdAt,
+      })),
+    };
   }
 
   private async assertCategory(categoryId: number) {
@@ -629,10 +727,18 @@ export class ShopsService {
       base.reviewNote = shop.reviewNote || '';
       base.reviewedAt = shop.reviewedAt || null;
       base.reviewedBy = shop.reviewedBy ?? null;
-      base.reviewedByName = shop.reviewedByAdmin?.username || null;
+      base.reviewedByName = shop.reviewedByProfile?.nickname || null;
       base.source = shop.source || 'admin';
       base.submitterDeviceId = shop.submitterDeviceId
         ? this.maskDeviceId(shop.submitterDeviceId)
+        : null;
+      base.submittedBy = shop.submittedBy ?? null;
+      base.submitter = shop.submitter
+        ? {
+            id: shop.submitter.id,
+            nickname: shop.submitter.nickname || '',
+            avatarUrl: shop.submitter.avatarUrl || '',
+          }
         : null;
     }
     return base;

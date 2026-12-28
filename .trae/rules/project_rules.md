@@ -2,7 +2,7 @@
 alwaysApply: true
 ---
 
-# 校园美食地图 · 项目通用规范（Trae 常驻）
+# 校园食集（Campus Eats） · 项目通用规范（Trae 常驻）
 
 > 完整总纲见根目录 `AGENTS.md`（项目介绍、技术栈、启动命令、状态机、文档同步）。本文件只保留每次对话都必须遵守的硬约束，避免与会话上下文冲突时遗漏。
 
@@ -17,9 +17,14 @@ alwaysApply: true
 
 - 成功响应统一 `{ "code": 0, "message": "ok", "data": ... }`；失败为 `{ "code": <HTTP 状态码>, "message": "<中文说明>", "data": null }`。
 - 分页响应统一 `{ list, total, page, pageSize, totalPages }`；`pageSize` 上限 100。
-- 公开接口只返回 `status='published'` 且分类 `status='active'` 的店铺；榜单公开接口只返回 `published` 榜单且只含 `published` 店铺；评价公开接口只返回 `published` 评价。
+- 公开接口只返回 `status='published'` 且分类 `status='active'` 的店铺；榜单公开接口只返回 `published` 榜单且只含 `published` 店铺；评价 / 帖子 / 评论 / 投票公开接口只返回 `published` 正常内容（评论还要求所属帖子正常）。
+- 游客可浏览店铺、全部榜单、社区帖子与评论；评论、收藏、投票、发帖、点赞、举报、上传店铺、我的收藏、我的帖子必须登录；前端跳转登录不能替代后端鉴权，普通用户不能调用管理接口。
+- v0.7.0 旧店铺人气投票表 `votes` 重命名为 `shop_votes`，新 `votes / vote_options / vote_records` 为帖子投票；`post_likes (user_id, post_id)`、`vote_records (user_id, vote_id)` 唯一；帖子和评论默认 `published`，举报由管理员处理。
+- v0.7.0 发帖昵称：帖子 / 评论 `author_id` 与 `author_name` 由后端按当前登录用户与 `profiles.nickname` 生成；前端传入 `author_name / authorName` 一律忽略，`authorId / userId` 等字段被白名单拒绝；禁止伪造作者；发帖页不得提供昵称输入框，无昵称时提示先到个人资料完善；管理后台作者昵称来自账号资料。
+- 项目更名为「校园食集（Campus Eats）」；管理后台包含店铺审核、店铺管理、榜单管理、帖子 / 评论 / 举报管理、分类管理、管理员信息、退出登录，并支持切换到用户端；普通用户不得进入管理后台。
 - 公开接口不得返回 `password_hash`、`JWT_SECRET`、内部堆栈、SQL、文件路径；不得返回评价 / 投票的 `deviceId` / `status`，不得返回店铺 `submitterDeviceId`；管理端设备标识必须脱敏（首 4 + `****` + 末 4，长度 ≤ 8 显示 `****`）。
-- 新增店铺（管理端 / 用户端）固定 `pending`；驳回必须填写 `reviewNote`；已上架 / 已驳回店铺编辑后回到 `pending`；`offline` 需先 `resubmit` 再 `approve`。
+- 新增店铺（管理端 / 用户端）固定 `pending`；用户提交需登录（Supabase JWT），固定 `source=user`、`submitted_by=当前用户`；驳回必须填写 `reviewNote` 并写入 `shop_reviews`；已上架 / 已驳回店铺编辑后回到 `pending`；`offline` 需先 `resubmit` 再 `approve`。
+- 用户与管理员统一使用 Supabase Auth（方案 A）；管理员不开放注册，角色仅由 `profiles.role` 配置；`/admin/**` 与管理上传接口必须校验 `admin / super_admin`；用户只能查看自己的提交、管理自己的收藏；前端隐藏按钮不替代后端校验。
 - 用户端接口地址优先级：设置页保存地址 > `VITE_API_BASE_URL` > 未配置（回退缓存 / 示例）；接口失败必须读取缓存或回退示例数据，不能白屏。
 
 ## 安全红线
@@ -27,7 +32,7 @@ alwaysApply: true
 - 禁止提交 `.env`、`.env.local`、`app/.env.development`、真实 `DATABASE_URL`、`JWT_SECRET`、管理员密码、Supabase `service_role` key 或任何私有 token。
 - 禁止提交 `node_modules/`、`dist/`、`build/`、`unpackage/`、`uploads/`、`release/`、`*.log`。
 - 禁止硬编码接口地址、密钥、默认管理员密码；禁止把 `127.0.0.1`、`localhost`、`41485` 作为正式接口地址；正式环境必须 HTTPS。
-- 禁止在用户端引入 `<web-view>` 或恢复 WebView 壳工程；首页保持 `pages/index/index`。
+- 禁止在用户端引入 `<web-view>` 或恢复 WebView 壳工程；v0.7.0 起登录页 `pages/login/index` 为 `pages.json` 第一个页面（保留登录 / 注册 / 游客登录，已登录自动进入首页 `pages/index/index`）。
 - 禁止把 TypeORM `synchronize` 改为 `true`；禁止去掉 DTO 白名单校验、限流、JWT 鉴权或设备每日限次规则。
 - 图片上传保持 MIME + 扩展名 + 魔数三重校验，单张不超过 5MB；公开上传按 IP 限流。
 

@@ -1,4 +1,4 @@
--- 校园美食地图 v0.3.0 · 正式数据库迁移 SQL
+-- 校园食集（Campus Eats） v0.3.0 · 正式数据库迁移 SQL
 -- 适用：v0.2.0-test 已初始化的 PostgreSQL 14+ / Supabase 数据库（可重复执行）
 -- 内容：
 --   1. shops 增加审核字段 review_note / reviewed_at / reviewed_by，状态增加 rejected，默认 pending；

@@ -14,6 +14,9 @@ import { DataModule } from './data/data.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { RankingsModule } from './rankings/rankings.module';
 import { CommunityModule } from './community/community.module';
+import { CommunityPostsModule } from './community/community-posts.module';
+import { FavoritesModule } from './favorites/favorites.module';
+import { ProfilesModule } from './profiles/profiles.module';
 import { dataSourceOptions } from './database/data-source';
 import { ShopsModule } from './shops/shops.module';
 import { UploadModule } from './upload/upload.module';
@@ -24,6 +27,8 @@ import { UploadModule } from './upload/upload.module';
     TypeOrmModule.forRoot(dataSourceOptions),
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
     AuthModule,
+    ProfilesModule,
+    FavoritesModule,
     CategoriesModule,
     ShopsModule,
     UploadModule,
@@ -31,6 +36,7 @@ import { UploadModule } from './upload/upload.module';
     DashboardModule,
     RankingsModule,
     CommunityModule,
+    CommunityPostsModule,
   ],
   controllers: [AppController],
   providers: [

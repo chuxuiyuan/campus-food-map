@@ -12,7 +12,8 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { AuthAdmin, CurrentAdmin } from '../common/decorators/current-admin.decorator';
+import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
 import { AdminQueryShopsDto } from './dto/admin-query-shops.dto';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { RejectShopDto } from './dto/reject-shop.dto';
@@ -22,6 +23,7 @@ import { ShopsService } from './shops.service';
 
 @ApiTags('店铺管理')
 @ApiBearerAuth()
+@Roles('admin', 'super_admin')
 @Controller('admin/shops')
 export class AdminShopsController {
   constructor(private readonly shopsService: ShopsService) {}
@@ -74,7 +76,7 @@ export class AdminShopsController {
     summary: '审核通过店铺（需 JWT）',
     description: 'pending / rejected → published，记录 reviewed_at 与 reviewed_by，之后公开接口可见。',
   })
-  approve(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AuthAdmin) {
+  approve(@Param('id', ParseIntPipe) id: number, @CurrentUser() admin: AuthUser) {
     return this.shopsService.approve(id, admin);
   }
 
@@ -86,7 +88,7 @@ export class AdminShopsController {
   reject(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: RejectShopDto,
-    @CurrentAdmin() admin: AuthAdmin,
+    @CurrentUser() admin: AuthUser,
   ) {
     return this.shopsService.reject(id, admin, dto.reviewNote);
   }
@@ -96,7 +98,7 @@ export class AdminShopsController {
     summary: '下架店铺（需 JWT）',
     description: '状态变为 offline，立即从公开接口隐藏；管理端仍可查看，可重新提交审核。',
   })
-  offline(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AuthAdmin) {
+  offline(@Param('id', ParseIntPipe) id: number, @CurrentUser() admin: AuthUser) {
     return this.shopsService.offline(id, admin);
   }
 
@@ -118,7 +120,7 @@ export class AdminShopsController {
   updateStatus(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateShopStatusDto,
-    @CurrentAdmin() admin: AuthAdmin,
+    @CurrentUser() admin: AuthUser,
   ) {
     return this.shopsService.updateStatus(id, dto.status, admin);
   }

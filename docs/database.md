@@ -1,19 +1,29 @@
-# 校园美食地图 · 数据库设计（v0.5.0，PostgreSQL）
+# 校园食集（Campus Eats） · 数据库设计（v0.7.0，PostgreSQL）
 
 > 技术栈：PostgreSQL 14+（本地 16 / Supabase 17）+ TypeORM 0.3（NestJS 11）
-> 范围：管理员、分类、店铺（含审核字段、`rejected` 状态与提交来源 `source`）、菜品、榜单（`rankings`）与榜单条目（`ranking_items`）、店铺评价（`reviews`）与人气投票（`votes`）。
+> 范围（v0.7.0）：用户资料 `profiles`（关联 Supabase `auth.users`）、分类、店铺（含审核字段、提交来源 `source`、提交人 `submitted_by`）、菜品、榜单（`rankings`）与榜单条目（`ranking_items`）、店铺评价（`reviews`）、店铺人气投票（`shop_votes`，原 `votes` 重命名）、审核记录（`shop_reviews`）、云端收藏（`favorites`），以及 v0.7.0 新增社区帖子 `posts`、评论 `post_comments`、点赞 `post_likes`、帖子投票 `votes` / `vote_options` / `vote_records`、举报 `reports`；历史 `admins` 表保留但 v0.6 起不再用于登录。
 > 生产环境 `synchronize` 固定为 `false`，表结构由 `server/sql/schema.sql` 或迁移 SQL 维护。
 
 ## 一、实体关系
 
 ```text
-admins                         # 管理后台账号（不开放注册）
-admins 1 ──── N shops          # shops.reviewed_by → admins.id（ON DELETE SET NULL）
+auth.users 1 ──── 1 profiles    # Supabase Auth 用户；注册触发器自动创建 profiles，角色默认 user（v0.6.0）
+profiles   1 ──── N shops      # shops.submitted_by / reviewed_by → profiles.id（ON DELETE SET NULL）
 categories 1 ──── N shops      # 分类禁用（inactive）后用户端不再返回该分类店铺
 shops      1 ──── N dishes     # 菜品随店铺删除级联
 rankings   1 ──── N ranking_items N ──── 1 shops   # 榜单条目随榜单或店铺删除级联
 shops      1 ──── N reviews    # 店铺评价随店铺删除级联（v0.4.0）
-shops      1 ──── N votes      # 人气投票随店铺删除级联（v0.4.0，每设备每店每日 1 票）
+shops      1 ──── N shop_votes  # 店铺人气投票随店铺删除级联（v0.4.0 建为 votes，v0.7.0 重命名保留数据；每设备每店每日 1 票）
+shops      1 ──── N shop_reviews   # 店铺审核记录（approved / rejected + 原因 + 审核人，v0.6.0）
+profiles   1 ──── N favorites  # 用户云端收藏（user_id + shop_id 唯一，随用户或店铺删除级联，v0.6.0）
+profiles/auth.users 1 ──── N posts  # 帖子作者（user_id / author_id 关联 profiles 与 auth.users；author_name 后端按 profiles.nickname 写入，v0.7.0）
+posts      1 ──── N post_comments   # 评论随帖子删除级联；post_comments.parent_id 可选自关联（第一版不做多层评论）
+posts      1 ──── N post_likes      # 点赞（user_id + post_id 唯一，随帖子或用户删除级联）
+posts      0/1 ──── N votes         # 帖子投票（votes.post_id 可空，供帖子内投票或独立投票）
+votes      1 ──── N vote_options    # 投票选项随投票删除级联
+votes      1 ──── N vote_records    # 投票记录，user_id + vote_id 唯一（同一用户同一投票只能投一次）
+profiles   1 ──── N reports         # 举报人 / 处理人；target_type + target_id 指向 post / comment（多态）
+admins                         # 历史管理账号表（v0.6 起废弃，不再用于登录，保留历史数据）
 ```
 
 ## 二、表结构
@@ -61,9 +71,10 @@ shops      1 ──── N votes      # 人气投票随店铺删除级联（v0.
 | `status` | `VARCHAR(20)` | NOT NULL, DEFAULT `'pending'`, `CHECK (status IN ('pending','published','rejected','offline'))` | 审核 / 上下架状态 |
 | `review_note` | `TEXT` | NOT NULL, DEFAULT `''` | 驳回原因（`rejected` 时必填；重新提交或通过后清空） |
 | `reviewed_at` | `TIMESTAMPTZ` | NULL | 最近一次审核操作时间（通过 / 驳回 / 下架） |
-| `reviewed_by` | `INT` | NULL, FK → `admins.id` (`ON DELETE SET NULL`) | 最近一次审核管理员 |
+| `reviewed_by` | `UUID` | NULL, FK → `profiles.id` (`ON DELETE SET NULL`) | 最近一次审核管理员 profile（v0.6.0 由旧 `admins.id` 整数调整） |
 | `source` | `VARCHAR(20)` | NOT NULL, DEFAULT `'admin'`, `CHECK (source IN ('admin','user'))` | 提交来源：`admin` 管理员新增 / `user` 用户端上传（v0.5.0） |
-| `submitter_device_id` | `VARCHAR(64)` | NULL | 用户端提交时的匿名设备标识（v0.5.0）；仅管理端脱敏展示，不通过公开接口返回 |
+| `submitter_device_id` | `VARCHAR(64)` | NULL | 历史匿名设备标识（v0.5.0）；仅管理端脱敏展示，不通过公开接口返回 |
+| `submitted_by` | `UUID` | NULL, FK → `profiles.id` (`ON DELETE SET NULL`) | 用户端提交者 profile（v0.6.0）；用户只能查看自己的提交 |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 创建时间 |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 更新时间 |
 
@@ -74,6 +85,7 @@ shops      1 ──── N votes      # 人气投票随店铺删除级联（v0.
 - `idx_shops_source_status_created (source, status, created_at DESC)` — 管理端按来源筛选（v0.5.0）
 - `idx_shops_submitter_created (submitter_device_id, created_at DESC)` — 用户端「我的提交记录」（v0.5.0）
 - `idx_shops_pending_priority (status, source, created_at DESC)` — 待审核列表「用户提交优先」排序（v0.5.0）
+- `idx_shops_submitted_by_created (submitted_by, created_at DESC)` — 用户端「我的提交」按账号查询（v0.6.0）
 
 状态语义与审核流转（v0.3.0）：
 
@@ -166,7 +178,7 @@ shops      1 ──── N votes      # 人气投票随店铺删除级联（v0.
 - 管理员可隐藏（`hidden`）/ 恢复（`published`）/ 回复 / 清空回复 / 删除（硬删除）。
 - 店铺删除时评价随外键 `ON DELETE CASCADE` 一并删除。
 
-### 8. `votes` 店铺人气投票（v0.4.0 启用）
+### 8. `shop_votes` 店铺人气投票（v0.4.0 启用为 `votes`，v0.7.0 重命名保留历史数据）
 
 | 字段 | 类型 | 约束 | 说明 |
 |---|---|---|---|
@@ -185,6 +197,125 @@ shops      1 ──── N votes      # 人气投票随店铺删除级联（v0.
 - 投票 / 取消投票仅操作当天的记录（`vote_date = 今日`）；取消后当天可重新投票。
 - 「今日票数」按 Asia/Shanghai 自然日（UTC+8）统计；`vote_date` 由服务端写入，不信任客户端。
 - 店铺删除时投票随外键 `ON DELETE CASCADE` 一并删除。
+
+### 9. `profiles` 用户资料（v0.6.0）
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| `id` | `UUID` | PK, FK → `auth.users.id` (`ON DELETE CASCADE`，仅 Supabase 存在 auth.users 时添加) | 与 Supabase Auth 用户一一对应 |
+| `nickname` | `VARCHAR(50)` | NOT NULL, DEFAULT `''` | 昵称；注册时取 `raw_user_meta_data.nickname`，缺省取邮箱前缀 |
+| `avatar_url` | `VARCHAR(500)` | NOT NULL, DEFAULT `''` | 头像地址 |
+| `role` | `VARCHAR(20)` | NOT NULL, DEFAULT `'user'`, `CHECK (role IN ('user','admin','super_admin'))` | 角色；**不开放注册管理员**，仅由数据库配置（`UPDATE profiles SET role = 'admin' WHERE id = '<uuid>'`） |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 创建时间 |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 更新时间（触发器 `trg_profiles_updated_at`） |
+
+- 触发器 `on_auth_user_created`：Supabase `auth.users` 新增用户后自动插入 `profiles`（角色固定 `user`，忽略客户端元数据中的 `role`）。
+- 触发器/函数仅在检测到 Supabase `auth.users` 时创建；本地普通 PostgreSQL 可执行同一迁移，仅跳过 auth 相关部分。
+
+### 10. `shop_reviews` 店铺审核记录（v0.6.0）
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| `id` | `SERIAL` | PK | 主键 |
+| `shop_id` | `INT` | NOT NULL, FK → `shops.id` (`ON DELETE CASCADE`) | 被审核店铺 |
+| `status` | `VARCHAR(20)` | NOT NULL, `CHECK (status IN ('approved','rejected'))` | 审核结果：通过 / 驳回 |
+| `reason` | `TEXT` | NOT NULL, DEFAULT `''` | 驳回原因（通过为空字符串） |
+| `reviewer_id` | `UUID` | NULL, FK → `profiles.id` (`ON DELETE SET NULL`) | 审核管理员 profile |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 审核时间 |
+
+索引：`idx_shop_reviews_shop_created (shop_id, created_at DESC)`、`idx_shop_reviews_reviewer (reviewer_id)`。管理端 approve / reject 在同一事务写入 `shop_reviews`；用户可在「我的提交」查看本人店铺的审核记录。
+
+### 11. `favorites` 云端收藏（v0.6.0）
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| `user_id` | `UUID` | NOT NULL, FK → `profiles.id` (`ON DELETE CASCADE`) | 收藏用户 |
+| `shop_id` | `INT` | NOT NULL, FK → `shops.id` (`ON DELETE CASCADE`) | 收藏店铺 |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 收藏时间 |
+
+约束与索引：`PRIMARY KEY (user_id, shop_id)`（user_id + shop_id 唯一）、`idx_favorites_shop (shop_id)`、`idx_favorites_user_created (user_id, created_at DESC)`。普通用户只能管理自己的收藏，下架店铺不通过收藏接口返回详情但收藏关系保留。
+
+### 12. `posts` 社区帖子（v0.7.0）
+
+| 字段 | 类型 | 约束 / 说明 |
+|---|---|---|
+| `id` | `SERIAL` | PK |
+| `user_id` | `UUID` | NOT NULL；`REFERENCES profiles(id) ON DELETE CASCADE`；Supabase 下额外添加 `fk_posts_auth_user` → `auth.users(id) ON DELETE CASCADE` |
+| `author_id` | `UUID` | NOT NULL；`fk_posts_author_profile` → `profiles(id) ON DELETE CASCADE`，Supabase 下额外 `fk_posts_author_auth_user` → `auth.users(id) ON DELETE CASCADE`；`chk_posts_author_same_user CHECK (author_id = user_id)`；由后端取当前登录用户写入 |
+| `author_name` | `VARCHAR(50)` | NOT NULL DEFAULT `''`；后端按 `profiles.nickname` 写入的冗余昵称（最多 50 字符）；前端传入的 `author_name` 被忽略；显示优先取 `profiles.nickname` 当前值 |
+| `title` | `VARCHAR(120)` | NOT NULL，去除首尾空白后非空 |
+| `content` | `TEXT` | NOT NULL，去除首尾空白后非空 |
+| `shop_id` | `INT` | NULL；`REFERENCES shops(id) ON DELETE SET NULL`；仅可关联 `published` 且分类 `active` 的店铺 |
+| `status` | `VARCHAR(20)` | 默认 `published`，`CHECK (status IN ('published','hidden'))`；公开接口只返回 `published` |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | 默认 `NOW()`，`updated_at` 由触发器 `trg_posts_updated_at` 更新 |
+
+### 13. `post_comments` 社区评论（v0.7.0）
+
+| 字段 | 类型 | 约束 / 说明 |
+|---|---|---|
+| `id` | `SERIAL` | PK |
+| `post_id` | `INT` | NOT NULL；`REFERENCES posts(id) ON DELETE CASCADE` |
+| `user_id` | `UUID` | NOT NULL；`REFERENCES profiles(id) ON DELETE CASCADE` |
+| `author_id` | `UUID` | NOT NULL；`fk_post_comments_author_profile` → `profiles(id) ON DELETE CASCADE`，Supabase 下额外 `fk_post_comments_author_auth_user` → `auth.users(id) ON DELETE CASCADE`；`chk_post_comments_author_same_user CHECK (author_id = user_id)` |
+| `author_name` | `VARCHAR(50)` | NOT NULL DEFAULT `''`；后端按 `profiles.nickname` 写入的冗余昵称；前端传入忽略 |
+| `content` | `TEXT` | NOT NULL，非空（1–1000 字由接口校验） |
+| `parent_id` | `INT` | NULL；`REFERENCES post_comments(id) ON DELETE CASCADE`；保留字段，第一版不支持多层评论交互 |
+| `status` | `VARCHAR(20)` | 默认 `published`，`CHECK (status IN ('published','hidden'))` |
+| `created_at` | `TIMESTAMPTZ` | 默认 `NOW()` |
+
+### 14. `post_likes` 帖子点赞（v0.7.0）
+
+| 字段 | 类型 | 约束 / 说明 |
+|---|---|---|
+| `id` | `SERIAL` | PK |
+| `post_id` | `INT` | NOT NULL；`REFERENCES posts(id) ON DELETE CASCADE` |
+| `user_id` | `UUID` | NOT NULL；`REFERENCES profiles(id) ON DELETE CASCADE` |
+| `created_at` | `TIMESTAMPTZ` | 默认 `NOW()` |
+| 唯一约束 | — | `uq_post_like_user_post UNIQUE (user_id, post_id)` |
+
+### 15. `votes` 帖子投票（v0.7.0）
+
+| 字段 | 类型 | 约束 / 说明 |
+|---|---|---|
+| `id` | `SERIAL` | PK |
+| `post_id` | `INT` | NULL；`REFERENCES posts(id) ON DELETE CASCADE`；关联帖子时只能关联自己的已发布帖子 |
+| `user_id` | `UUID` | NOT NULL；创建人，`REFERENCES profiles(id) ON DELETE CASCADE` |
+| `title` | `VARCHAR(200)` | NOT NULL，非空 |
+| `status` | `VARCHAR(20)` | 默认 `published`，`CHECK (status IN ('published','hidden'))`；帖子下架时同步置为 `hidden` |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | 默认 `NOW()`，触发器 `trg_votes_updated_at` 更新 |
+
+### 16. `vote_options` 投票选项（v0.7.0）
+
+| 字段 | 类型 | 约束 / 说明 |
+|---|---|---|
+| `id` | `SERIAL` | PK |
+| `vote_id` | `INT` | NOT NULL；`REFERENCES votes(id) ON DELETE CASCADE` |
+| `text` | `VARCHAR(200)` | NOT NULL，非空；每投票 2–10 个选项 |
+| `sort` | `INT` | 默认 `0`，按创建顺序递增 |
+| `created_at` | `TIMESTAMPTZ` | 默认 `NOW()` |
+
+### 17. `vote_records` 投票记录（v0.7.0）
+
+| 字段 | 类型 | 约束 / 说明 |
+|---|---|---|
+| `id` | `SERIAL` | PK |
+| `vote_id` | `INT` | NOT NULL；`REFERENCES votes(id) ON DELETE CASCADE` |
+| `option_id` | `INT` | NOT NULL；`REFERENCES vote_options(id) ON DELETE CASCADE`；服务层校验选项属于该投票 |
+| `user_id` | `UUID` | NOT NULL；`REFERENCES profiles(id) ON DELETE CASCADE` |
+| `created_at` | `TIMESTAMPTZ` | 默认 `NOW()` |
+| 唯一约束 | — | `uq_vote_record_user_vote UNIQUE (user_id, vote_id)`（同一用户同一投票只能投一次） |
+
+### 18. `reports` 举报（v0.7.0）
+
+| 字段 | 类型 | 约束 / 说明 |
+|---|---|---|
+| `id` | `SERIAL` | PK |
+| `reporter_id` | `UUID` | NOT NULL；`REFERENCES profiles(id) ON DELETE CASCADE` |
+| `target_type` | `VARCHAR(20)` | NOT NULL；`CHECK (target_type IN ('post','comment'))` |
+| `target_id` | `INT` | NOT NULL；指向帖子或评论 ID（多态，服务层校验存在且正常展示） |
+| `reason` | `VARCHAR(500)` | NOT NULL，非空（1–500 字） |
+| `status` | `VARCHAR(20)` | 默认 `pending`，`CHECK (status IN ('pending','resolved','rejected'))` |
+| `created_at` / `handled_at` / `handled_by` | `TIMESTAMPTZ` / `TIMESTAMPTZ` / `UUID` | 举报时间、处理时间、处理管理员（`handled_by` → `profiles.id ON DELETE SET NULL`） |
 
 ## 三、建表 SQL
 
@@ -396,12 +527,49 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
 - 本地 / 任意 PostgreSQL：`psql "$DATABASE_URL" -f server/sql/migrations/20261228_v0_5_0_user_submit_shops.sql`。
 - 全新环境可直接执行 `server/sql/schema.sql`（已是 v0.5 最新结构），再按需执行 `server/sql/seed-demo.sql`。
 
+### 从 v0.6 升级到 v0.7 的正式迁移 SQL
+
+迁移文件（按顺序执行，执行前必须备份数据库）：
+
+1. [`server/sql/migrations/20261228_v0_7_0_community_posts_votes.sql`](../server/sql/migrations/20261228_v0_7_0_community_posts_votes.sql)
+2. [`server/sql/migrations/20261228_v0_7_0_author_nickname.sql`](../server/sql/migrations/20261228_v0_7_0_author_nickname.sql)
+
+迁移内容：
+
+- 将旧店铺人气投票表 `votes` 重命名为 `shop_votes`（保留全部历史数据），再创建新的帖子投票表 `votes` / `vote_options` / `vote_records`；
+- 新建 `posts` / `post_comments` / `post_likes` / `reports`，添加索引、唯一约束、`updated_at` 触发器及 Supabase `posts.user_id → auth.users` 外键；
+- 重建 RLS 策略与授权，涵盖全部旧表与 7 张新表；
+- 第二支迁移为 `posts / post_comments` 增加 `author_id`（与 `user_id` 一致，外键关联 `profiles` 与 Supabase `auth.users`）与 `author_name`（按既有 `profiles.nickname` 回填，无昵称保持空字符串），添加 `CHECK (author_id = user_id)`、索引，并更新帖子 / 评论 RLS：登录用户只能写入 `author_id = auth.uid()` 且 `author_name` 与本人 `profiles.nickname` 一致的记录，防止伪造作者昵称；
+- 两支迁移均单事务、可重复执行；不删除店铺、榜单、评价、收藏、账号与旧人气投票数据；
+- 生产升级顺序：**先备份** → 在 Supabase SQL Editor 依次执行上述两支迁移 → 再部署 v0.7.0 后端（由于 `votes` 表名变更，必须先迁移数据库再切后端）；
+- 本地验证：以旧版 v0.7 结构（无 `author_id / author_name`）+ 既有帖子 / 评论数据模拟，先 `pg_dump` 备份，再连续执行新迁移两次均成功；旧数据 `author_id` 回填为 `user_id`、`author_name` 回填为 `profiles.nickname`，店铺 / 榜单数据条数保持不变。
+
+### 从 v0.5 升级到 v0.6 的正式迁移 SQL
+
+> 文件：`server/sql/migrations/20261228_v0_6_0_supabase_auth_accounts.sql`（可重复执行，单事务 `BEGIN … COMMIT`）
+
+迁移内容：
+
+1. 新增 `profiles` 表（`id / nickname / avatar_url / role / created_at / updated_at`），存在 `auth.users` 时添加外键与注册触发器 `on_auth_user_created`（角色固定 `user`）。
+2. `shops` 新增 `submitted_by UUID → profiles(id)`；`review_note / reviewed_at` 幂等补齐；`reviewed_by` 由旧 `admins(id)` 整数转换为 `profiles(id)` UUID 外键（旧管理员 ID 无法映射，历史审核人置空）；新增索引 `idx_shops_submitted_by_created`。
+3. 新增 `shop_reviews` 表（审核记录，approve / reject 事务写入）。
+4. 新增 `favorites` 表（`PRIMARY KEY (user_id, shop_id)`，user_id + shop_id 唯一）。
+5. 配置 Supabase RLS 策略（`profiles / categories / shops / dishes / rankings / ranking_items / reviews / votes / shop_reviews / favorites`）：游客仅可读 `published` 店铺 / 榜单 / 评价与 `active` 分类；登录用户可提交 `pending` 店铺（`submitted_by = auth.uid()`）、查看自己的提交与审核记录、管理自己的收藏、仅可更新自己的 `nickname / avatar_url`；管理员通过 `public.is_admin()`（`profiles.role IN ('admin','super_admin')`）可审核店铺、写入审核记录、管理榜单与分类；普通用户无法改 `role`（列权限 + RLS）、无法越权写店铺状态或他人收藏。无可信 `anon / authenticated` 角色或 `auth` schema 的本地 PostgreSQL 自动跳过 RLS 部分。
+
+执行方式：
+
+- Supabase：Dashboard → SQL Editor → 新建查询 → 粘贴迁移文件全文执行；或 `psql "$DATABASE_URL" -f server/sql/migrations/20261228_v0_6_0_supabase_auth_accounts.sql`。
+- 本地 PostgreSQL：`psql -U postgres -d campus_food -f server/sql/migrations/20261228_v0_6_0_supabase_auth_accounts.sql`（可连续执行两次验证幂等；本地 RLS 可用 `server/scripts/rls-test.py` 在临时库创建模拟 auth schema 后验证）。
+- 全新环境可直接执行 `server/sql/schema.sql`（已是 v0.6 最新结构，含 RLS 策略块）。
+
 ## 四、初始化数据
 
-- **管理员（不写入公开 SQL）**：
-  - 后端启动时（`AdminBootstrapService`）检查 `admins` 表：**已有管理员则跳过；没有时**使用环境变量 `ADMIN_USERNAME`（默认 `admin`）与 `ADMIN_PASSWORD` 创建 `super_admin`，密码以 bcrypt（cost 10）哈希入库。
-  - `ADMIN_PASSWORD` 需为 8–64 位且同时包含字母与数字；未配置或强度不足时仅记录日志并跳过，不会写入明文密码。
-  - 本地 `npm run seed` 同样不写死默认密码：管理员不存在时必须提供合法的 `ADMIN_PASSWORD`（8–64 位且含字母与数字），否则脚本报错退出；不开放注册接口。首次创建后请登录并在「修改密码」页更换。
+- **账号与管理员（v0.6.0，Supabase Auth）**：
+  - 用户与管理员统一通过 Supabase Auth 邮箱密码登录；密码与会话由 Supabase 管理，后端环境变量配置 `SUPABASE_URL`、`SUPABASE_ANON_KEY`（可选 `SUPABASE_JWT_SECRET` / `SUPABASE_JWT_AUD`）。
+  - 注册接口只能创建 `role='user'` 的普通用户，不开放管理员注册；管理员在 Supabase Auth 注册/由控制台创建账号后，通过数据库配置角色：
+    `UPDATE profiles SET role = 'super_admin' WHERE id = '<auth user uuid>';`
+  - 历史 `admins` 表与 bcrypt 哈希保留但不再使用，`npm run seed` 不再创建管理员，`.env` 中的 `ADMIN_USERNAME / ADMIN_PASSWORD / JWT_SECRET` 已废弃。
+  - 生产环境若开启 Supabase 邮箱验证，登录前需先完成邮箱验证（注册接口会返回 `requiresEmailConfirmation: true`）。
 - **分类**：8 个种子分类，`status='active'`；由 `npm run seed` 写入，线上也可在管理后台创建。
 - **示例店铺**：`server/data/sample-shops.json`（与仓库根 `data/sample-shops.json` 相同）的 10 家店铺导入 `shops` / `dishes`，其中 8 家 `published`、1 家 `pending`、1 家 `offline`；线上可不导入，直接在管理后台新增。
 - **榜单**：不写入种子数据；由管理后台「榜单管理」创建，发布前需添加至少一个已通过审核的店铺。
@@ -423,8 +591,10 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
 
 ## 六、只读过滤与安全规则
 
-- **公开接口**在 Service 层强制：
-  - `/api/shops`、`/api/shops/:id`：`shops.status = 'published'` 且所属分类 `status = 'active'`；其他状态一律不返回（详情 404）。
+- **公开接口（v0.7.0 更新）**在 Service 层强制：
+  - `/api/shops`、`/api/shops/:id`：`shops.status = 'published'` 且所属分类 `status = 'active'`；其他状态一律不返回（详情 404）；新提交店铺默认 `pending`，不会出现在公开接口。
+  - `/api/posts`、`/api/posts/:id`：只返回 `posts.status = 'published'`；`/api/posts/:id/comments` 只返回 `post_comments.status = 'published'` 且所属帖子正常；`/api/votes`、`/api/votes/:id` 只返回 `votes.status = 'published'`；被管理员下架的帖子、评论、投票均返回 404 或从列表排除。
+  - 公开接口返回的作者信息仅包含昵称与头像，不返回邮箱、角色等敏感字段；游客可浏览公开店铺、榜单、帖子与评论。
   - `/api/rankings`、`/api/rankings/:id`：`rankings.status = 'published'`；详情仅返回 `published` 且分类 `active` 的店铺条目，按 `ranking_items.sort ASC, id ASC` 排序，未发布 / 不存在返回 404；列表的 `itemCount` 只统计公开可见条目。
   - `/api/shops/:id/reviews`（GET / POST）、`/api/shops/:id/vote`（POST / DELETE）：店铺必须 `published` 且分类 `active`，否则 404「店铺不存在或已下架」；评价列表仅返回 `status = 'published'` 的评价，按 `created_at DESC, id DESC` 分页；公开接口不返回 `deviceId`、`status` 字段。
   - 店铺公开统计字段：`voteCount`（累计票数）、`todayVoteCount`（今日票数，Asia/Shanghai 自然日）、`reviewCount`（展示中评价数）、`reviewAvg`（展示中评价平均分，保留 1 位小数，无评价为 `0`）；详情接口传合法 `?deviceId=` 时额外返回 `hasVotedToday`。
@@ -433,9 +603,15 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
   - `deviceId` 必须匹配 `^[A-Za-z0-9_-]{8,64}$`，不合法返回 400；同一设备每日对同一店铺最多 1 条评价（服务层按 Asia/Shanghai 自然日校验），每天最多 1 票（唯一约束 `uq_vote_shop_device_date` 兜底，并发冲突 `23505` 转 400）。
   - 评价 `rating` 1–5 整数、`content` 去除首尾空白后非空且 ≤300 字符、`nickname` ≤20 字符（空白则「匿名同学」）；管理端回复 ≤300 字符，空字符串清除回复并置 `replied_at = NULL`。
   - 投票日期 `vote_date` 由服务端按 Asia/Shanghai 计算写入，不信任客户端；取消投票仅删除今日记录。
-- **管理接口**（`/api/admin/**`、`/api/upload`、`/api/auth/profile`、`/api/auth/change-password`）：全局 `JwtAuthGuard` + `RolesGuard`，无有效 Bearer Token 返回 401；角色不足以 403。店铺审核（approve / reject / offline / resubmit）、榜单管理、评价与投票管理接口全部需要 JWT。
+- **管理接口**（`/api/admin/**`、`/api/upload`、`/api/auth/profile`、`/api/auth/change-password`）：全局 `JwtAuthGuard` 校验 Supabase JWT + `RolesGuard` 校验 `profiles.role`，无有效 Bearer Token 返回 401；普通用户访问管理接口返回 403；管理员角色仅由数据库配置，前端隐藏按钮不替代后端校验。
+- **用户接口（v0.7.0 更新）**：`POST /api/shops`、`GET /api/shops/my-submissions`、`/api/favorites/**`、`POST /api/posts`、`PATCH /api/posts/:id`、`DELETE /api/posts/:id`、`POST /api/posts/:id/like`、`DELETE /api/posts/:id/like`、`POST /api/posts/:id/comments`、`DELETE /api/comments/:id`、`POST /api/votes`、`POST /api/votes/:id/options/:optionId`、`POST /api/reports`、店铺评价提交 `POST /api/shops/:id/reviews`、店铺人气投票 `POST/DELETE /api/shops/:id/vote` 均必须登录；提交店铺强制 `pending / source=user / submitted_by=当前用户`；帖子 / 评论编辑删除仅限本人（评论管理员亦可删除）；投票以 `(user_id, vote_id)` 唯一约束防重复；「我的帖子」`GET /api/posts/mine` 只返回当前用户数据；收藏按 `user_id=auth.uid()` 隔离；举报强制 `reporter_id=当前用户 / status=pending`。
+- **Supabase RLS（v0.7.0）**：后端使用 postgres 连接（受信边界，服务层仍强制过滤）；PostgREST 的 `anon / authenticated` 通过 RLS 获得最小权限：
+  - 游客只读 `published` 店铺 / 榜单 / 评价 / 帖子 / 评论 / 点赞 / 投票 / 选项与 `active` 分类；隐藏状态内容一律不可读；
+  - 普通用户仅能写自己的数据：帖子 / 评论 / 点赞 / 投票 / 选项 / 投票记录 / 举报均强制 `user_id` / `author_id` 或 `reporter_id = auth.uid()`，帖子与评论插入时强制 `status='published'`、`author_id = auth.uid()`、`author_name = btrim(本人 profiles.nickname)` 且只能关联公开帖子；`post_likes (user_id, post_id)`、`vote_records (user_id, vote_id)` 唯一约束防重复；`vote_records` 与 `reports` 只允许读取自己的记录或管理员读取全部；`shop_votes` 仅管理员可访问；
+  - 管理员由 `public.is_admin()` 判定后可全量管理店铺 / 榜单 / 评价 / 审核记录 / 帖子 / 评论 / 投票 / 举报；`profiles.role` 不对 `anon / authenticated` 授予 UPDATE 列权限，防止提权；
+  - RLS 测试脚本：`server/scripts/rls-test.py`（v0.7.0 共 79 项断言，含 `author_id` / `author_name` 防伪造）。
 - **设备标识脱敏与不泄露**：公开接口不返回 `deviceId`；管理端评价列表对 `deviceId` 脱敏为「首 4 位 + `****` + 末 4 位」（长度 ≤8 时仅返回 `****`）；日志与错误响应不输出原始设备标识。
-- **不返回敏感字段**：所有查询排除 `password_hash`；管理员对象统一序列化为 `{ id, username, role, createdAt, updatedAt }`；错误响应不返回堆栈、`JWT_SECRET`、数据库连接信息。
+- **不返回敏感字段**：所有查询排除密码哈希与密钥；用户对象统一序列化为 `{ id, nickname, avatarUrl, role, email, createdAt, updatedAt }`（仅本人接口返回 `email`）；公开接口不返回 `submittedBy / reviewedBy / reviewHistory` 等内部字段；错误响应不返回堆栈、`SUPABASE_ANON_KEY`、`SUPABASE_JWT_SECRET`、数据库连接信息。
 - **统一响应**：`{ code, message, data }`；成功 `code=0`，失败 `code` 为 HTTP 状态码（400 参数错误 / 401 未登录 / 403 权限不足 / 404 资源不存在 / 409 重复数据 / 500 服务器错误）。
 - **上传约束**：`image_url` / `cover_image` 仅存上传接口返回的 URL；文件落盘在 `server/uploads/`，经 `/uploads/` 静态访问。
 - **备份**：本地部署用 `pg_dump` 每日备份 + `server/uploads/` 归档；Supabase 免费版不提供可靠自动备份，需定期在管理后台「数据」页导出 JSON，并可用 `pg_dump` 手动备份；`/api/admin/data/import` 恢复（按 `id` 更新、无 `id` 新增，重复 `name` 覆盖开关）。

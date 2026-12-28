@@ -17,6 +17,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 
 @ApiTags('分类管理')
 @ApiBearerAuth()
+@Roles('admin', 'super_admin')
 @Controller('admin/categories')
 export class AdminCategoriesController {
   constructor(private readonly categoriesService: CategoriesService) {}

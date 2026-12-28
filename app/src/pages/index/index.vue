@@ -6,7 +6,7 @@
     <view class="cf-container hero">
       <view class="hero__grid">
         <view class="hero__lead">
-          <text class="cf-eyebrow hero__eyebrow">CAMPUS FOOD MAP · 线上版</text>
+          <text class="cf-eyebrow hero__eyebrow">CAMPUS EATS · 线上版</text>
           <text class="cf-display hero__title">把校园里的好味道，排成一张地图</text>
           <text class="cf-lead hero__desc">
             收录食堂窗口、校内小吃与周边小馆。数据来自线上接口并缓存到本机，搜索、筛选、收藏，或者干脆交给「今天吃什么」替你决定。
@@ -90,95 +90,6 @@
             <view class="hero__note-dot" :class="`is-${sourceTone}`" />
             <text class="hero__note-text">{{ sourceText }}</text>
           </view>
-        </view>
-      </view>
-    </view>
-
-    <!-- ── 校园榜单：热门 / 最新 / 入口 ── -->
-    <view class="cf-container cf-section home-rankings">
-      <view class="home-rankings__head">
-        <view class="home-rankings__title-block">
-          <text class="cf-eyebrow">RANKINGS</text>
-          <text class="cf-title home-rankings__title">校园榜单</text>
-        </view>
-        <view class="home-rankings__entry" @click="goRankings">
-          <text>全部榜单</text>
-          <cf-icon name="arrowRight" :size="15" color="var(--cf-clay)" />
-        </view>
-      </view>
-
-      <template v-if="hotRankings.length || latestRankings.length">
-        <view v-if="hotRankings.length" class="home-rankings__block">
-          <view class="home-rankings__block-head">
-            <text class="home-rankings__block-title">热门榜单</text>
-            <text class="home-rankings__block-sub">按推荐权重</text>
-          </view>
-          <scroll-view class="home-rankings__cards" scroll-x :show-scrollbar="false">
-            <view class="home-rankings__cards-inner">
-              <view
-                v-for="(item, index) in hotRankings"
-                :key="`hot-${item.id}`"
-                class="mini-ranking"
-                @click="goRanking(item.id)"
-              >
-                <view class="mini-ranking__bezel">
-                  <view class="mini-ranking__inner">
-                    <view class="mini-ranking__cover" :class="{ 'is-empty': !item.coverImage }">
-                      <image
-                        v-if="item.coverImage"
-                        class="mini-ranking__img"
-                        :src="item.coverImage"
-                        mode="aspectFill"
-                      />
-                      <text v-else class="mini-ranking__mark">榜</text>
-                      <text class="mini-ranking__rank cf-num">{{ String(index + 1).padStart(2, '0') }}</text>
-                    </view>
-                    <text class="mini-ranking__title">{{ item.title }}</text>
-                    <text class="mini-ranking__count cf-num">{{ item.itemCount }} 家店铺</text>
-                  </view>
-                </view>
-              </view>
-            </view>
-          </scroll-view>
-        </view>
-
-        <view v-if="latestRankings.length" class="home-rankings__block">
-          <view class="home-rankings__block-head">
-            <text class="home-rankings__block-title">最新榜单</text>
-            <text class="home-rankings__block-sub">刚刚更新</text>
-          </view>
-          <view class="home-rankings__list">
-            <view
-              v-for="item in latestRankings"
-              :key="`latest-${item.id}`"
-              class="latest-ranking"
-              @click="goRanking(item.id)"
-            >
-              <view class="latest-ranking__body">
-                <text class="latest-ranking__title">{{ item.title }}</text>
-                <text class="latest-ranking__desc">
-                  {{ item.description || '点击查看完整榜单与推荐理由' }}
-                </text>
-              </view>
-              <view class="latest-ranking__side">
-                <text class="latest-ranking__count cf-num">{{ item.itemCount }} 家</text>
-                <cf-icon name="arrowRight" :size="15" color="var(--cf-clay)" />
-              </view>
-            </view>
-          </view>
-        </view>
-      </template>
-
-      <view v-else class="home-rankings__empty" @click="goRankings">
-        <view class="home-rankings__empty-inner">
-          <view class="home-rankings__empty-mark">
-            <cf-icon name="spark" :size="20" color="var(--cf-ink-3)" />
-          </view>
-          <view class="home-rankings__empty-text">
-            <text class="home-rankings__empty-title">榜单即将上线</text>
-            <text class="home-rankings__empty-desc">管理员发布的校园榜单会出现在这里，点此前往榜单页看看</text>
-          </view>
-          <cf-icon name="arrowRight" :size="16" color="var(--cf-ink-3)" />
         </view>
       </view>
     </view>
@@ -299,13 +210,15 @@ import CategoryTabs from '../../components/category-tabs/category-tabs.vue'
 import SortBar from '../../components/sort-bar/sort-bar.vue'
 import EmptyState from '../../components/empty-state/empty-state.vue'
 import { SORT_OPTIONS, SYNC_STALE_MS } from '../../utils/constants.js'
-import { getShops, getMeta, getCategories, toggleFavorite } from '../../utils/storage.js'
+import { getShops, getMeta, getCategories } from '../../utils/storage.js'
+import { toggleFavoriteSynced } from '../../utils/favorites.js'
+import { hasSession } from '../../utils/session.js'
 import { syncShops } from '../../utils/sync.js'
 import { formatShortTime } from '../../utils/format.js'
 import { filterAndSortShops } from '../../utils/filter.js'
 import { pickRandomShop } from '../../utils/random.js'
 import { rhythmClass } from '../../utils/rhythm.js'
-import { getHomeRankings, getRankingsMeta, syncRankingsCache } from '../../utils/rankings.js'
+import { consumePendingAction, getCurrentPageUrl, requireLogin } from '../../utils/auth-guard.js'
 
 const shops = ref([])
 const keyword = ref('')
@@ -321,10 +234,6 @@ const pickedShop = ref(null)
 const meta = ref(getMeta())
 const offline = ref(false)
 const syncing = ref(false)
-
-const hotRankings = ref([])
-const latestRankings = ref([])
-const rankingsMeta = ref(getRankingsMeta())
 
 let lastAttemptAt = 0
 let offlineNotified = false
@@ -359,13 +268,6 @@ function loadShops() {
   }
 }
 
-function loadRankings() {
-  const { hot, latest } = getHomeRankings()
-  hotRankings.value = hot
-  latestRankings.value = latest
-  rankingsMeta.value = getRankingsMeta()
-}
-
 async function refresh(force = false) {
   if (syncing.value) return
   const now = Date.now()
@@ -376,37 +278,19 @@ async function refresh(force = false) {
     !force &&
     (now - lastAttemptAt < SYNC_STALE_MS ||
       (recentMeta && (meta.value.source === 'api' || meta.value.source === 'import')))
-  const rankingMetaTime = rankingsMeta.value.syncedAt
-    ? new Date(rankingsMeta.value.syncedAt).getTime()
-    : 0
-  const skipRankings = !force && Boolean(rankingMetaTime) && now - rankingMetaTime < SYNC_STALE_MS
 
-  if (skipShops && skipRankings) return
-
-  if (skipShops) {
-    // 店铺数据刚同步过，只补充榜单同步，不影响店铺状态
-    await syncRankingsCache()
-    loadRankings()
-    return
-  }
+  if (skipShops) return
 
   lastAttemptAt = now
   syncing.value = true
-  const [result, rankingResult] = await Promise.all([
-    syncShops(),
-    skipRankings ? Promise.resolve({ ok: true, skipped: true }) : syncRankingsCache()
-  ])
+  const result = await syncShops()
   syncing.value = false
   offline.value = !result.ok && result.meta.source === 'api'
   loadShops()
-  loadRankings()
   if (result.ok) {
     offlineNotified = false
     if (force) {
-      const title = rankingResult.ok
-        ? `已同步 ${result.count} 家店铺`
-        : `已同步 ${result.count} 家店铺，榜单同步失败`
-      uni.showToast({ title, icon: rankingResult.ok ? 'success' : 'none' })
+      uni.showToast({ title: `已同步 ${result.count} 家店铺`, icon: 'success' })
     }
     return
   }
@@ -432,9 +316,32 @@ function onSortChange(value) {
   sort.value = value
 }
 
-function onToggleFavorite(id) {
-  toggleFavorite(id)
+async function onToggleFavorite(id) {
+  if (!hasSession()) {
+    requireLogin({
+      redirect: getCurrentPageUrl(),
+      action: { type: 'favorite', shopId: id }
+    })
+    return
+  }
+  const result = await toggleFavoriteSynced(id)
   loadShops()
+  if (result && !result.synced && !result.guest) {
+    uni.showToast({ title: '已保存在本地，联网后自动同步', icon: 'none' })
+  } else if (result && result.favorited) {
+    uni.showToast({ title: '已收藏', icon: 'none' })
+  }
+}
+
+async function resumeFavoriteAction() {
+  if (!hasSession()) return
+  const action = consumePendingAction('favorite')
+  if (!action || !action.shopId) return
+  const result = await toggleFavoriteSynced(action.shopId)
+  loadShops()
+  if (result && result.favorited) {
+    uni.showToast({ title: '已收藏', icon: 'none' })
+  }
 }
 
 function onRandom() {
@@ -449,24 +356,19 @@ function goDetail(id) {
   uni.navigateTo({ url: `/pages/detail/detail?id=${encodeURIComponent(id)}` })
 }
 
-function goRankings() {
-  uni.navigateTo({ url: '/pages/rankings/index' })
-}
-
-function goRanking(id) {
-  if (!id) return
-  uni.navigateTo({ url: `/pages/rankings/detail?id=${encodeURIComponent(String(id))}` })
-}
-
-/** 上传店铺：进入提交页，提交后进入后台审核（pending） */
+/** 上传店铺：未登录先登录；登录后返回上传页（pending 等待审核） */
 function goSubmitShop() {
+  if (!hasSession()) {
+    requireLogin({ redirect: '/pages/submit-shop/index' })
+    return
+  }
   uni.navigateTo({ url: '/pages/submit-shop/index' })
 }
 
 onShow(() => {
   loadShops()
-  loadRankings()
   refresh(false)
+  resumeFavoriteAction()
 })
 
 onPullDownRefresh(async () => {

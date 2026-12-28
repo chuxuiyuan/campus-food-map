@@ -7,8 +7,8 @@
             <AppIcon name="sparkles" :size="17" />
           </span>
           <span class="island__brand-text">
-            <strong>校园美食地图</strong>
-            <small>ADMIN CONSOLE</small>
+            <strong>校园食集</strong>
+            <small>CAMPUS EATS · ADMIN</small>
           </span>
         </router-link>
 
@@ -26,10 +26,14 @@
         </nav>
 
         <div class="island__user">
-          <span class="island__user-name">
+          <router-link to="/admin-info" class="island__user-name" title="管理员信息">
             <AppIcon name="user" :size="15" />
-            <span>{{ auth.admin?.username || 'admin' }}</span>
-          </span>
+            <span>{{ auth.admin?.nickname || auth.admin?.email || '管理员' }}</span>
+          </router-link>
+          <a class="island__switch" :href="userAppUrl" target="_blank" rel="noopener noreferrer">
+            <AppIcon name="shop" :size="15" />
+            <span>用户端</span>
+          </a>
           <button class="island__logout" type="button" @click="onLogout">
             <AppIcon name="logout" :size="15" />
             <span>退出</span>
@@ -50,10 +54,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import AppIcon from '../components/AppIcon.vue'
 import { useAuthStore } from '../store/auth.js'
+import { resolveUserAppUrl } from '../utils/userApp.js'
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+const userAppUrl = resolveUserAppUrl()
 
 const navItems = [
   { key: 'dashboard', to: '/dashboard', label: '数据概览', icon: 'dashboard' },
@@ -61,8 +67,10 @@ const navItems = [
   { key: 'shops', to: '/shops', label: '店铺管理', icon: 'shop' },
   { key: 'rankings', to: '/rankings', label: '榜单管理', icon: 'award' },
   { key: 'community', to: '/community', label: '评价与投票', icon: 'chat' },
+  { key: 'moderation', to: '/moderation', label: '社区管理', icon: 'file' },
   { key: 'categories', to: '/categories', label: '分类管理', icon: 'tag' },
   { key: 'data', to: '/data', label: '数据与备份', icon: 'database' },
+  { key: 'adminInfo', to: '/admin-info', label: '管理员信息', icon: 'user' },
   { key: 'password', to: '/password', label: '修改密码', icon: 'lock' }
 ]
 
@@ -78,7 +86,7 @@ async function onLogout() {
   } catch {
     return
   }
-  auth.logout()
+  await auth.logout()
   router.replace('/login')
 }
 </script>
@@ -204,6 +212,26 @@ async function onLogout() {
   font-size: 13px;
   color: var(--cf-ink-2);
   padding-right: 4px;
+}
+
+.island__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cf-line);
+  background: var(--cf-surface);
+  color: var(--cf-ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.island__switch:hover {
+  color: var(--cf-clay);
+  border-color: var(--cf-clay);
 }
 
 .island__logout {

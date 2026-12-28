@@ -4,7 +4,7 @@
       <div>
         <div class="eyebrow">SECURITY</div>
         <h1>修改密码</h1>
-        <p>修改成功后当前登录会失效，需要使用新密码重新登录。管理后台不开放注册，账号由管理员初始化配置。</p>
+        <p>密码由 Supabase Auth 统一管理；修改成功后旧会话会失效，需要使用新密码重新登录。</p>
       </div>
     </div>
 
@@ -62,10 +62,10 @@
 
             <div class="pwd-actions">
               <CfButton
-                label="返回数据与备份"
+                label="返回管理员信息"
                 icon="chevronRight"
                 variant="ghost"
-                @click="router.push('/data')"
+                @click="router.push('/admin-info')"
               />
               <CfButton
                 label="更新密码并重新登录"
@@ -85,13 +85,13 @@
           <h2>密码安全提示</h2>
           <ul class="tips-list">
             <li>新密码长度 8–64 位，且必须同时包含字母与数字。</li>
-            <li>新密码不能与原密码相同；后端仅保存 bcrypt 哈希。</li>
+            <li>新密码不能与原密码相同；密码哈希由 Supabase Auth 保存。</li>
             <li>提交成功后会自动退出当前会话，旧 Token 请勿继续使用。</li>
-            <li>接口返回中不会出现密码或密码哈希；如遇异常请检查后端日志。</li>
+            <li>接口返回中不会出现密码或 Token；如遇异常请检查后端日志。</li>
           </ul>
           <div class="tips-account">
             <AppIcon name="user" :size="15" />
-            <span>当前账号：{{ auth.admin?.username || '—' }}</span>
+            <span>当前账号：{{ auth.admin?.email || auth.admin?.nickname || '—' }}</span>
           </div>
         </div>
       </aside>
@@ -148,7 +148,7 @@ async function onSubmit() {
       newPassword: form.newPassword
     })
     ElMessage.success('密码已修改，请使用新密码重新登录')
-    auth.logout()
+    await auth.logout()
     router.replace('/login')
   } catch {
     // 拦截器已提示

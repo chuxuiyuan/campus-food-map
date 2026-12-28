@@ -1,11 +1,11 @@
-# 校园美食地图 · 免费云部署手册（deploy-free）
+# 校园食集（Campus Eats） · 免费云部署手册（deploy-free）
 
 > **v0.3.0 部署说明（2026-12-28 更新）**：本版本新增**店铺后台审核**（`pending / published / rejected / offline`）与**榜单管理系统**（`draft / published / offline`）。从 v0.2 升级必须先在 Supabase 执行正式迁移 SQL `server/sql/migrations/20261228_v0_3_0_shop_review_and_rankings.sql`（或执行新版 `server/sql/schema.sql`），再重新部署 Railway 后端、管理后台与 H5；上线后依次验证审核接口、榜单接口与管理后台 / H5 页面，全部通过后再云打包 APK。完整步骤见本文末「[十一、v0.3.0 升级部署](#十一v030-升级部署从-v02-到-v03)」。v0.3.0 线上测试结果见 [`docs/deploy-status-v0.3.0.md`](./deploy-status-v0.3.0.md)。
 
 > **v0.2.0-test 线上部署说明（2026-12-28 更新）**：v0.2.0-test 已上线并通过 20 项线上测试。由于 Render 创建 Web Service 强制要求绑定信用卡（`402 Payment information is required`），后端已改用**无需绑卡的 Railway 免费实例**（新加坡 `asia-southeast1`），其余仍为 Supabase + Cloudflare Pages。实际线上地址：管理后台 <https://campus-food-map-admin.pages.dev>、H5 <https://campus-food-map-h5.pages.dev>、后端 <https://campus-food-map-api-production.up.railway.app>。Railway 部署、环境变量与测试结果见 [`docs/deploy-status-v0.2.0-test.md`](deploy-status-v0.2.0-test.md)；本手册保留为 Render 方案参考（`render.yaml` 仍可作为备用蓝图）。
 
 > 版本：v0.3.0（versionCode 300）
-> 项目：校园美食地图
+> 项目：校园食集（Campus Eats）
 > 适用方案：GitHub 保存代码 · Supabase PostgreSQL · Render 免费 Web Service · Cloudflare Pages（H5 / 管理后台独立站点）· HBuilderX 云打包 APK
 > 接口协议：线上统一使用 **HTTPS**
 

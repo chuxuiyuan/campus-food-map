@@ -7,19 +7,36 @@
       <text class="cf-eyebrow">SUBMIT · 上传店铺</text>
       <text class="cf-display submit-hero__title">上传你发现的好店</text>
       <text class="cf-lead submit-hero__desc">
-        提交后由管理员审核，审核通过才会出现在店铺目录里；驳回原因会在下方「我的提交」中显示。
+        登录后提交，管理员审核通过才会出现在店铺目录里；驳回原因会在下方「我的提交」中显示。
       </text>
     </view>
 
+
+    <!-- ── 未登录提示 ───────────────────────────────────── -->
+    <view v-if="!loggedIn" class="cf-container submit-form">
+      <view class="cf-bezel submit-guest">
+        <view class="cf-bezel__inner submit-guest__inner">
+          <text class="cf-title">登录后才能上传店铺</text>
+          <text class="cf-lead submit-guest__desc">
+            游客可以浏览公开店铺与榜单；登录后提交的店铺会记录在当前账号下，并可在「我的提交」中查看审核状态与驳回原因。
+          </text>
+          <view class="submit-guest__actions">
+            <cf-button label="去登录" icon="check" variant="primary" size="md" @tap="goLogin" />
+            <cf-button label="先逛逛" icon="arrowLeft" variant="ghost" size="md" @tap="goHome" />
+          </view>
+        </view>
+      </view>
+    </view>
+
     <!-- ── 提交结果提示 ─────────────────────────────────── -->
-    <view v-if="submitSuccess" class="cf-container submit-success">
+    <view v-if="loggedIn && submitSuccess" class="cf-container submit-success">
       <cf-icon name="check" :size="16" color="var(--cf-olive)" />
       <text class="submit-success__text">提交成功，等待审核</text>
       <text class="submit-success__hint">审核结果会在下方「我的提交」中更新</text>
     </view>
 
     <!-- ── 表单 ─────────────────────────────────────────── -->
-    <view class="cf-container submit-form">
+    <view v-if="loggedIn" class="cf-container submit-form">
       <view class="cf-field">
         <text class="cf-field__label">店铺名称 *</text>
         <input
@@ -150,12 +167,12 @@
         @tap="onSubmit"
       />
       <text class="submit-note">
-        提交后状态为「待审核」，同一设备 10 分钟内最多提交 5 次。
+        提交后状态为「待审核」，同一账号 10 分钟内最多提交 5 次。
       </text>
     </view>
 
     <!-- ── 我的提交 ─────────────────────────────────────── -->
-    <view class="cf-container submit-records">
+    <view v-if="loggedIn" class="cf-container submit-records">
       <view class="cf-between submit-records__head">
         <text class="cf-title submit-records__title">我的提交</text>
         <text class="cf-muted cf-num">{{ submissions.length }} 条记录</text>
@@ -203,7 +220,7 @@ import CfButton from '../../components/cf-button/cf-button.vue'
 import EmptyState from '../../components/empty-state/empty-state.vue'
 import { fetchCategories } from '../../api/shop.js'
 import { fetchMySubmissions, submitShop, uploadCoverImage } from '../../api/submit.js'
-import { getDeviceId } from '../../utils/device.js'
+import { hasSession } from '../../utils/session.js'
 import {
   getCachedSubmissions,
   getCategoryDetails,
@@ -211,6 +228,7 @@ import {
   saveCategoryDetails
 } from '../../utils/storage.js'
 
+const loggedIn = ref(hasSession())
 const categories = ref([])
 const categoryIndex = ref(-1)
 const submitting = ref(false)
@@ -352,6 +370,10 @@ function validate() {
 
 async function onSubmit() {
   if (submitting.value) return
+  if (!loggedIn.value) {
+    promptLogin()
+    return
+  }
   if (!validate()) {
     uni.showToast({ title: '请先补全标红的内容', icon: 'none' })
     return
@@ -359,7 +381,6 @@ async function onSubmit() {
   submitting.value = true
   try {
     const payload = {
-      deviceId: getDeviceId(),
       name: String(form.name).trim(),
       categoryId: categories.value[categoryIndex.value].id,
       location: String(form.location).trim(),
@@ -388,24 +409,63 @@ async function onSubmit() {
   }
 }
 
-/** 我的提交记录：优先线上，失败回退本地缓存 */
+/** 我的提交记录（需登录）：优先线上，失败回退本地缓存 */
 async function loadSubmissions() {
+  if (!hasSession()) {
+    loggedIn.value = false
+    submissions.value = []
+    recordsLoading.value = false
+    return
+  }
+  loggedIn.value = true
   recordsLoading.value = true
   try {
-    const data = await fetchMySubmissions(getDeviceId(), { page: 1, pageSize: 20 })
+    const data = await fetchMySubmissions({ page: 1, pageSize: 20 })
     const list = data && Array.isArray(data.list) ? data.list : []
     submissions.value = list
     saveCachedSubmissions(list)
   } catch (e) {
+    if (e && (e.statusCode === 401 || e.code === 401)) {
+      loggedIn.value = false
+      submissions.value = []
+      return
+    }
     submissions.value = getCachedSubmissions()
   } finally {
     recordsLoading.value = false
   }
 }
 
+function promptLogin() {
+  uni.showModal({
+    title: '请先登录',
+    content: '登录后才能上传店铺，游客仍可浏览公开店铺与榜单。',
+    confirmText: '去登录',
+    cancelText: '暂不',
+    confirmColor: '#B5462C',
+    success: (res) => {
+      if (res.confirm) goLogin()
+    }
+  })
+}
+
+function goLogin() {
+  const redirect = encodeURIComponent('/pages/submit-shop/index')
+  uni.navigateTo({ url: `/pages/login/index?redirect=${redirect}` })
+}
+
+function goHome() {
+  uni.reLaunch({ url: '/pages/index/index' })
+}
+
 onShow(() => {
+  loggedIn.value = hasSession()
   loadCategories()
-  loadSubmissions()
+  if (loggedIn.value) loadSubmissions()
+  else {
+    submissions.value = []
+    recordsLoading.value = false
+  }
 })
 </script>
 
@@ -626,6 +686,25 @@ onShow(() => {
     font-size: 13px;
     line-height: 1.6;
     color: var(--cf-ink-2);
+  }
+}
+
+.submit-guest {
+  &__inner {
+    padding: 26px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__desc {
+    line-height: 1.7;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 8px;
   }
 }
 </style>

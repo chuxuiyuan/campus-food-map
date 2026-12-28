@@ -1,4 +1,4 @@
-# 校园美食地图 · v0.5.0 升级部署与测试记录
+# 校园食集（Campus Eats） · v0.5.0 升级部署与测试记录
 
 > 记录时间：2026-12-28
 > 线上地址：管理后台 <https://campus-food-map-admin.pages.dev>、用户端 H5 <https://campus-food-map-h5.pages.dev>、后端 API <https://campus-food-map-api-production.up.railway.app>（健康检查 `/health`）、数据库 Supabase

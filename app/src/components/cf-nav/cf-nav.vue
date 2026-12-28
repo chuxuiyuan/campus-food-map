@@ -11,7 +11,7 @@
         <view class="cf-island__mark">
           <cf-icon name="bowl" :size="18" />
         </view>
-        <text class="cf-island__name">校园美食地图</text>
+        <text class="cf-island__name">校园食集</text>
       </view>
 
       <!-- 桌面端内联导航 -->
@@ -43,7 +43,7 @@
     <!-- 全屏毛玻璃菜单：错落入场 -->
     <view class="cf-menu" :class="{ 'is-open': open }" @click.self="close">
       <view class="cf-menu__panel">
-        <text class="cf-eyebrow cf-menu__eyebrow">CAMPUS FOOD MAP</text>
+        <text class="cf-eyebrow cf-menu__eyebrow">CAMPUS EATS</text>
 
         <view
           v-for="(item, index) in items"
@@ -89,14 +89,20 @@ const version = APP_VERSION
 const items = [
   { key: 'home', label: '首页' },
   { key: 'rankings', label: '榜单' },
+  { key: 'community', label: '社区' },
+  { key: 'votes', label: '投票' },
   { key: 'favorite', label: '收藏' },
+  { key: 'profile', label: '我的' },
   { key: 'settings', label: '设置' }
 ]
 
 const ROUTES = {
   home: '/pages/index/index',
   rankings: '/pages/rankings/index',
+  community: '/pages/community/index',
+  votes: '/pages/votes/index',
   favorite: '/pages/favorite/favorite',
+  profile: '/pages/profile/index',
   settings: '/pages/settings/settings'
 }
 

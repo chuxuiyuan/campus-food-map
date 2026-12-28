@@ -22,19 +22,11 @@ const trimToUndefined = ({ value }: { value: any }) => {
 };
 
 /**
- * 用户端上传店铺（公开接口）：
- * 不需要登录；新店铺固定 pending，等待管理员审核。
- * 多余字段（如 status / rating / source / reviewNote）会被全局 ValidationPipe 拒绝。
+ * 用户端上传店铺（需登录）：
+ * 新店铺固定 pending / source=user，submitted_by 取自当前登录用户；
+ * 多余字段（如 status / rating / source / reviewNote / submittedBy）会被全局 ValidationPipe 拒绝。
  */
 export class SubmitShopDto {
-  @ApiProperty({
-    example: 'd_abc123456789',
-    description: '匿名设备标识（8–64 位字母、数字、下划线或连字符），用于提交频率限制与「我的提交记录」',
-  })
-  @IsString({ message: '设备标识必须为字符串' })
-  @Matches(/^[A-Za-z0-9_-]{8,64}$/, { message: '设备标识格式不正确' })
-  deviceId: string;
-
   @ApiProperty({ example: '一食堂黄焖鸡', description: '店铺名称（1–100 字符）' })
   @Transform(trim)
   @IsString({ message: '店铺名称必须为字符串' })

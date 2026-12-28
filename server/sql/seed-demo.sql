@@ -1,4 +1,4 @@
--- 校园美食地图 v0.3.0 · 测试分类与示例店铺数据（Supabase SQL Editor 可重复执行）
+-- 校园食集（Campus Eats） v0.3.0 · 测试分类与示例店铺数据（Supabase SQL Editor 可重复执行）
 -- 不包含管理员账号与密码：管理员由 Railway 后端首次启动时按 ADMIN_USERNAME / ADMIN_PASSWORD 创建（bcrypt）。
 -- 数据来源：server/data/sample-shops.json（8 家 published、1 家 pending、1 家 offline，用于验证公开接口过滤）。
 

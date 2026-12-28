@@ -2,21 +2,49 @@ import 'reflect-metadata';
 import { join } from 'path';
 import * as dotenv from 'dotenv';
 import { DataSource, DataSourceOptions } from 'typeorm';
-import { Admin } from '../admins/entities/admin.entity';
 import { Category } from '../categories/entities/category.entity';
+import { Favorite } from '../favorites/entities/favorite.entity';
+import { Profile } from '../profiles/entities/profile.entity';
+import { ShopReview } from '../shops/entities/shop-review.entity';
 import { Shop } from '../shops/entities/shop.entity';
 import { Dish } from '../shops/entities/dish.entity';
 import { Ranking } from '../rankings/entities/ranking.entity';
 import { RankingItem } from '../rankings/entities/ranking-item.entity';
 import { Review } from '../community/entities/review.entity';
 import { Vote } from '../community/entities/vote.entity';
+import { Post } from '../community/entities/post.entity';
+import { PostComment } from '../community/entities/post-comment.entity';
+import { PostLike } from '../community/entities/post-like.entity';
+import { Poll } from '../community/entities/poll.entity';
+import { VoteOption } from '../community/entities/vote-option.entity';
+import { VoteRecord } from '../community/entities/vote-record.entity';
+import { Report } from '../community/entities/report.entity';
 
 // 本地开发读取 server/.env；Render 等平台通过环境变量注入，不会覆盖已有变量
 dotenv.config({ path: join(__dirname, '..', '..', '.env') });
 
-export const entities = [Admin, Category, Shop, Dish, Ranking, RankingItem, Review, Vote];
+export const entities = [
+  Profile,
+  Category,
+  Shop,
+  Dish,
+  ShopReview,
+  Ranking,
+  RankingItem,
+  Review,
+  Vote,
+  Favorite,
+  Post,
+  PostComment,
+  PostLike,
+  Poll,
+  VoteOption,
+  VoteRecord,
+  Report,
+];
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'host.docker.internal']);
+
 
 function parseBoolean(value: string | undefined): boolean | undefined {
   if (value === undefined || value === '') return undefined;

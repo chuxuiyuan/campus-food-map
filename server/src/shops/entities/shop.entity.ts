@@ -8,8 +8,8 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { Admin } from '../../admins/entities/admin.entity';
 import { Category } from '../../categories/entities/category.entity';
+import { Profile } from '../../profiles/entities/profile.entity';
 import { numericTransformer } from '../../common/transformers/numeric.transformer';
 import { Dish } from './dish.entity';
 
@@ -73,18 +73,25 @@ export class Shop {
   @Column({ name: 'reviewed_at', type: 'timestamptz', nullable: true })
   reviewedAt: Date | null;
 
-  @Column({ name: 'reviewed_by', type: 'int', nullable: true })
-  reviewedBy: number | null;
+  @Column({ name: 'reviewed_by', type: 'uuid', nullable: true })
+  reviewedBy: string | null;
 
-  @ManyToOne(() => Admin, { nullable: true, onDelete: 'SET NULL' })
+  @ManyToOne(() => Profile, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'reviewed_by' })
-  reviewedByAdmin?: Admin | null;
+  reviewedByProfile?: Profile | null;
 
   @Column({ type: 'varchar', length: 20, default: 'admin' })
   source: ShopSource;
 
   @Column({ name: 'submitter_device_id', type: 'varchar', length: 64, nullable: true })
   submitterDeviceId: string | null;
+
+  @Column({ name: 'submitted_by', type: 'uuid', nullable: true })
+  submittedBy: string | null;
+
+  @ManyToOne(() => Profile, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'submitted_by' })
+  submitter?: Profile | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

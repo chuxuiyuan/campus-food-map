@@ -21,6 +21,23 @@
     </view>
 
     <view class="cf-container cf-section rankings-body">
+      <view class="rankings-tabs">
+        <view
+          class="rankings-tab"
+          :class="{ 'is-active': activeTab === 'all' }"
+          @click="switchTab('all')"
+        >
+          <text>全部榜单</text>
+        </view>
+        <view
+          class="rankings-tab"
+          :class="{ 'is-active': activeTab === 'latest' }"
+          @click="switchTab('latest')"
+        >
+          <text>最新榜单</text>
+        </view>
+      </view>
+
       <view v-if="rankings.length" class="rankings-list">
         <view
           v-for="(item, index) in rankings"
@@ -123,6 +140,7 @@ const failed = ref(false)
 const page = ref(1)
 const pageSize = 10
 const total = ref(0)
+const activeTab = ref('all')
 
 let requestSeq = 0
 
@@ -150,7 +168,11 @@ async function fetchPage(targetPage, replace = false) {
   if (replace) loading.value = true
   else loadingMore.value = true
   try {
-    const data = await fetchRankings({ page: targetPage, pageSize, sortBy: 'sort' })
+    const data = await fetchRankings({
+      page: targetPage,
+      pageSize,
+      sortBy: activeTab.value === 'latest' ? 'latest' : 'sort'
+    })
     if (seq !== requestSeq) return
     const chunk = (Array.isArray(data && data.list) ? data.list : [])
       .map(normalizeRanking)
@@ -193,6 +215,15 @@ async function fetchPage(targetPage, replace = false) {
 
 function retry() {
   if (loading.value) return
+  fetchPage(1, true)
+}
+
+function switchTab(tab) {
+  if (activeTab.value === tab) return
+  activeTab.value = tab
+  rankings.value = []
+  total.value = 0
+  failed.value = false
   fetchPage(1, true)
 }
 
@@ -254,6 +285,34 @@ onUnmounted(() => {
   min-height: 100vh;
   background: var(--cf-paper);
   padding-top: calc(var(--status-bar-height, 0px) + 84px);
+}
+
+.rankings-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 4px;
+  width: fit-content;
+  border-radius: 999px;
+  background: var(--cf-paper-deep);
+}
+
+.rankings-tab {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--cf-ink-2);
+
+  &.is-active {
+    background: var(--cf-surface);
+    color: var(--cf-clay);
+    font-weight: 600;
+    box-shadow: 0 4px 14px rgba(42, 36, 32, 0.08);
+  }
 }
 
 .rankings-hero {

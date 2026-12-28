@@ -1,18 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsString, Matches } from 'class-validator';
 
 export class ChangePasswordDto {
-  @ApiProperty({ example: 'your-current-password', description: '原密码' })
-  @IsString()
-  @IsNotEmpty({ message: '请输入原密码' })
+  @ApiProperty({ description: '当前密码（用于校验身份）' })
+  @IsString({ message: '原密码必须为字符串' })
   oldPassword: string;
 
-  @ApiProperty({ example: 'NewPassword123', description: '新密码：至少 8 位且包含字母与数字' })
-  @IsString()
-  @MinLength(8, { message: '新密码至少 8 位' })
-  @MaxLength(64, { message: '新密码不能超过 64 位' })
-  @Matches(/^(?=.*[A-Za-z])(?=.*\d)/, {
-    message: '新密码需同时包含字母与数字',
+  @ApiProperty({ description: '新密码（8–64 位，且同时包含字母与数字）' })
+  @IsString({ message: '新密码必须为字符串' })
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d).{8,64}$/, {
+    message: '新密码需 8–64 位，且同时包含字母与数字',
   })
   newPassword: string;
 }

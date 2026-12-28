@@ -1,6 +1,6 @@
-# 校园美食地图 · 项目目录结构
+# 校园食集（Campus Eats） · 项目目录结构
 
-> 版本基线：`v0.2.0-test`（含 v0.2.1 修复；`v0.3.0` 榜单、`v0.4.0` 评价等预留）
+> 版本基线：`v0.7.0`（项目更名校园食集 Campus Eats；v0.3 店铺审核 / 榜单、v0.4 评价投票、v0.5 用户上传、v0.6 Supabase Auth 账号系统、v0.7 登录优先 / 社区帖子 / 投票 / 举报 / 发帖昵称 / 管理员信息均已落地）
 > 技术栈：UniApp（Vue 3 + Vite）/ Vue 3 + Element Plus + Vite / NestJS 11 + TypeORM / PostgreSQL 16
 
 ## 1. 目录树
@@ -15,14 +15,23 @@ campus-food-map/
 │  ├─ .env.example                   # 本地覆盖模板（复制为 .env.local）
 │  ├─ src/
 │  │  ├─ api/
-│  │  │  ├─ request.js               # uni.request 封装：环境变量地址、超时、统一响应解包、地址校验
-│  │  │  └─ shop.js                  # 公开接口：店铺列表（100 条/页自动翻页）、详情、分类、健康检查
+│  │  │  ├─ request.js               # uni.request 封装：环境变量地址、超时、统一响应解包、Supabase Bearer Token 与 refresh 续期、地址校验
+│  │  │  ├─ shop.js                  # 公开接口：店铺列表（100 条/页自动翻页）、详情、分类、健康检查
+│  │  │  ├─ submit.js                # 上传店铺（需登录）、我的提交、公开图片上传
+│  │  │  ├─ auth.js                  # Supabase Auth 代理接口：注册 / 登录 / 刷新 / 退出 / 资料 / 改密
+│  │  │  └─ favorites.js             # 云端收藏：列表 / 同步 / 收藏 / 取消
 │  │  ├─ data/sample-shops.json      # 内置示例数据（接口失败且无缓存时兜底）
 │  │  ├─ pages/
-│  │  │  ├─ index/index.vue          # 首页：同步状态、搜索、分类、排序、大卡/次级卡、随机推荐弹层
-│  │  │  ├─ detail/detail.vue        # 详情：请求 /shops/:id，失败回退缓存，收藏
-│  │  │  ├─ favorite/favorite.vue    # 收藏：本地 id 列表 ∩ 店铺缓存
-│  │  │  └─ settings/settings.vue    # 刷新线上数据、接口地址、导出收藏、导入 JSON、清除缓存、关于
+│  │  │  ├─ index/index.vue          # 首页：同步状态、搜索、分类、排序、上传入口（未登录提示登录）、随机推荐
+│  │  │  ├─ detail/detail.vue        # 详情：请求 /shops/:id，失败回退缓存，收藏（本地 + 云端同步）
+│  │  │  ├─ submit-shop/index.vue    # 上传店铺（需登录）+ 我的提交（按账号）
+│  │  │  ├─ favorite/favorite.vue    # 收藏：本地缓存 ∩ 店铺缓存，登录后与云端同步
+│  │  │  ├─ rankings/index.vue / detail.vue   # 榜单列表 / 详情
+│  │  │  ├─ login/index.vue          # 邮箱密码登录（Supabase Auth）
+│  │  │  ├─ register/index.vue       # 邮箱密码注册（角色固定 user）
+│  │  │  ├─ profile/index.vue        # 个人中心：资料、我的提交/收藏/上传、退出登录
+│  │  │  ├─ my-submissions/index.vue # 我的提交：审核状态、驳回原因、审核记录
+│  │  │  └─ settings/settings.vue    # 账号区块、刷新线上数据、接口地址、导出/导入、清除缓存、关于
 │  │  ├─ components/
 │  │  │  ├─ cf-icon/                 # 1.5px 超细线性 SVG 图标集
 │  │  │  ├─ cf-nav/                  # 悬浮胶囊导航 + 全屏毛玻璃菜单
@@ -32,34 +41,38 @@ campus-food-map/
 │  │  │  ├─ sort-bar/                # 排序与「今天吃什么」
 │  │  │  └─ empty-state/             # 空状态
 │  │  ├─ utils/
-│  │  │  ├─ constants.js             # 存储键、版本号、超时、分类、排序项（无硬编码接口地址）
-│  │  │  ├─ storage.js               # 店铺缓存、meta、分类缓存、收藏、导入合并、数据归一化
+│  │  │  ├─ constants.js             # 存储键（含会话/收藏同步键）、版本号、超时、分类、排序项（无硬编码接口地址）
+│  │  │  ├─ storage.js               # 店铺缓存、meta、分类缓存、收藏、提交记录缓存、导入合并、数据归一化
+│  │  │  ├─ session.js               # 本地登录会话读写（accessToken / refreshToken / user）
+│  │  │  ├─ auth.js                  # 登录、注册、退出、资料更新、用户状态
+│  │  │  ├─ favorites.js             # 云端收藏同步（首次并入、离线 dirty、保留本地缓存）
 │  │  │  ├─ sync.js                  # 同步线上店铺与分类（成功覆盖缓存，失败保留本地）
 │  │  │  ├─ export.js                # 导出收藏 / 店铺 JSON、导入、读取文件
 │  │  │  ├─ validate.js              # 导入数据校验
 │  │  │  ├─ format.js                # 时间格式化
 │  │  │  ├─ filter.js / random.js / rhythm.js   # 搜索排序、随机推荐、非对称节奏
 │  │  ├─ static/                     # logo.png、splash.png 及各密度 icon-*.png / splash-*.png
-│  │  ├─ pages.json                  # 4 个页面（首页 pages/index/index、详情、收藏、设置），自定义导航
-│  │  ├─ manifest.json               # versionName v0.2.0-test / versionCode 200；仅 INTERNET 权限；图标与启动图；H5 hash 路由
+│  │  ├─ pages.json                  # v0.7.0 起登录页 pages/login/index 为第一项（登录 / 注册 / 游客登录），社区 community/index|detail|create|my-posts 与投票 votes/index|detail 共 17 个页面
+│  │  ├─ manifest.json               # versionName v0.7.0 / versionCode 700；仅 INTERNET 权限；图标与启动图；H5 hash 路由
 │  │  ├─ uni.scss / App.vue / main.js
 │  └─ dist/build/                    # 构建产物（gitignore）：h5/ 与 app/（App 离线打包资源）
 ├─ admin/                            # Vue 3 管理后台（Element Plus + Pinia + Axios）
 │  ├─ src/
 │  │  ├─ api/
-│  │  │  ├─ request.js               # axios、Bearer Token、统一解包、401 事件
-│  │  │  └─ auth.js / shops.js / categories.js / data.js
+│  │  │  ├─ request.js               # axios、Bearer Token、refresh 自动续期、统一解包、401 事件
+│  │  │  └─ auth.js / shops.js / categories.js / rankings.js / community.js / data.js
 │  │  ├─ views/
-│  │  │  ├─ Login.vue                # 非对称 hero + 双层边框登录卡
+│  │  │  ├─ Login.vue                # Supabase Auth 邮箱密码登录 + 管理员角色校验（不开放注册）
 │  │  │  ├─ Dashboard.vue            # 已上架大卡 + 状态统计 + 最近新增店铺（按 createdAt）
 │  │  │  ├─ Shops.vue                # 店铺列表、筛选分页、新增/编辑抽屉、上传、上下架、删除
 │  │  │  ├─ Categories.vue           # 分类卡片、新增/编辑弹窗、删除
 │  │  │  ├─ DataPage.vue             # JSON 导出/导入、系统信息
-│  │  │  └─ Password.vue             # 独立修改密码页（修改后清理 Token 重新登录）
+│  │  │  ├─ ShopReview.vue / Shops.vue # 店铺审核 / 管理（展示提交用户、审核人与审核记录）
+│  │  │  └─ Password.vue             # 修改密码页（Supabase Auth，修改后重新登录）
 │  │  ├─ layout/AdminLayout.vue      # 顶部悬浮胶囊导航与页面框架
 │  │  ├─ components/                 # AppIcon（1.5px 线性图标）、CfButton（药丸 + 图标底托）
 │  │  ├─ router/index.js             # hash 路由与登录守卫
-│  │  ├─ store/auth.js               # token 与管理员信息（localStorage）
+│  │  ├─ store/auth.js               # Supabase 会话 token / refreshToken 与管理员 profile（localStorage）
 │  │  ├─ styles/tokens.css           # 暖调色板 + Element Plus 变量覆写
 │  │  └─ styles/base.css             # 纸纹颗粒、按钮、状态标签、通用页面样式
 │  ├─ vite.config.js                 # /api、/uploads 代理到 127.0.0.1:3000
@@ -69,19 +82,25 @@ campus-food-map/
 │  │  ├─ main.ts                     # /api 前缀、CORS、helmet、/uploads 静态、ValidationPipe、Swagger /api/docs（SWAGGER_ENABLED）
 │  │  ├─ app.module.ts               # Config、TypeORM、Throttler 与全局 Guard / Interceptor / Filter
 │  │  ├─ app.controller.ts           # GET /api/health
-│  │  ├─ auth/                       # 登录、JWT 策略、profile、修改密码
-│  │  ├─ admins/entities/            # 管理员实体与响应序列化
+│  │  ├─ auth/                       # Supabase Auth 代理（注册/登录/刷新/退出/资料/改密）与 Supabase JWT 校验（HS256 + JWKS）
+│  │  ├─ profiles/                   # profiles 实体与资料服务（角色默认 user）
+│  │  ├─ favorites/                  # 云端收藏控制器 / 服务 / 实体
+│  │  ├─ admins/                     # 已移除实体，历史 admins 表保留但不再用于登录（v0.6）
 │  │  ├─ categories/                 # 公开分类 + 管理端分类 CRUD（admin-categories.controller）
-│  │  ├─ shops/                      # 公开 / 管理端控制器、DTO、Service、shop / dish 实体
+│  │  ├─ shops/                      # 公开 / 管理端控制器、DTO、Service、shop / dish / shop_review 实体
 │  │  ├─ upload/                     # 图片上传（MAX_FILE_SIZE 默认/最大 5MB、MIME + 扩展名 + 魔数校验、UUID 文件名）
 │  │  ├─ dashboard/                  # 仪表盘统计
 │  │  ├─ data/                       # JSON 导出 / 导入
-│  │  ├─ rankings/entities/          # rankings / ranking_items 表实体（v0.3 启用，无接口无页面）
-│  │  ├─ common/                     # 守卫、装饰器、全局拦截器 / 过滤器、JWT 密钥解析、numeric 转换器
+│  │  ├─ rankings/                   # 榜单公开与管理接口、实体
+│  │  ├─ community/                  # 评价与投票公开与管理接口
+│  │  ├─ common/                     # 守卫（Supabase JWT / Roles）、装饰器（Public / RequireAuth / CurrentUser / Roles）、拦截器、过滤器、numeric 转换器
 │  │  └─ database/                   # data-source、migrations、seeds
-│  ├─ scripts/smoke-test.py          # 82 项接口冒烟断言（无第三方依赖）
+│  ├─ scripts/
+│  │  ├─ smoke-test.py               # v0.6 接口端到端测试（53 项，需 ADMIN_EMAIL / ADMIN_PASSWORD）
+│  │  ├─ rls-test.py                 # 本地临时库模拟 Supabase auth 角色验证 RLS（31 项）
+│  │  └─ mock-supabase-auth.mjs      # 本地 Supabase Auth REST 模拟服务（仅开发测试）
 │  ├─ uploads/                       # 上传图片（gitignore）
-│  └─ .env.example                   # 数据库、JWT、上传、管理员、CORS、Swagger 开关
+│  └─ .env.example                   # 数据库、Supabase Auth、上传、CORS、Swagger 开关
 ├─ data/sample-shops.json            # 后端种子示例数据
 ├─ docs/
 │  ├─ PRD.md                         # 产品需求要点（v0.1 → v0.2）
@@ -101,14 +120,16 @@ campus-food-map/
 
 ```text
 用户端（原生 UniApp H5 / Android）
-   └─ uni.request ── GET /api/shops、/api/shops/:id、/api/categories ──▶ 后端（仅返回 published）
-管理后台（admin）── POST /api/auth/login ──▶ JWT ──▶ /api/admin/*、/api/upload ──▶ 后端 ──▶ PostgreSQL
+   ├─ 游客 ── GET /api/shops、/api/shops/:id、/api/categories、/api/rankings ──▶ 后端（仅返回 published / 已发布榜单）
+   └─ 登录（Supabase Auth）── Bearer access token ── POST /api/shops、/api/favorites/**、/api/auth/profile ──▶ 后端 ──▶ PostgreSQL（profiles / shops / shop_reviews / favorites）
+管理后台（admin）── Supabase Auth 邮箱密码登录（校验 profiles.role）──▶ /api/admin/*、/api/upload ──▶ 后端（JwtAuthGuard + RolesGuard）──▶ PostgreSQL
+Supabase Auth（云端）── 密码 / 会话管理；JWT 由后端校验（HS256 或 JWKS）──▶ NestJS
 ```
 
 - 用户端不使用 `<web-view>`，不加载本地 `index.html`；安装包由 HBuilderX 基于 `app/` 工程真机运行或云打包生成
 - 后端是店铺数据的唯一权威来源；用户端网络成功时以线上 `published` 数据覆盖缓存，失败时读取本地缓存或内置示例
-- 用户端收藏只存本地（`campus_food_favorites` 存 id 列表），不依赖后端
-- 管理后台不直接访问数据库，全部经 REST API 并携带 Bearer Token
+- 用户端收藏本地缓存 `campus_food_favorites` 保留，登录后自动与云端 `favorites` 同步；未登录时仅本地收藏
+- 所有账号（含管理员）统一走 Supabase Auth；管理员角色保存在 `profiles.role`，仅由数据库配置；管理后台不直接访问数据库，全部经 REST API 并携带 Supabase access token
 
 ## 3. 分阶段目录启用
 
@@ -126,10 +147,10 @@ campus-food-map/
 | 项 | 约定 |
 |---|---|
 | 用户端 API 地址 | 设置页保存 `campus_food_api_base` > `VITE_API_BASE_URL`（`.env.development` 局域网 IP（由 `.env.development.example` 复制，不入库）/ `.env.production` HTTPS 域名 / `.env.local`）> 未配置时回退缓存 / 示例，**无硬编码地址**；生产构建强制 HTTPS 且禁止 `localhost` / `127.0.0.1` |
-| 用户端本地存储键 | `campus_food_shops`（店铺缓存）、`campus_food_meta`（source / syncedAt / apiBase）、`campus_food_categories`、`campus_food_favorites`（仅 id）、`campus_food_api_base` |
+| 用户端本地存储键 | `campus_food_shops`、`campus_food_meta`、`campus_food_categories`、`campus_food_favorites`、`campus_food_favorites_dirty`、`campus_food_favorites_synced_at`、`campus_food_api_base`、`campus_food_auth_session`、`campus_food_submissions`、`campus_food_reviews_<shopId>`、`campus_food_my_votes`、`campus_food_device_id`、`campus_food_nickname` |
 | 用户端首页 | `src/pages.json` 第一项 `pages/index/index`；无 `<web-view>` |
-| 店铺状态 | `pending` 待审核（新增默认）/ `published` 已上架 / `offline` 已下架；公开接口只读 `published` 且分类 `active` |
+| 店铺状态 | `pending` 待审核（新增 / 用户提交默认）/ `published` 已上架 / `rejected` 已驳回 / `offline` 已下架；公开接口只读 `published` 且分类 `active`；用户提交需登录并记录 `submitted_by` |
 | 统一响应 | `{ code, message, data }`；分页 `{ list, total, page, pageSize, totalPages }` |
-| 管理接口鉴权 | `Authorization: Bearer <token>`（HS256，7 天）；公开接口用 `@Public()` 声明 |
+| 管理接口鉴权 | `Authorization: Bearer <Supabase access token>`；后端校验 Supabase JWT 并校验 `profiles.role in (admin, super_admin)`；公开接口用 `@Public()` 声明，方法级 `@RequireAuth()` 覆盖 |
 | 构建产物 | 用户端 H5 `app/dist/build/h5/`；App 资源 `app/dist/build/app/`；管理后台 `admin/dist/`；APK 由 HBuilderX 云打包输出（不纳入仓库） |
 | CORS | 非生产环境放行 `localhost` / `127.0.0.1` 任意端口与局域网私有网段；生产环境仅 `CORS_ORIGIN`（旧 `CORS_ORIGINS` 仅作回退） |

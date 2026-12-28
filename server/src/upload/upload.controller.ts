@@ -1,3 +1,4 @@
+import { Roles } from '../common/decorators/roles.decorator';
 import {
   BadRequestException,
   Controller,
@@ -56,6 +57,7 @@ export class UploadController {
   @Post()
   @HttpCode(200)
   @ApiBearerAuth()
+  @Roles('admin', 'super_admin')
   @UseInterceptors(FileInterceptor('file'))
   @ApiConsumes('multipart/form-data')
   @ApiBody({

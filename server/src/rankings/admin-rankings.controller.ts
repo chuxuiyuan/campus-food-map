@@ -1,3 +1,4 @@
+import { Roles } from '../common/decorators/roles.decorator';
 import {
   Body,
   Controller,
@@ -23,6 +24,7 @@ import { RankingsService } from './rankings.service';
 
 @ApiTags('榜单管理')
 @ApiBearerAuth()
+@Roles('admin', 'super_admin')
 @Controller('admin/rankings')
 export class AdminRankingsController {
   constructor(private readonly rankingsService: RankingsService) {}
