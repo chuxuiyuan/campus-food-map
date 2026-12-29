@@ -1,7 +1,7 @@
 # AGENTS.md · 校园食集（Campus Eats）
 
 > 适用范围：本仓库三端（`app/`、`admin/`、`server/`）全部代码、文档与提交。
-> 当前版本基线：**v0.7.0**（以 `README.md`、三端 `package.json`、`app/src/manifest.json`、`app/src/utils/constants.js` 为准）。
+> 当前版本基线：**v0.9.0**（以 `README.md`、三端 `package.json`、`app/src/manifest.json`、`app/src/utils/constants.js` 为准）。
 > 跨工具通用：在 Trae（开启「将 AGENTS.md 包含在上下文中」）、Cursor、Claude Code、Windsurf 等 IDE 中均可生效。
 > Trae 模块专属补充规则见 `.trae/rules/`（`backend/`、`frontend/`、`app/`），提交信息规则见 `.trae/rules/git-message.md`。
 
@@ -19,8 +19,20 @@
 
 数据流：用户端通过 `uni.request` 只读公开接口（仅 `published` 店铺、启用分类、已发布榜单）；管理后台不直接访问数据库，全部经 REST API + Bearer Token；后端是店铺数据的唯一权威来源。用户端网络成功时覆盖本地缓存，失败时读取缓存，无缓存回退内置示例数据（`app/src/data/sample-shops.json`）。
 
-当前版本（v0.7.0）主要能力：
+当前版本（v0.9.0）主要能力：
 
+- **用户评分与评价（v0.9.0）**：`shop_ratings`（`(shop_id, user_id)` 唯一、`score` 1–5 支持 0.5 半星、`review` ≤1000、`status active/hidden/deleted`、`hidden_reason / handled_by / handled_at`）；登录用户提交 / 修改 / 删除自己的评分与评价，游客可查看；`GET /api/shops/:id/ratings|rating-summary|admin-rating`；平均分 / 评分人数 / 星级分布 / 当前用户评分实时按 `status=active` 计算；前端只提交 `score / review`，禁止 `rating / ranking / author_name`（白名单 400）
+- **平台测评（v0.9.0）**：`admin_shop_ratings`（`(shop_id, admin_id)` 唯一，管理员评分与用户评分分开存储）；管理员设置 / 修改 / 删除平台测评必须填写原因并写入 `shop_rating_audit`；管理员不能修改用户评分分值；店铺详情同时展示学生评分与平台测评
+- **恶意评分处理与审计（v0.9.0）**：管理员隐藏 / 删除 / 恢复疑似恶意评分必须填写原因（管理后台删除二次确认），不能直接改分值；`shop_rating_audit` 记录操作人 / 店铺 / 评分 / 操作类型 / 旧新分值 / 原因 / 时间；处理结果发送站内通知；`profiles.can_rate=false` 可限制严重违规账号评分权限；`GET /api/admin/ratings`、`/admin/ratings/:id/hide|restore|delete|audit`、`/admin/shops/:id/rating-audit`、`/admin/operation-logs`
+- **自动榜单（v0.9.0）**：`rankings.type / rule_config / calculation_note`；`high_score` 高分榜（仅 active 用户评分，按 `minRatingCount` 过滤，可选 `includeAdminRating` 综合分并公开权重计算方式）、`popular` 人气榜（收藏 × 权重 + `shops.view_count` × 权重 + 评价数 × 权重）、`recent_good` 好评榜（近 `timeRangeDays` 天评分均分）、`editor_pick` 编辑推荐榜（平台测评均分，与高分榜区分）；管理员可创建 / 编辑规则（分类、时间范围、最少评分人数、数量）/ 发布 / 下架；不能新建手工榜、不能手动加条目或指定第一名；公开接口只返回 `published` 店铺与后端 `rank / score`；规则见 `docs/ranking.md`
+- **帖子管理与置顶有效期（v0.9.0）**：管理员隐藏 / 恢复 / 删除 / 置顶（`POST/DELETE /api/admin/posts/:id/pin`，支持 `expiresAt / pinExpiresAt / expiresInHours / expiresInDays`，过期自动取消）/ 加精（`POST/DELETE /api/admin/posts/:id/feature`）；隐藏或删除帖子自动取消置顶且不能再置顶；操作写入 `admin_operation_logs`
+- **管理后台（v0.9.0）**：新增评分审核与评价管理 `/ratings`、平台测评 `/platform-ratings`、操作日志 `/operation-logs`；榜单管理 `/rankings` 支持规则配置、自动预览 / 发布 / 下架；帖子管理新增隐藏与置顶有效期；保留店铺审核 / 店铺管理 / 分类管理 / 社区统计 / 商家认领审核 / 管理员信息 / 退出登录
+- **私信（v0.8.0）**：`conversations / conversation_participants / messages`；登录用户可向其他已存在用户发起会话并发送文本消息（第一版不支持语音 / 视频 / 文件），会话最多 2 名参与者，`(conversation_id, user_id)` 唯一；只能查看自己参与的会话与消息；会话列表含对方昵称、最后消息与时间、未读数；支持历史消息与标记已读；禁止向自己发送；`sender_id` 必须由后端按当前登录用户生成，忽略前端传入；管理员仅能在举报处理中查看被举报私信
+- **关注（v0.8.0）**：`user_follows`（`(follower_id, following_id)` 唯一、禁止自关注）；关注 / 取消关注 / 关注列表 / 粉丝列表 / 公开个人主页（关注数、粉丝数、帖子）；社区首页「关注」内容流（`GET /api/posts?feed=following`，需登录）；新帖发布后向粉丝写入站内通知；不做关注审核
+- **站内通知（v0.8.0）**：`notifications` 表与 `/api/notifications` 接口（列表 / 单条已读 / 全部已读）；通知来源含新帖粉丝通知、商家认领审核结果（通过 / 驳回 / 解除）
+- **商家认领（v0.8.0）**：`shop_claims` 表（`pending / approved / rejected / revoked`）；登录用户选择已有已上架店铺提交 `contact / reason`；每个店铺仅允许一个 `approved` 认领；管理员审核通过绑定申请人、驳回必须填写原因、可解除认领；审核结果通过站内通知发送；已认领店铺公开显示「已认证商家」；商家仅可通过 `PATCH /api/shops/:id` 维护已认领店铺基础信息（不可修改 `status / categoryId`，不可审核其他店铺）；前端 `user_id / applicant_id` 忽略
+- **社区增强（v0.8.0）**：帖子图片 `images TEXT[]`（最多 9 张）、分类 `category`（`food / shop / help`）、置顶 `is_pinned`、加精 `is_featured`；公开列表支持 `category / sort(latest|hot|recommended) / feed(following)`；管理后台支持置顶 / 加精；数据概览新增社区、关注与商家统计
+- **管理后台（v0.8.0）**：新增私信举报管理（`/message-reports`）、商家认领审核 / 已认证商家管理 / 解除认领（`/shop-claims`）、关注关系查看（`/follows`）；社区管理新增置顶 / 加精；保留店铺审核、店铺管理、榜单管理、帖子 / 评论 / 举报管理、分类管理、管理员信息、退出登录
 - 登录优先启动：`pages.json` 首个页面为登录注册页（登录 / 注册 / 游客登录），已登录直接进入首页；退出登录返回登录页；首页不再展示「最新榜单」横向栏，最新榜单并入「全部榜单」页
 - 社区：帖子发布 / 编辑 / 删除、评论、点赞、举报（帖子 / 评论）、我的帖子；帖子投票 `votes / vote_options / vote_records`（同一用户同一投票只能投一次）与投票列表 / 详情页
 - 权限：游客可浏览店铺、全部榜单、社区帖子与评论；评论、收藏、投票、发帖、点赞、举报、上传店铺必须登录；未登录受限操作跳转登录并记录原页面与待续操作，登录后返回并继续；管理后台新增社区管理（帖子 / 评论 / 举报）与管理员信息页（账号资料 / 切换用户端 / 退出登录）
@@ -70,7 +82,7 @@ cp admin/.env.example admin/.env
 cd server
 npm install
 npm run migration:run      # 首次建表（synchronize 固定为 false）：执行初始 TypeORM 迁移
-# 全新本地库可直接执行 server/sql/schema.sql；升级库按顺序执行 server/sql/migrations/*.sql（v0.3→v0.7 增量 SQL，单事务、可重复执行），含 v0.6 Supabase Auth、v0.7 社区 / 投票 / RLS 迁移与 v0.7 作者昵称字段迁移；迁移前必须先备份
+# 全新本地库可直接执行 server/sql/schema.sql；升级库按顺序执行 server/sql/migrations/*.sql（v0.3→v0.9 增量 SQL，单事务、可重复执行），含 v0.6 Supabase Auth、v0.7 社区 / 投票 / RLS / 作者昵称、v0.8.0 私信 / 关注 / 商家认领 / 通知与 v0.9.0 评分 / 平台测评 / 自动榜单 / 帖子置顶有效期迁移；迁移前必须先备份（server/scripts/backup-db.sh）
 npm run seed               # 可选：初始化分类 / 示例店铺（v0.6 起不再创建本地管理员）
 npm run start:dev
 
@@ -93,7 +105,7 @@ npm run dev:h5
 | 后端探活 | `curl http://localhost:3000/health` | `{"status":"ok",...}` |
 | Swagger | `http://localhost:3000/api/docs` | 正常渲染（`SWAGGER_ENABLED=true` 时） |
 | 后端构建 | `cd server && npm run build` | 通过 |
-| 接口冒烟 | `ADMIN_EMAIL=<管理员邮箱> ADMIN_PASSWORD=<管理员密码> npm run test:e2e`（需后端运行在 3000 端口；管理员已配置 `profiles.role`）；`python3 server/scripts/community-test.py`；`python3 server/scripts/acceptance-v0_7_0.py`；`python3 server/scripts/rls-test.py` | 全部断言通过（smoke 53 / community 65 / 验收 35 / RLS 79） |
+| 接口冒烟 | `ADMIN_EMAIL=<管理员邮箱> ADMIN_PASSWORD=<管理员密码> npm run test:e2e`（需后端运行在 3000 端口；管理员已配置 `profiles.role`）；`python3 server/scripts/community-test.py`；`python3 server/scripts/acceptance-v0_7_0.py`；`python3 server/scripts/acceptance-v0_8_0.py`；`python3 server/scripts/acceptance-v0_9_0.py`；`python3 server/scripts/rls-test.py`；`python3 server/scripts/rls-v0_8_0-test.py`；`python3 server/scripts/rls-v0_9_0-test.py` | 全部断言通过（smoke 53 / community 65 / v0.7 验收 35 / v0.8 验收 39 项脚本 40 检查 / v0.9 验收 61 / RLS 79 / v0.8 RLS 47 / v0.9 RLS 43） |
 | 管理后台构建 | `cd admin && npm run build` | 输出 `admin/dist/` |
 | 用户端构建 | `cd app && npm run build:h5` / `npm run build:app` | 通过；生产构建拒绝非 HTTPS 与本地地址 |
 
@@ -150,6 +162,8 @@ offline 店铺需先 resubmit 回到 pending，再 approve
 - v0.7.0 权限：店铺评价提交 / 店铺人气投票提交与取消均需登录（读取评价列表、榜单、帖子、评论允许游客）；帖子 / 评论 / 投票 `status` 仅允许 `published / hidden`，公开接口只返回 `published` 且评论需所属帖子正常；普通用户只能编辑 / 删除自己的帖子与评论（管理员可删除违规内容）；`post_likes (user_id, post_id)`、`vote_records (user_id, vote_id)`、`favorites (user_id, shop_id)` 唯一；举报默认 `pending`，仅管理员可处理；管理下架帖子同步隐藏关联投票并处理相关举报
 - v0.7.0 发帖昵称：`posts / post_comments` 必须保存 `author_id = user_id` 与后端生成的 `author_name = btrim(profiles.nickname)`；前端不提供发帖昵称输入，只读展示当前账号昵称；前端传入 `author_name / authorName` 忽略；账号无昵称时发帖 / 评论返回 400「请先在个人资料中完善昵称后再发帖 / 评论」；注册未填昵称默认使用邮箱前缀（最多 20 字）；修改昵称仅在个人资料中完成；管理后台作者昵称来自 `profiles.nickname`
 - v0.7.0 社区页面：`pages/community/index|detail|create|my-posts`、`pages/votes/index|detail`；未登录点击受限操作通过 `utils/auth-guard.js` 记录当前页面与待续操作，登录成功后返回原页面并在 `onShow` 继续执行；游客可查看社区帖子与评论
+- v0.9.0 评分与榜单规则：评分 / 修改 / 删除评分必须登录且仅能操作自己的记录；游客可查看评分、评价、平台测评与公开榜单；`score` 仅接受 1–5 的 0.5 步进数值，DTO 白名单拒绝 `rating / ranking / author_name`；评分与平台测评分开存储，管理员不能修改用户评分，仅可隐藏 / 删除 / 恢复且必须填写原因；登录用户可通过 `POST /api/reports`（`targetType=rating`）举报他人公开 `active` 评分，不能举报自己的评分，管理员可在举报列表与评分详情查看举报记录，隐藏 / 删除评分时自动标记相关待处理举报为 `resolved`；榜单只展示 `published` 店铺，自动榜单由后端实时计算且不能手工指定第一名，前端展示 `rank / score` 与公开 `calculationNote`；帖子置顶 / 加精仅管理员可操作，隐藏或删除自动取消置顶，过期置顶自动失效；评分变化、隐藏 / 删除、店铺下架后榜单自动重算
+- v0.8.0 社交与商家规则：私信 / 关注 / 取消关注 / 商家认领必须登录（未登录 401）；普通用户只能访问自己的会话 / 消息 / 关注关系 / 认领申请 / 通知（越权返回 403 或 404 且不泄露内容）；`sender_id`、`applicant_id`、通知 `user_id` 均由后端按登录用户生成，忽略前端传入；禁止向自己发送私信 / 关注自己 / 重复认领已认证店铺；一个会话最多 2 名参与者；`shop_claims` 每个店铺仅一个 `approved`（部分唯一索引兜底），驳回必须填写 `reviewNote`，审核结果写入站内通知；商家仅可 `PATCH /api/shops/:id` 维护已认领店铺基础字段（不触碰 `status / categoryId`），商家与普通用户访问 `/api/admin/**` 一律 403；帖子 `images` 仅允许公开上传返回的 URL（最多 9 张）、`category` 仅 `food / shop / help`；置顶 / 加精仅管理员可操作；公开帖子 / 评论 / 投票 / 店铺仍只返回公开状态；私信举报仅管理员可在举报处理中查看被举报消息；站点内不新增 `<web-view>`、不硬编码本地地址
 
 ### 5. 用户端数据与离线策略
 
@@ -176,7 +190,7 @@ offline 店铺需先 resubmit 回到 pending，再 approve
 - 正式环境必须 HTTPS；生产 CORS 只放行 `CORS_ORIGIN` 白名单，禁止 `*` 与 `localhost` / `127.0.0.1`
 - 禁止将 TypeORM `synchronize` 改为 `true`；生产表结构只通过迁移 SQL 维护；禁止绕过 Supabase RLS 最小权限策略（anon 只能读 published 内容，角色列不可由客户端更新）
 - 禁止绕过店铺状态机、公开接口 `published` 过滤、榜单只含 `published` 店铺、`ValidationPipe` 白名单或设备每日限次规则
-- 禁止在发帖 / 评论时接受前端昵称或伪造作者；禁止信任 `author_name / authorId / userId` 等客户端传入值；禁止删除现有店铺、榜单、账号与社区数据；数据库迁移前必须先备份
+- 禁止在发帖 / 评论时接受前端昵称或伪造作者；禁止信任 `author_name / authorId / userId` 等客户端传入值；禁止信任前端传入的 `sender_id / senderId / applicant_id / userId`（私信发送者、认领申请人必须由后端根据登录账号生成）；禁止删除现有店铺、榜单、账号与社区数据；数据库迁移前必须先备份（`server/scripts/backup-db.sh`）
 - 禁止在响应或日志中输出密码哈希、Token、完整设备标识、内部堆栈、真实密钥
 
 ---

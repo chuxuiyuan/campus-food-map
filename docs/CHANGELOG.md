@@ -1,5 +1,120 @@
 # 版本更新说明
 
+## v0.9.0 用户评分 / 平台测评 / 自动榜单 / 帖子管理增强（2026-12-29）
+
+> 当前版本：`v0.9.0`（`versionName v0.9.0` / `versionCode 900`）；在保留 v0.8.0 全部能力与既有数据的前提下新增以下内容。
+
+### 用户评分与评价
+
+- 新增 `shop_ratings` 表（`id / shop_id / user_id / score / review / status / hidden_reason / handled_by / handled_at / created_at / updated_at`；`UNIQUE (shop_id, user_id)`；`score` 1–5 且仅支持 0.5 半星；`review` ≤1000 字；`status` 为 `active / hidden / deleted`）
+- 新增接口：`POST/PATCH/DELETE /api/shops/:id/ratings`（需登录）、`GET /api/shops/:id/ratings`、`GET /api/shops/:id/rating-summary`、`GET /api/shops/:id/admin-rating`（公开，游客可查看）
+- 同一用户对同一店铺仅一条有效评分，重复提交返回 409；可修改 / 删除自己的评分与评价；普通用户不能修改或删除他人评分；评分被管理员处理后不可自行修改 / 删除
+- 前端只提交 `score / review`；`rating / ranking / author_name` 等未声明字段由 DTO 白名单拒绝（400）；`score` 由后端校验 1–5 与 0.5 步进
+- 平均分、评分人数、星级分布（`"1"` 至 `"5"` 每 0.5 档）与当前用户评分（`currentUserRating / myRating`）由后端实时按 `status = active` 计算；隐藏、删除或恢复后自动重算
+- 用户端店铺详情页升级为「学生评分与评价」：半星选择、文字评价、提交 / 修改 / 删除、登录拦截与游客提示、分页评价列表；同时展示平台测评
+
+### 管理员平台测评
+
+- 新增 `admin_shop_ratings` 表（`id / shop_id / admin_id / score / comment / created_at / updated_at`；`UNIQUE (shop_id, admin_id)`；1–5 分 0.5 步进）
+- 新增管理接口：`GET/POST/PATCH/DELETE /api/admin/shops/:id/admin-rating`、`GET /api/admin/shops/:id/rating-audit`；平台测评与用户评分分开存储，管理员不能修改普通用户评分分值
+- 平台测评设置 / 修改 / 删除必须填写原因，写入 `shop_rating_audit`（`admin_rating_create / update / delete`）
+- 店铺详情同时展示学生评分与平台测评；普通用户调用管理接口返回 403，未登录返回 401
+
+### 恶意评分处理与审计
+
+- 新增 `shop_rating_audit` 表（`id / shop_id / rating_id / operator_id / operator_role / action / old_score / new_score / reason / created_at`）与 `admin_operation_logs` 表
+- 新增管理接口：`GET /api/admin/ratings`、`GET /api/admin/ratings/:id`、`GET /api/admin/ratings/:id/audit`、`PATCH /api/admin/ratings/:id/hide`、`DELETE /api/admin/ratings/:id`、`PATCH /api/admin/ratings/:id/restore`、`GET /api/admin/ratings/stats`、`GET /api/admin/operation-logs`
+- 隐藏与删除必须填写原因；管理后台删除需二次确认；支持恢复误处理评分；处理结果发送站内通知（`type = rating_moderation`）
+- 评分举报记录：`reports.target_type` 扩展支持 `rating`；登录用户可在店铺详情举报他人 `active` 评分（不能举报自己的评分，已隐藏 / 删除 / 非公开店铺评分不可举报）；管理后台举报管理支持按“评分”筛选并展示评分 / 评价 / 店铺 / 评分用户，评分审核列表显示待处理举报数，评分详情展示举报记录；管理员隐藏 / 删除评分后相关待处理举报自动标记已处理（`resolved`）
+- `profiles.can_rate` 支持限制严重违规账号评分权限（`PATCH /api/admin/users/:id/rating-permission`），被限制用户评分写接口返回 403
+
+### 自动榜单
+
+- `rankings` 新增 `type`（`high_score / popular / recent_good / editor_pick / manual`）、`rule_config JSONB`、`calculation_note TEXT`；v0.9.0 起禁止新建手工榜
+- 自动榜单由后端实时计算：高分榜按 `shop_ratings.status = active` 均分（可按 `minRatingCount` 过滤，可选 `includeAdminRating` 综合分并公开权重计算方式）；人气榜按收藏 + 浏览 `shops.view_count` + 评价数加权；好评榜按近 `timeRangeDays` 天有效评分均分；编辑推荐榜按 `admin_shop_ratings` 平台测评均分（与高分榜区分）
+- 新增接口：公开 `GET /api/rankings/:id/items`；管理端 `GET /api/admin/rankings/:id/preview`、`POST /api/admin/rankings/:id/publish`、`POST /api/admin/rankings/:id/offline`、`PATCH /api/admin/rankings/:id`；自动榜单禁止手动增删条目或指定第一名（items 接口返回 400）
+- 公开榜单只返回 `published` 店铺，店铺下架后实时移除；评分变化、隐藏 / 删除 / 恢复后实时重算；规则文档见 [`docs/ranking.md`](ranking.md)
+
+### 帖子管理
+
+- `posts.pin_expires_at` 支持置顶有效期，过期自动取消置顶；隐藏或删除帖子自动取消置顶且不能再置顶
+- 新增接口：`PATCH /api/admin/posts/:id/hide`、`POST/DELETE /api/admin/posts/:id/pin`、`POST/DELETE /api/admin/posts/:id/feature`；保留 `PATCH pin / feature` 兼容接口；操作写入 `admin_operation_logs`
+- 置顶帖子在社区首页优先展示并带置顶标识；公开帖子响应返回有效 `isPinned` 与 `pinExpiresAt`；普通用户不能置顶 / 加精
+
+### 管理后台与用户端
+
+- 管理后台新增：评分审核与评价管理 `/ratings`、平台测评 `/platform-ratings`、操作日志 `/operation-logs`；榜单管理增强类型 / 规则配置 / 自动预览 / 发布 / 下架；社区管理新增隐藏、置顶有效期与加精；数据概览新增评分与平台测评统计
+- 管理后台保留：店铺审核、店铺管理、分类管理、社区统计、商家认领审核、管理员信息、退出登录、举报处理
+- 用户端：店铺详情页评分与评价重写为半星评分 + 文字评价 + 平台测评展示；榜单详情展示后端 `rank / score` 与公开计算规则；版本更新为 v0.9.0（`versionCode 900`）
+
+### 数据库、RLS 与数据安全
+
+- 新增迁移 `server/sql/migrations/20261229_v0_9_0_ratings_rankings.sql`（单事务、可重复执行、仅新增不改旧数据）；同步 `server/sql/schema.sql`
+- 需求中的 `shop_reviews` 与 v0.6 既有店铺审核记录表同名：保持既有表与数据不覆盖，v0.9 文字评价存于 `shop_ratings.review`
+- RLS：`shop_ratings` 游客仅读公开 active、登录用户仅写自己的 active 评分（列级 UPDATE + 策略校验状态 / 处理字段）；`admin_shop_ratings` 公开可读、仅管理员可写；`shop_rating_audit / admin_operation_logs` 仅管理员；撤销 `profiles.can_rate` 的普通用户更新权限；帖子触发器禁止非管理员篡改置顶 / 加精 / 状态 / 过期时间
+- 本地验证：旧库 + 既有数据先备份（生成 dump）→ 迁移连续执行两次成功 → 旧数据行数保持不变；全新库执行最新 `schema.sql` 成功；未触碰生产数据库
+
+### 测试、构建与部署
+
+- 新增 `server/scripts/acceptance-v0_9_0.py`：61 项验收检查全部通过（覆盖评分 / 评价 / 平台测评 / 恶意评分 / 审计 / 自动榜单 / 帖子置顶与加精 / 权限 / 现有数据 / RLS / 红线扫描 / 三端构建 / `/health` / `/api/shops` / `/api/rankings`）
+- 新增 `server/scripts/rls-v0_9_0-test.py`：43 项 RLS 断言全部通过（含评分举报 RLS 校验）；v0.8 RLS 回归 47 项通过
+- 构建：server `npm run build`、admin `npm run build`、app `npm run build:h5`、app `npm run build:app` 全部通过；`/health` 版本 `0.9.0`
+- 部署：当前环境未提供 Railway / Cloudflare / Supabase 生产凭据与部署 CLI，且生产数据库升级前必须先备份并执行迁移，本次未执行生产部署；交付与升级步骤见 [`docs/deploy-status-v0.9.0.md`](deploy-status-v0.9.0.md)
+
+## v0.8.0 私信 / 关注 / 站内通知 / 商家认领 / 社区增强（2026-12-29）
+
+> 版本说明：原计划 v0.8 功能已经实现；原计划 v0.9 功能并入 **v0.8.0**，不再将以下功能标记为 v0.9，当前目标版本统一为 `v0.8.0`（`versionName v0.8.0` / `versionCode 800`）。
+
+### 社区增强
+
+- 帖子新增 `images TEXT[]`（最多 9 张公开上传 URL）、`category`（`food / shop / help`）、`is_pinned`、`is_featured`；发帖 / 编辑页支持分类与图片上传预览、删除；社区列表与详情展示置顶 / 加精标签、分类、九宫格图片与预览
+- 公开列表 `GET /api/posts` 支持 `category / sort(latest|hot|recommended) / feed(following)`：置顶优先；`feed=following` 需登录（未登录 401），仅返回已关注用户的帖子；社区首页新增分类 Tab 与「关注」内容流
+- 管理后台社区管理新增帖子置顶（`PATCH /api/admin/posts/:id/pin`）与加精（`/feature`）操作；举报处理支持 `targetType=message` 私信举报
+- 保留店铺收藏（`favorites`）与帖子投票（`votes / vote_options / vote_records`）；数据概览新增帖子 / 评论 / 用户 / 关注 / 待处理认领 / 已认证商家 / 会话 / 消息统计
+
+### 私信
+
+- 新增表 `conversations / conversation_participants / messages`（`(conversation_id, user_id)` 主键唯一 + 触发器限制每会话最多 2 名参与者；`messages.sender_id` 关联 `profiles` / `auth.users`；`content` 非空且 ≤ 2000 字符）
+- 新增接口：`GET/POST /api/conversations`、`GET/POST /api/conversations/:id/messages`、`PATCH /api/messages/:id/read`
+- 登录用户可向已存在普通用户或管理员发起会话并发送文本消息；游客 401；禁止向自己发送；`sender_id` 由后端按当前登录用户生成（忽略前端 `sender_id / senderId`）；只能查看自己参与的会话与消息；会话列表显示对方昵称、最后消息与时间、未读数；支持历史消息与标记已读；第一版不支持语音 / 视频 / 文件
+- 违规私信通过 `POST /api/reports`（`targetType: 'message'`，仅会话参与者可举报）进入管理后台举报流程；管理员仅在举报处理中可见被举报私信内容，普通用户不可查看他人私信
+
+### 关注
+
+- 新增 `user_follows` 表：`follower_id / following_id` 关联 `profiles` 与 `auth.users`、`UNIQUE (follower_id, following_id)`、`CHECK (follower_id <> following_id)`、完整 RLS（公开可读、仅本人增删）
+- 新增接口：`POST/DELETE /api/users/:id/follow`、`GET /api/users/:id/following|followers|posts`、`GET /api/users/:id`（公开个人主页：昵称 / 头像 / 关注数 / 粉丝数 / 帖子数 / `isFollowing`）
+- 新增用户端页面：公开个人主页 `pages/user/profile`（关注 / 取关 / 私信 / 帖子列表）、关注与粉丝列表 `pages/user/follows`；新帖发布后向粉丝写入站内通知；第一版不做关注审核
+
+### 站内通知
+
+- 新增 `notifications` 表与 `GET /api/notifications`、`PATCH /api/notifications/:id/read`、`PATCH /api/notifications/read-all`；仅返回 / 操作本人通知
+- 通知来源：新帖发布通知粉丝（`follow_post`）、商家认领审核结果（通过 / 驳回 / 解除）；用户端新增 `pages/notifications/index` 站内通知页及个人中心未读提示
+
+### 商家认领
+
+- 新增 `shop_claims` 表（`shop_id / applicant_id / contact / reason / status / review_note / reviewed_by / reviewed_at / created_at / updated_at`；状态 `pending / approved / rejected / revoked`；部分唯一索引保证每店仅一个 `approved`、同一用户同店不重复有效申请；`has_approved_shop_claim` SECURITY DEFINER 函数）
+- 新增接口：`POST /api/shop-claims`、`GET /api/shop-claims/mine`、`PATCH /api/shops/:id`（已认证商家维护基础信息，不允许修改公开状态 / 分类）、管理端 `GET /api/admin/shop-claims`、`PATCH /api/admin/shop-claims/:id/approve|reject|revoke`
+- 登录用户选择已有已上架店铺填写 `contact / reason` 提交，状态固定 `pending`；游客 401；`applicant_id` 由后端生成并忽略前端 `user_id / applicant_id`；重复认领 / 店铺已被认领返回 409；不得覆盖店铺原有数据
+- 管理员通过后绑定申请人账号并通知，驳回必须填写原因并通知，解除认领通知申请人；已认领店铺公开显示 `isVerifiedMerchant`（「已认证商家」）；商家不能审核其他店铺、不能访问管理后台
+- 新增用户端页面：`pages/shop-claims/index`（选择店铺提交申请与我的申请）、`pages/shop-claims/manage`（已认证商家维护基础信息）；店铺详情展示「已认证商家」标识与申请认领入口
+
+### 管理后台
+
+- 新增「私信举报」页 `/message-reports`（按 `targetType=message` 查看举报并处理 / 驳回 / 删除违规私信）、「商家认领」页 `/shop-claims`（待审核 / 已认证商家 / 已驳回 / 已解除 / 全部，通过 / 驳回 / 解除与详情抽屉）、「关注关系」页 `/follows`（只读列表 / 搜索）
+- 社区管理新增帖子置顶 / 加精；数据概览新增「社区、关注与商家」统计区；保留店铺审核、店铺管理、榜单管理、帖子管理、评论管理、举报管理、分类管理、管理员信息与退出登录
+
+### 数据库、RLS 与数据安全
+
+- 新增迁移 `server/sql/migrations/20261229_v0_8_0_social_merchant.sql`（单事务、可重复执行、仅新增不改旧数据）；同步 `server/sql/schema.sql`；新增备份脚本 `server/scripts/backup-db.sh`（输出 `server/backups/` 已 gitignore）
+- RLS：私信 / 会话 / 参与者仅参与者可读与发送（`sender_id = auth.uid()`）、消息仅可更新 `is_read`（不可改正文）；关注公开可读、仅本人增删；认领仅本人可读与提交 `pending`、管理员可审核；通知仅本人可读与标记已读；私信举报仅会话参与者可提交；`anon` 对私信 / 认领 / 通知无权限
+- 本地迁移验证：旧版 schema + seed + 既有店铺 / 榜单 / 帖子 / 评论数据先备份再连续执行迁移两次成功，旧数据行数保持不变；全新库执行最新 `schema.sql` 成功；不触碰任何生产数据库
+
+### 测试与构建
+
+- 新增 `server/scripts/acceptance-v0_8_0.py`（39 项验收脚本 / 40 条检查，覆盖游客拦截、私信、关注、关注流、发帖通知、商家认领全流程、权限、现有数据、RLS、红线扫描、三端构建、`/health`、`/api/shops`）全部通过
+- 新增 `server/scripts/rls-v0_8_0-test.py`（47 项 RLS 断言）全部通过；三端构建通过（server build、admin build、app build:h5、app build:app）
+- 交付、部署与 APK 说明见 [`docs/deploy-status-v0.8.0.md`](deploy-status-v0.8.0.md)
+
 ## v0.7.0 更名校园食集 / 发帖昵称规范 / 管理员信息（2026-12-28，补全）
 
 - **品牌更名**：项目更名为「校园食集（Campus Eats）」，用户端 manifest / H5 标题 / 导航品牌、管理后台标题 / 登录页 / 管理员信息、后端 Swagger 标题与全部当前文档统一更新；技术标识（仓库目录、包名、数据库名）不变

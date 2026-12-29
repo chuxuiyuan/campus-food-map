@@ -1,4 +1,4 @@
--- 校园食集（Campus Eats） v0.7.0 · 正式建表 SQL（PostgreSQL 14+ / Supabase）
+-- 校园食集（Campus Eats） v0.9.0 · 正式建表 SQL（PostgreSQL 14+ / Supabase）
 -- 用法：Supabase Dashboard -> SQL Editor -> New query -> 粘贴本文件全部内容执行；可重复执行。
 -- 说明：
 --   1. 包含 profiles / categories / shops / dishes / rankings / ranking_items / reviews / shop_votes /
@@ -10,7 +10,11 @@
 --      shops.submitter_device_id 记录提交设备（仅管理端脱敏展示），用户提交默认 pending 等待审核；
 --      v0.6 接入 Supabase Auth：profiles 与 auth.users 关联保存昵称 / 头像 / 角色（默认 user），
 --      shops.submitted_by / reviewed_by 关联 profiles，新增 shop_reviews 审核记录与 favorites 云端收藏；
---      v0.7 新增社区帖子 / 评论 / 点赞 / 帖子投票（votes / vote_options / vote_records）与举报，全部配置 RLS。
+--      v0.7 新增社区帖子 / 评论 / 点赞 / 帖子投票（votes / vote_options / vote_records）与举报，全部配置 RLS；
+--      v0.8 新增私信（conversations / conversation_participants / messages）、关注（user_follows）、
+--      商家认领（shop_claims）、站内通知（notifications），帖子新增图片 / 分类 / 置顶 / 加精，举报支持私信；
+--      v0.9 新增用户评分（shop_ratings）、平台测评（admin_shop_ratings）、评分审计（shop_rating_audit / admin_operation_logs）、
+--      自动榜单（rankings.type / rule_config / calculation_note）、帖子置顶有效期（pin_expires_at）与店铺浏览量（view_count）。
 --   2. 不包含任何账号或密码；用户与管理员均通过 Supabase Auth 登录，管理员角色由数据库
 --      profiles.role 配置（SQL: UPDATE profiles SET role = 'admin' WHERE id = '<uuid>'）。
 --   3. 示例分类与店铺见 server/sql/seed-demo.sql。
@@ -222,6 +226,11 @@ CREATE TABLE IF NOT EXISTS posts (
   title       VARCHAR(120) NOT NULL,
   content     TEXT         NOT NULL,
   shop_id     INT          NULL REFERENCES shops(id) ON DELETE SET NULL,
+  images      TEXT[]       NOT NULL DEFAULT '{}',
+  category    VARCHAR(20)  NOT NULL DEFAULT 'food'
+              CONSTRAINT chk_posts_category CHECK (category IN ('food', 'shop', 'help')),
+  is_pinned   BOOLEAN      NOT NULL DEFAULT FALSE,
+  is_featured BOOLEAN      NOT NULL DEFAULT FALSE,
   status      VARCHAR(20)  NOT NULL DEFAULT 'published'
               CHECK (status IN ('published', 'hidden')),
   created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
@@ -235,6 +244,9 @@ CREATE INDEX IF NOT EXISTS idx_posts_status_created ON posts (status, created_at
 CREATE INDEX IF NOT EXISTS idx_posts_user_created ON posts (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_author_created ON posts (author_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_shop ON posts (shop_id);
+CREATE INDEX IF NOT EXISTS idx_posts_category_created ON posts (category, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_pinned_created ON posts (is_pinned DESC, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_featured ON posts (is_featured) WHERE is_featured = TRUE;
 
 DO $$
 BEGIN
@@ -338,7 +350,8 @@ CREATE INDEX IF NOT EXISTS idx_vote_records_option ON vote_records (option_id);
 CREATE TABLE IF NOT EXISTS reports (
   id          SERIAL       PRIMARY KEY,
   reporter_id UUID         NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  target_type VARCHAR(20)  NOT NULL CHECK (target_type IN ('post', 'comment')),
+  target_type VARCHAR(20)  NOT NULL
+              CONSTRAINT reports_target_type_check CHECK (target_type IN ('post', 'comment', 'message', 'rating')),
   target_id   INT          NOT NULL,
   reason      VARCHAR(500) NOT NULL,
   status      VARCHAR(20)  NOT NULL DEFAULT 'pending'
@@ -695,5 +708,664 @@ BEGIN
              FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
   EXECUTE 'CREATE POLICY reports_admin_all ON public.reports
              FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
+END
+$$;
+
+-- ───────────────────────── v0.8.0 私信 / 关注 / 商家认领 / 通知 / 社区增强 ─────────────────────────
+CREATE INDEX IF NOT EXISTS idx_posts_category_created ON posts (category, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_pinned_created ON posts (is_pinned DESC, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_featured ON posts (is_featured) WHERE is_featured = TRUE;
+CREATE INDEX IF NOT EXISTS idx_reports_target_message ON reports (target_type, target_id)
+  WHERE target_type = 'message';
+
+-- 私信会话 / 参与者 / 消息
+CREATE TABLE IF NOT EXISTS conversations (
+  id         SERIAL      PRIMARY KEY,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS conversation_participants (
+  conversation_id INT         NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id         UUID        NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  joined_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_read_at    TIMESTAMPTZ NULL,
+  PRIMARY KEY (conversation_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_conversation_participants_user ON conversation_participants (user_id);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id              SERIAL      PRIMARY KEY,
+  conversation_id INT         NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  sender_id       UUID        NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  content         TEXT        NOT NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  is_read         BOOLEAN     NOT NULL DEFAULT FALSE,
+  CONSTRAINT chk_messages_content_not_blank CHECK (char_length(btrim(content)) > 0),
+  CONSTRAINT chk_messages_content_length CHECK (char_length(content) <= 2000)
+);
+CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages (conversation_id, created_at ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages (sender_id);
+CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages (conversation_id, is_read) WHERE is_read = FALSE;
+
+CREATE OR REPLACE FUNCTION public.enforce_conversation_participants_limit()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF (
+    SELECT COUNT(*) FROM public.conversation_participants
+    WHERE conversation_id = NEW.conversation_id
+  ) >= 2 THEN
+    RAISE EXCEPTION '一个会话最多包含两个参与者';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_conversation_participants_limit ON conversation_participants;
+CREATE TRIGGER trg_conversation_participants_limit
+  BEFORE INSERT ON conversation_participants
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_conversation_participants_limit();
+
+-- 关注关系
+CREATE TABLE IF NOT EXISTS user_follows (
+  id           SERIAL      PRIMARY KEY,
+  follower_id  UUID        NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  following_id UUID        NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_user_follows_follower_following UNIQUE (follower_id, following_id),
+  CONSTRAINT chk_user_follows_not_self CHECK (follower_id <> following_id)
+);
+CREATE INDEX IF NOT EXISTS idx_user_follows_following ON user_follows (following_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_user_follows_follower ON user_follows (follower_id, created_at DESC);
+
+-- 商家认领
+CREATE TABLE IF NOT EXISTS shop_claims (
+  id           SERIAL       PRIMARY KEY,
+  shop_id      INT          NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  applicant_id UUID         NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  contact      VARCHAR(100) NOT NULL,
+  reason       TEXT         NOT NULL DEFAULT '',
+  status       VARCHAR(20)  NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'approved', 'rejected', 'revoked')),
+  review_note  TEXT         NOT NULL DEFAULT '',
+  reviewed_by  UUID         NULL REFERENCES profiles(id) ON DELETE SET NULL,
+  reviewed_at  TIMESTAMPTZ  NULL,
+  created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  updated_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_shop_claims_contact_not_blank CHECK (char_length(btrim(contact)) > 0),
+  CONSTRAINT chk_shop_claims_reason_not_blank CHECK (char_length(btrim(reason)) > 0)
+);
+CREATE INDEX IF NOT EXISTS idx_shop_claims_status_created ON shop_claims (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shop_claims_shop ON shop_claims (shop_id);
+CREATE INDEX IF NOT EXISTS idx_shop_claims_applicant ON shop_claims (applicant_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_shop_claims_one_approved
+  ON shop_claims (shop_id) WHERE status = 'approved';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_shop_claims_active_applicant
+  ON shop_claims (shop_id, applicant_id) WHERE status IN ('pending', 'approved');
+
+CREATE OR REPLACE FUNCTION public.has_approved_shop_claim(target_shop_id INT)
+RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.shop_claims
+    WHERE shop_id = target_shop_id AND status = 'approved'
+  )
+$$;
+
+-- 站内通知
+CREATE TABLE IF NOT EXISTS notifications (
+  id           SERIAL       PRIMARY KEY,
+  user_id      UUID         NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  type         VARCHAR(40)  NOT NULL,
+  title        VARCHAR(120) NOT NULL,
+  content      TEXT         NOT NULL DEFAULT '',
+  related_type VARCHAR(30)  NULL,
+  related_id   INT          NULL,
+  is_read      BOOLEAN      NOT NULL DEFAULT FALSE,
+  created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications (user_id, is_read) WHERE is_read = FALSE;
+
+DROP TRIGGER IF EXISTS trg_conversations_updated_at ON conversations;
+CREATE TRIGGER trg_conversations_updated_at BEFORE UPDATE ON conversations
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_shop_claims_updated_at ON shop_claims;
+CREATE TRIGGER trg_shop_claims_updated_at BEFORE UPDATE ON shop_claims
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+DO $$
+BEGIN
+  IF to_regclass('auth.users') IS NOT NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_messages_sender_auth_user') THEN
+      ALTER TABLE public.messages
+        ADD CONSTRAINT fk_messages_sender_auth_user
+        FOREIGN KEY (sender_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_conversation_participants_user_auth_user') THEN
+      ALTER TABLE public.conversation_participants
+        ADD CONSTRAINT fk_conversation_participants_user_auth_user
+        FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_user_follows_follower_auth_user') THEN
+      ALTER TABLE public.user_follows
+        ADD CONSTRAINT fk_user_follows_follower_auth_user
+        FOREIGN KEY (follower_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_user_follows_following_auth_user') THEN
+      ALTER TABLE public.user_follows
+        ADD CONSTRAINT fk_user_follows_following_auth_user
+        FOREIGN KEY (following_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_shop_claims_applicant_auth_user') THEN
+      ALTER TABLE public.shop_claims
+        ADD CONSTRAINT fk_shop_claims_applicant_auth_user
+        FOREIGN KEY (applicant_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_shop_claims_reviewed_by_auth_user') THEN
+      ALTER TABLE public.shop_claims
+        ADD CONSTRAINT fk_shop_claims_reviewed_by_auth_user
+        FOREIGN KEY (reviewed_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_notifications_user_auth_user') THEN
+      ALTER TABLE public.notifications
+        ADD CONSTRAINT fk_notifications_user_auth_user
+        FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+  END IF;
+END
+$$;
+
+-- v0.8.0 RLS
+DO $$
+DECLARE
+  tbl text;
+  pol record;
+  has_auth boolean;
+BEGIN
+  IF NOT (
+    EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
+    AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated')
+  ) THEN
+    RAISE NOTICE '未检测到 Supabase anon/authenticated 角色，跳过 v0.8 RLS 策略配置';
+    RETURN;
+  END IF;
+
+  SELECT (
+    to_regclass('auth.users') IS NOT NULL
+    AND EXISTS (
+      SELECT 1
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'auth' AND p.proname = 'uid'
+    )
+  ) INTO has_auth;
+  IF NOT has_auth THEN
+    RAISE NOTICE '未检测到 Supabase auth schema（auth.users / auth.uid），跳过 v0.8 RLS 策略配置';
+    RETURN;
+  END IF;
+
+  FOREACH tbl IN ARRAY ARRAY[
+    'conversations', 'conversation_participants', 'messages',
+    'user_follows', 'shop_claims', 'notifications'
+  ]
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl);
+    FOR pol IN
+      SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = tbl
+    LOOP
+      EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', pol.policyname, tbl);
+    END LOOP;
+  END LOOP;
+
+  EXECUTE 'REVOKE ALL ON TABLE public.conversations, public.conversation_participants, public.messages FROM anon, authenticated';
+  EXECUTE 'GRANT SELECT ON public.conversations, public.conversation_participants, public.messages TO authenticated';
+  EXECUTE 'GRANT INSERT ON public.messages TO authenticated';
+  EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE public.messages_id_seq TO authenticated';
+  EXECUTE 'GRANT UPDATE (is_read) ON public.messages TO authenticated';
+  EXECUTE 'GRANT UPDATE (last_read_at) ON public.conversation_participants TO authenticated';
+
+  EXECUTE 'CREATE POLICY conversations_select_participant ON public.conversations
+             FOR SELECT TO authenticated USING (EXISTS (
+               SELECT 1 FROM public.conversation_participants cp
+               WHERE cp.conversation_id = conversations.id AND cp.user_id = auth.uid()
+             ))';
+  EXECUTE 'CREATE POLICY conversations_admin_all ON public.conversations
+             FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
+
+  EXECUTE 'CREATE POLICY conversation_participants_select_own ON public.conversation_participants
+             FOR SELECT TO authenticated USING (user_id = auth.uid())';
+  EXECUTE 'CREATE POLICY conversation_participants_update_own_last_read ON public.conversation_participants
+             FOR UPDATE TO authenticated USING (user_id = auth.uid())
+             WITH CHECK (user_id = auth.uid())';
+  EXECUTE 'CREATE POLICY conversation_participants_admin_all ON public.conversation_participants
+             FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
+
+  EXECUTE 'CREATE POLICY messages_select_participant ON public.messages
+             FOR SELECT TO authenticated USING (EXISTS (
+               SELECT 1 FROM public.conversation_participants cp
+               WHERE cp.conversation_id = messages.conversation_id AND cp.user_id = auth.uid()
+             ))';
+  EXECUTE 'CREATE POLICY messages_insert_participant ON public.messages
+             FOR INSERT TO authenticated WITH CHECK (
+               sender_id = auth.uid()
+               AND EXISTS (
+                 SELECT 1 FROM public.conversation_participants cp
+                 WHERE cp.conversation_id = messages.conversation_id AND cp.user_id = auth.uid()
+               )
+             )';
+  EXECUTE 'CREATE POLICY messages_update_read_participant ON public.messages
+             FOR UPDATE TO authenticated USING (EXISTS (
+               SELECT 1 FROM public.conversation_participants cp
+               WHERE cp.conversation_id = messages.conversation_id AND cp.user_id = auth.uid()
+             )) WITH CHECK (EXISTS (
+               SELECT 1 FROM public.conversation_participants cp
+               WHERE cp.conversation_id = messages.conversation_id AND cp.user_id = auth.uid()
+             ))';
+  EXECUTE 'CREATE POLICY messages_admin_all ON public.messages
+             FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
+
+  EXECUTE 'GRANT SELECT ON public.user_follows TO anon, authenticated';
+  EXECUTE 'GRANT INSERT, DELETE ON public.user_follows TO authenticated';
+  EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE public.user_follows_id_seq TO authenticated';
+  EXECUTE 'CREATE POLICY user_follows_select_public ON public.user_follows
+             FOR SELECT TO anon, authenticated USING (true)';
+  EXECUTE 'CREATE POLICY user_follows_insert_own ON public.user_follows
+             FOR INSERT TO authenticated WITH CHECK (
+               follower_id = auth.uid() AND follower_id <> following_id
+             )';
+  EXECUTE 'CREATE POLICY user_follows_delete_own ON public.user_follows
+             FOR DELETE TO authenticated USING (follower_id = auth.uid())';
+  EXECUTE 'CREATE POLICY user_follows_admin_all ON public.user_follows
+             FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
+
+  EXECUTE 'REVOKE ALL ON TABLE public.shop_claims FROM anon, authenticated';
+  EXECUTE 'GRANT SELECT, INSERT ON public.shop_claims TO authenticated';
+  EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE public.shop_claims_id_seq TO authenticated';
+  EXECUTE 'CREATE POLICY shop_claims_select_own ON public.shop_claims
+             FOR SELECT TO authenticated USING (applicant_id = auth.uid() OR public.is_admin())';
+  EXECUTE 'CREATE POLICY shop_claims_insert_own_pending ON public.shop_claims
+             FOR INSERT TO authenticated WITH CHECK (
+               applicant_id = auth.uid()
+               AND status = ''pending''
+               AND review_note = ''''
+               AND reviewed_by IS NULL
+               AND reviewed_at IS NULL
+               AND EXISTS (
+                 SELECT 1 FROM public.shops s
+                 JOIN public.categories c ON c.id = s.category_id
+                 WHERE s.id = shop_id AND s.status = ''published'' AND c.status = ''active''
+               )
+               AND NOT public.has_approved_shop_claim(shop_id)
+             )';
+  EXECUTE 'CREATE POLICY shop_claims_admin_all ON public.shop_claims
+             FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
+
+  EXECUTE 'REVOKE ALL ON TABLE public.notifications FROM anon, authenticated';
+  EXECUTE 'GRANT SELECT ON public.notifications TO authenticated';
+  EXECUTE 'GRANT UPDATE (is_read) ON public.notifications TO authenticated';
+  EXECUTE 'CREATE POLICY notifications_select_own ON public.notifications
+             FOR SELECT TO authenticated USING (user_id = auth.uid())';
+  EXECUTE 'CREATE POLICY notifications_update_own_read ON public.notifications
+             FOR UPDATE TO authenticated USING (user_id = auth.uid())
+             WITH CHECK (user_id = auth.uid())';
+  EXECUTE 'CREATE POLICY notifications_admin_all ON public.notifications
+             FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
+
+  EXECUTE 'DROP POLICY IF EXISTS reports_insert_own ON public.reports';
+  EXECUTE 'CREATE POLICY reports_insert_own ON public.reports
+             FOR INSERT TO authenticated WITH CHECK (
+               reporter_id = auth.uid()
+               AND status = ''pending''
+               AND (
+                 target_type IN (''post'', ''comment'')
+                 OR (
+                   target_type = ''message''
+                   AND EXISTS (
+                     SELECT 1 FROM public.messages m
+                     JOIN public.conversation_participants cp ON cp.conversation_id = m.conversation_id
+                     WHERE m.id = target_id AND cp.user_id = auth.uid()
+                   )
+                 )
+               )
+             )';
+
+  EXECUTE 'GRANT INSERT ON public.notifications TO authenticated';
+  EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE public.notifications_id_seq TO authenticated';
+  EXECUTE 'GRANT UPDATE ON public.shop_claims TO authenticated';
+  EXECUTE 'REVOKE ALL ON FUNCTION public.has_approved_shop_claim(INT) FROM PUBLIC';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.has_approved_shop_claim(INT) TO authenticated';
+END
+$$;
+
+-- ================= v0.9.0 用户评分 / 平台测评 / 评分审核与审计 / 自动榜单 / 帖子置顶有效期 =================
+-- 说明：
+--   1. 仅新增表、列、索引、约束与 RLS 策略，不删除、不覆盖现有店铺、榜单、账号、帖子、评论与评价数据；
+--   2. 新增 shop_ratings / admin_shop_ratings / shop_rating_audit / admin_operation_logs；
+--      既有 shop_reviews 为 v0.6 店铺审核记录表，保持不覆盖；v0.9 的文字评价存放在 shop_ratings.review；
+--   3. rankings 增加 type / rule_config / calculation_note，支持自动榜单（高分榜 / 人气榜 / 好评榜 / 编辑推荐榜）；
+--   4. posts 增加 pin_expires_at；shops 增加 view_count；profiles 增加 can_rate；
+--   5. 可重复执行，单事务；⚠️ 执行前请务必先执行备份：
+--        pg_dump -Fc "$DATABASE_URL" -f backup-before-v0.9.0.dump
+--   6. 本地测试可使用 server/scripts/backup-db.sh（需配置本地数据库连接参数）。
+
+
+-- ───────────────────────── 1) 基础字段增强 ─────────────────────────
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS can_rate BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE public.shops ADD COLUMN IF NOT EXISTS view_count INT NOT NULL DEFAULT 0;
+ALTER TABLE public.posts ADD COLUMN IF NOT EXISTS pin_expires_at TIMESTAMPTZ NULL;
+
+ALTER TABLE public.rankings ADD COLUMN IF NOT EXISTS type VARCHAR(30) NOT NULL DEFAULT 'manual';
+ALTER TABLE public.rankings ADD COLUMN IF NOT EXISTS rule_config JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.rankings ADD COLUMN IF NOT EXISTS calculation_note TEXT NOT NULL DEFAULT '';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_rankings_type') THEN
+    ALTER TABLE public.rankings
+      ADD CONSTRAINT chk_rankings_type CHECK (type IN ('manual', 'high_score', 'popular', 'recent_good', 'editor_pick'));
+  END IF;
+END
+$$;
+CREATE INDEX IF NOT EXISTS idx_rankings_type_status ON public.rankings (type, status);
+
+-- 举报对象类型扩展为包含评分（恶意评分举报）
+ALTER TABLE public.reports DROP CONSTRAINT IF EXISTS reports_target_type_check;
+ALTER TABLE public.reports
+  ADD CONSTRAINT reports_target_type_check CHECK (target_type IN ('post', 'comment', 'message', 'rating'));
+CREATE INDEX IF NOT EXISTS idx_reports_target_rating ON public.reports (target_type, target_id)
+  WHERE target_type = 'rating';
+
+-- ───────────────────────── 2) 用户评分 ─────────────────────────
+CREATE TABLE IF NOT EXISTS public.shop_ratings (
+  id            SERIAL       PRIMARY KEY,
+  shop_id       INT          NOT NULL REFERENCES public.shops(id) ON DELETE CASCADE,
+  user_id       UUID         NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  score         NUMERIC(2,1) NOT NULL,
+  review        TEXT         NOT NULL DEFAULT '',
+  status        VARCHAR(20)  NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active', 'hidden', 'deleted')),
+  hidden_reason TEXT         NOT NULL DEFAULT '',
+  handled_by    UUID         NULL REFERENCES public.profiles(id) ON DELETE SET NULL,
+  handled_at    TIMESTAMPTZ  NULL,
+  created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_shop_ratings_shop_user UNIQUE (shop_id, user_id),
+  CONSTRAINT chk_shop_ratings_score CHECK (score >= 1 AND score <= 5),
+  CONSTRAINT chk_shop_ratings_half_star CHECK (score * 2 = floor(score * 2)),
+  CONSTRAINT chk_shop_ratings_review_length CHECK (char_length(review) <= 1000)
+);
+CREATE INDEX IF NOT EXISTS idx_shop_ratings_shop_status_created ON public.shop_ratings (shop_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shop_ratings_user ON public.shop_ratings (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shop_ratings_status ON public.shop_ratings (status, created_at DESC);
+
+DROP TRIGGER IF EXISTS trg_shop_ratings_updated_at ON public.shop_ratings;
+CREATE TRIGGER trg_shop_ratings_updated_at BEFORE UPDATE ON public.shop_ratings
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- ───────────────────────── 3) 管理员平台测评 ─────────────────────────
+CREATE TABLE IF NOT EXISTS public.admin_shop_ratings (
+  id         SERIAL       PRIMARY KEY,
+  shop_id    INT          NOT NULL REFERENCES public.shops(id) ON DELETE CASCADE,
+  admin_id   UUID         NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  score      NUMERIC(2,1) NOT NULL,
+  comment    TEXT         NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_admin_shop_ratings_shop_admin UNIQUE (shop_id, admin_id),
+  CONSTRAINT chk_admin_shop_ratings_score CHECK (score >= 1 AND score <= 5),
+  CONSTRAINT chk_admin_shop_ratings_half_star CHECK (score * 2 = floor(score * 2)),
+  CONSTRAINT chk_admin_shop_ratings_comment_length CHECK (char_length(comment) <= 1000)
+);
+CREATE INDEX IF NOT EXISTS idx_admin_shop_ratings_shop ON public.admin_shop_ratings (shop_id, updated_at DESC);
+
+DROP TRIGGER IF EXISTS trg_admin_shop_ratings_updated_at ON public.admin_shop_ratings;
+CREATE TRIGGER trg_admin_shop_ratings_updated_at BEFORE UPDATE ON public.admin_shop_ratings
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- ───────────────────────── 4) 评分审计与操作日志 ─────────────────────────
+CREATE TABLE IF NOT EXISTS public.shop_rating_audit (
+  id            SERIAL       PRIMARY KEY,
+  shop_id       INT          NOT NULL REFERENCES public.shops(id) ON DELETE CASCADE,
+  rating_id     INT          NULL,
+  operator_id   UUID         NULL REFERENCES public.profiles(id) ON DELETE SET NULL,
+  operator_role VARCHAR(20)  NOT NULL DEFAULT 'admin',
+  action        VARCHAR(50)  NOT NULL,
+  old_score     NUMERIC(2,1) NULL,
+  new_score     NUMERIC(2,1) NULL,
+  reason        TEXT         NOT NULL DEFAULT '',
+  created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_shop_rating_audit_shop ON public.shop_rating_audit (shop_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shop_rating_audit_rating ON public.shop_rating_audit (rating_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shop_rating_audit_operator ON public.shop_rating_audit (operator_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.admin_operation_logs (
+  id            SERIAL       PRIMARY KEY,
+  operator_id   UUID         NULL REFERENCES public.profiles(id) ON DELETE SET NULL,
+  operator_role VARCHAR(20)  NOT NULL DEFAULT 'admin',
+  entity_type   VARCHAR(30)  NOT NULL,
+  entity_id     INT          NULL,
+  action        VARCHAR(50)  NOT NULL,
+  reason        TEXT         NOT NULL DEFAULT '',
+  detail        JSONB        NOT NULL DEFAULT '{}'::jsonb,
+  created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_admin_operation_logs_created ON public.admin_operation_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_operation_logs_entity ON public.admin_operation_logs (entity_type, entity_id);
+
+-- ───────────────────────── 5) Supabase auth.users 外键 ─────────────────────────
+DO $$
+BEGIN
+  IF to_regclass('auth.users') IS NOT NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_shop_ratings_user_auth_user') THEN
+      ALTER TABLE public.shop_ratings
+        ADD CONSTRAINT fk_shop_ratings_user_auth_user
+        FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_shop_ratings_handled_by_auth_user') THEN
+      ALTER TABLE public.shop_ratings
+        ADD CONSTRAINT fk_shop_ratings_handled_by_auth_user
+        FOREIGN KEY (handled_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_admin_shop_ratings_admin_auth_user') THEN
+      ALTER TABLE public.admin_shop_ratings
+        ADD CONSTRAINT fk_admin_shop_ratings_admin_auth_user
+        FOREIGN KEY (admin_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_shop_rating_audit_operator_auth_user') THEN
+      ALTER TABLE public.shop_rating_audit
+        ADD CONSTRAINT fk_shop_rating_audit_operator_auth_user
+        FOREIGN KEY (operator_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_admin_operation_logs_operator_auth_user') THEN
+      ALTER TABLE public.admin_operation_logs
+        ADD CONSTRAINT fk_admin_operation_logs_operator_auth_user
+        FOREIGN KEY (operator_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+    END IF;
+  END IF;
+END
+$$;
+
+-- ───────────────────────── 6) v0.9.0 RLS ─────────────────────────
+DO $$
+DECLARE
+  tbl text;
+  pol record;
+  has_auth boolean;
+BEGIN
+  IF NOT (
+    EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
+    AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated')
+  ) THEN
+    RAISE NOTICE '未检测到 Supabase anon/authenticated 角色，跳过 v0.9 RLS 策略配置';
+    RETURN;
+  END IF;
+
+  SELECT (
+    to_regclass('auth.users') IS NOT NULL
+    AND EXISTS (
+      SELECT 1
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'auth' AND p.proname = 'uid'
+    )
+  ) INTO has_auth;
+  IF NOT has_auth THEN
+    RAISE NOTICE '未检测到 Supabase auth schema（auth.users / auth.uid），跳过 v0.9 RLS 策略配置';
+    RETURN;
+  END IF;
+
+  FOREACH tbl IN ARRAY ARRAY[
+    'shop_ratings', 'admin_shop_ratings', 'shop_rating_audit', 'admin_operation_logs'
+  ]
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl);
+    FOR pol IN
+      SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = tbl
+    LOOP
+      EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', pol.policyname, tbl);
+    END LOOP;
+  END LOOP;
+
+  -- 用户评分：游客只能读 active 且店铺公开的评分；登录用户可读 active / 自己的记录，仅可写自己的评分
+  EXECUTE 'REVOKE ALL ON TABLE public.shop_ratings FROM anon, authenticated';
+  EXECUTE 'GRANT SELECT ON public.shop_ratings TO anon';
+  EXECUTE 'GRANT SELECT, INSERT, DELETE ON public.shop_ratings TO authenticated';
+  EXECUTE 'GRANT UPDATE (score, review, status, hidden_reason, handled_by, handled_at, updated_at) ON public.shop_ratings TO authenticated';
+  EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE public.shop_ratings_id_seq TO authenticated';
+  EXECUTE 'CREATE POLICY shop_ratings_select_public ON public.shop_ratings
+             FOR SELECT TO anon USING (
+               status = ''active'' AND EXISTS (
+                 SELECT 1 FROM public.shops s JOIN public.categories c ON c.id = s.category_id
+                 WHERE s.id = shop_id AND s.status = ''published'' AND c.status = ''active''
+               )
+             )';
+  EXECUTE 'CREATE POLICY shop_ratings_select_auth ON public.shop_ratings
+             FOR SELECT TO authenticated USING (
+               (status = ''active'' AND EXISTS (
+                 SELECT 1 FROM public.shops s JOIN public.categories c ON c.id = s.category_id
+                 WHERE s.id = shop_id AND s.status = ''published'' AND c.status = ''active''
+               ))
+               OR user_id = auth.uid()
+               OR public.is_admin()
+             )';
+  EXECUTE 'CREATE POLICY shop_ratings_insert_own ON public.shop_ratings
+             FOR INSERT TO authenticated WITH CHECK (
+               user_id = auth.uid()
+               AND status = ''active''
+               AND hidden_reason = ''''
+               AND handled_by IS NULL
+               AND handled_at IS NULL
+               AND EXISTS (
+                 SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.can_rate = TRUE
+               )
+               AND EXISTS (
+                 SELECT 1 FROM public.shops s JOIN public.categories c ON c.id = s.category_id
+                 WHERE s.id = shop_id AND s.status = ''published'' AND c.status = ''active''
+               )
+             )';
+  EXECUTE 'CREATE POLICY shop_ratings_update_own ON public.shop_ratings
+             FOR UPDATE TO authenticated USING (user_id = auth.uid() AND status = ''active'')
+             WITH CHECK (
+               user_id = auth.uid()
+               AND status = ''active''
+               AND hidden_reason = ''''
+               AND handled_by IS NULL
+               AND handled_at IS NULL
+             )';
+  EXECUTE 'CREATE POLICY shop_ratings_delete_own ON public.shop_ratings
+             FOR DELETE TO authenticated USING (user_id = auth.uid() AND status = ''active'')';
+  EXECUTE 'CREATE POLICY shop_ratings_admin_all ON public.shop_ratings
+             FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
+
+  -- 平台测评：公开可读；仅管理员可写
+  EXECUTE 'REVOKE ALL ON TABLE public.admin_shop_ratings FROM anon, authenticated';
+  EXECUTE 'GRANT SELECT ON public.admin_shop_ratings TO anon, authenticated';
+  EXECUTE 'GRANT INSERT, UPDATE, DELETE ON public.admin_shop_ratings TO authenticated';
+  EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE public.admin_shop_ratings_id_seq TO authenticated';
+  EXECUTE 'CREATE POLICY admin_shop_ratings_select_public ON public.admin_shop_ratings
+             FOR SELECT TO anon, authenticated USING (
+               EXISTS (
+                 SELECT 1 FROM public.shops s JOIN public.categories c ON c.id = s.category_id
+                 WHERE s.id = shop_id AND s.status = ''published'' AND c.status = ''active''
+               ) OR public.is_admin()
+             )';
+  EXECUTE 'CREATE POLICY admin_shop_ratings_admin_all ON public.admin_shop_ratings
+             FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
+
+  -- 审计表与操作日志：仅管理员可读可写（后端服务使用 postgres 连接）
+  EXECUTE 'REVOKE ALL ON TABLE public.shop_rating_audit, public.admin_operation_logs FROM anon, authenticated';
+  EXECUTE 'GRANT SELECT, INSERT ON public.shop_rating_audit, public.admin_operation_logs TO authenticated';
+  EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE public.shop_rating_audit_id_seq, public.admin_operation_logs_id_seq TO authenticated';
+  EXECUTE 'CREATE POLICY shop_rating_audit_admin_select ON public.shop_rating_audit
+             FOR SELECT TO authenticated USING (public.is_admin())';
+  EXECUTE 'CREATE POLICY shop_rating_audit_admin_insert ON public.shop_rating_audit
+             FOR INSERT TO authenticated WITH CHECK (public.is_admin())';
+  EXECUTE 'CREATE POLICY admin_operation_logs_admin_select ON public.admin_operation_logs
+             FOR SELECT TO authenticated USING (public.is_admin())';
+  EXECUTE 'CREATE POLICY admin_operation_logs_admin_insert ON public.admin_operation_logs
+             FOR INSERT TO authenticated WITH CHECK (public.is_admin())';
+  EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON public.admin_shop_ratings TO authenticated';
+
+  -- 普通用户不能直接修改 profiles.can_rate（仅管理员可改）
+  EXECUTE 'REVOKE UPDATE (can_rate) ON public.profiles FROM anon, authenticated';
+
+  -- 帖子：阻止非管理员通过 PostgREST 篡改置顶 / 加精 / 状态 / 过期时间
+  EXECUTE 'CREATE OR REPLACE FUNCTION public.enforce_post_moderation_fields()
+             RETURNS TRIGGER LANGUAGE plpgsql AS $fn$
+             BEGIN
+               IF current_user IN (''authenticated'', ''anon'') AND NOT public.is_admin() THEN
+                 IF TG_OP = ''INSERT'' THEN
+                   IF NEW.is_pinned = TRUE OR NEW.is_featured = TRUE OR NEW.pin_expires_at IS NOT NULL OR NEW.status <> ''published'' THEN
+                     RAISE EXCEPTION ''仅管理员可以设置帖子置顶、加精或状态'';
+                   END IF;
+                 ELSE
+                   IF NEW.is_pinned IS DISTINCT FROM OLD.is_pinned
+                      OR NEW.is_featured IS DISTINCT FROM OLD.is_featured
+                      OR NEW.pin_expires_at IS DISTINCT FROM OLD.pin_expires_at
+                      OR NEW.status IS DISTINCT FROM OLD.status THEN
+                     RAISE EXCEPTION ''仅管理员可以设置帖子置顶、加精或状态'';
+                   END IF;
+                 END IF;
+               END IF;
+               RETURN NEW;
+             END;
+             $fn$';
+  EXECUTE 'DROP TRIGGER IF EXISTS trg_posts_moderation_guard ON public.posts';
+  EXECUTE 'CREATE TRIGGER trg_posts_moderation_guard BEFORE INSERT OR UPDATE ON public.posts
+             FOR EACH ROW EXECUTE FUNCTION public.enforce_post_moderation_fields()';
+
+  -- 举报：允许登录用户举报他人公开店铺下的 active 评分（不能举报自己的评分）
+  EXECUTE 'DROP POLICY IF EXISTS reports_insert_own ON public.reports';
+  EXECUTE 'CREATE POLICY reports_insert_own ON public.reports
+             FOR INSERT TO authenticated WITH CHECK (
+               reporter_id = auth.uid()
+               AND status = ''pending''
+               AND (
+                 target_type IN (''post'', ''comment'')
+                 OR (
+                   target_type = ''message''
+                   AND EXISTS (
+                     SELECT 1 FROM public.messages m
+                     JOIN public.conversation_participants cp ON cp.conversation_id = m.conversation_id
+                     WHERE m.id = target_id AND cp.user_id = auth.uid()
+                   )
+                 )
+                 OR (
+                   target_type = ''rating''
+                   AND EXISTS (
+                     SELECT 1 FROM public.shop_ratings sr
+                     JOIN public.shops s ON s.id = sr.shop_id
+                     JOIN public.categories c ON c.id = s.category_id
+                     WHERE sr.id = target_id
+                       AND sr.status = ''active''
+                       AND sr.user_id <> auth.uid()
+                       AND s.status = ''published''
+                       AND c.status = ''active''
+                   )
+                 )
+               )
+             )';
 END
 $$;

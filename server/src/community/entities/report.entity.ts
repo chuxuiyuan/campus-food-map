@@ -5,7 +5,7 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 
-export type ReportTargetType = 'post' | 'comment';
+export type ReportTargetType = 'post' | 'comment' | 'message' | 'rating';
 export type ReportStatus = 'pending' | 'resolved' | 'rejected';
 
 @Entity('reports')

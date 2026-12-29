@@ -1,6 +1,6 @@
 # 校园食集（Campus Eats） · 项目目录结构
 
-> 版本基线：`v0.7.0`（项目更名校园食集 Campus Eats；v0.3 店铺审核 / 榜单、v0.4 评价投票、v0.5 用户上传、v0.6 Supabase Auth 账号系统、v0.7 登录优先 / 社区帖子 / 投票 / 举报 / 发帖昵称 / 管理员信息均已落地）
+> 版本基线：`v0.9.0`（v0.3 店铺审核 / 榜单、v0.4 评价投票、v0.5 用户上传、v0.6 Supabase Auth 账号系统、v0.7 登录优先 / 社区帖子 / 投票 / 举报 / 发帖昵称 / 管理员信息、v0.8 私信 / 关注 / 站内通知 / 商家认领 / 社区图片与分类与置顶加精 / 个人主页 / 管理后台统计、v0.9 用户评分与评价 / 平台测评 / 恶意评分处理与审计 / 自动榜单 / 帖子置顶有效期均已落地）
 > 技术栈：UniApp（Vue 3 + Vite）/ Vue 3 + Element Plus + Vite / NestJS 11 + TypeORM / PostgreSQL 16
 
 ## 1. 目录树
@@ -19,18 +19,27 @@ campus-food-map/
 │  │  │  ├─ shop.js                  # 公开接口：店铺列表（100 条/页自动翻页）、详情、分类、健康检查
 │  │  │  ├─ submit.js                # 上传店铺（需登录）、我的提交、公开图片上传
 │  │  │  ├─ auth.js                  # Supabase Auth 代理接口：注册 / 登录 / 刷新 / 退出 / 资料 / 改密
-│  │  │  └─ favorites.js             # 云端收藏：列表 / 同步 / 收藏 / 取消
+│  │  │  ├─ favorites.js             # 云端收藏：列表 / 同步 / 收藏 / 取消
+│  │  │  ├─ social.js                # v0.8.0：私信 / 关注 / 个人主页 / 通知 / 商家认领 / 商家维护店铺
+│  │  │  └─ ratings.js               # v0.9.0：店铺评分 / 评分汇总 / 平台测评 / 我的评分提交与修改
 │  │  ├─ data/sample-shops.json      # 内置示例数据（接口失败且无缓存时兜底）
 │  │  ├─ pages/
 │  │  │  ├─ index/index.vue          # 首页：同步状态、搜索、分类、排序、上传入口（未登录提示登录）、随机推荐
-│  │  │  ├─ detail/detail.vue        # 详情：请求 /shops/:id，失败回退缓存，收藏（本地 + 云端同步）
+│  │  │  ├─ detail/detail.vue        # 详情：请求 /shops/:id，收藏（本地 + 云端同步）；v0.9.0 半星评分与文字评价、平台测评展示
 │  │  │  ├─ submit-shop/index.vue    # 上传店铺（需登录）+ 我的提交（按账号）
 │  │  │  ├─ favorite/favorite.vue    # 收藏：本地缓存 ∩ 店铺缓存，登录后与云端同步
 │  │  │  ├─ rankings/index.vue / detail.vue   # 榜单列表 / 详情
 │  │  │  ├─ login/index.vue          # 邮箱密码登录（Supabase Auth）
 │  │  │  ├─ register/index.vue       # 邮箱密码注册（角色固定 user）
-│  │  │  ├─ profile/index.vue        # 个人中心：资料、我的提交/收藏/上传、退出登录
+│  │  │  ├─ profile/index.vue        # 个人中心：资料、我的提交/收藏/上传、我的主页/私信/通知/商家认领、退出登录
 │  │  │  ├─ my-submissions/index.vue # 我的提交：审核状态、驳回原因、审核记录
+│  │  │  ├─ messages/index.vue / chat.vue              # v0.8.0 私信会话列表 / 聊天（文本、历史、已读、举报）
+│  │  │  ├─ notifications/index.vue                     # v0.8.0 站内通知
+│  │  │  ├─ user/profile.vue / follows.vue              # v0.8.0 公开个人主页 / 关注与粉丝列表
+│  │  │  ├─ shop-claims/index.vue / manage.vue          # v0.8.0 商家认领申请 / 已认证商家维护基础信息
+│  │  │  ├─ community/index|detail|create|my-posts.vue  # v0.7.0 社区（v0.8.0 增加分类 / 图片 / 关注流 / 置顶加精）
+│  │  │  ├─ votes/index|detail.vue                      # v0.7.0 帖子投票
+│  │  │  ├─ login/index.vue / register/index.vue        # 登录（优先入口）/ 注册
 │  │  │  └─ settings/settings.vue    # 账号区块、刷新线上数据、接口地址、导出/导入、清除缓存、关于
 │  │  ├─ components/
 │  │  │  ├─ cf-icon/                 # 1.5px 超细线性 SVG 图标集
@@ -52,18 +61,25 @@ campus-food-map/
 │  │  │  ├─ format.js                # 时间格式化
 │  │  │  ├─ filter.js / random.js / rhythm.js   # 搜索排序、随机推荐、非对称节奏
 │  │  ├─ static/                     # logo.png、splash.png 及各密度 icon-*.png / splash-*.png
-│  │  ├─ pages.json                  # v0.7.0 起登录页 pages/login/index 为第一项（登录 / 注册 / 游客登录），社区 community/index|detail|create|my-posts 与投票 votes/index|detail 共 17 个页面
-│  │  ├─ manifest.json               # versionName v0.7.0 / versionCode 700；仅 INTERNET 权限；图标与启动图；H5 hash 路由
+│  │  ├─ pages.json                  # 登录页 pages/login/index 为第一项（登录 / 注册 / 游客登录），含社区、投票、私信、通知、个人主页、关注列表、商家认领等页面
+│  │  ├─ manifest.json               # versionName v0.9.0 / versionCode 900；仅 INTERNET 权限；图标与启动图；H5 hash 路由
 │  │  ├─ uni.scss / App.vue / main.js
 │  └─ dist/build/                    # 构建产物（gitignore）：h5/ 与 app/（App 离线打包资源）
 ├─ admin/                            # Vue 3 管理后台（Element Plus + Pinia + Axios）
 │  ├─ src/
 │  │  ├─ api/
 │  │  │  ├─ request.js               # axios、Bearer Token、refresh 自动续期、统一解包、401 事件
-│  │  │  └─ auth.js / shops.js / categories.js / rankings.js / community.js / data.js
+│  │  │  └─ auth.js / shops.js / categories.js / rankings.js / community.js / data.js / moderation.js / social.js / ratings.js（v0.9.0 评分审核 / 平台测评 / 操作日志）
 │  │  ├─ views/
 │  │  │  ├─ Login.vue                # Supabase Auth 邮箱密码登录 + 管理员角色校验（不开放注册）
-│  │  │  ├─ Dashboard.vue            # 已上架大卡 + 状态统计 + 最近新增店铺（按 createdAt）
+│  │  │  ├─ Dashboard.vue            # 已上架大卡 + 状态统计 + 社区/关注/商家统计 + 最近新增店铺
+│  │  │  ├─ Moderation.vue           # 社区管理（帖子 / 评论 / 举报，v0.8.0 置顶 / 加精，v0.9.0 隐藏 / 置顶有效期）
+│  │  │  ├─ Ratings.vue              # v0.9.0 评分统计 / 评分审核 / 评价管理 / 隐藏 / 删除（二次确认）/ 恢复 / 限制评分权限
+│  │  │  ├─ PlatformRatings.vue      # v0.9.0 管理员平台测评设置 / 修改 / 删除（必填原因）
+│  │  │  ├─ OperationLogs.vue        # v0.9.0 操作日志（评分审计 + 管理操作日志）
+│  │  │  ├─ MessageReports.vue       # v0.8.0 私信举报管理
+│  │  │  ├─ ShopClaims.vue           # v0.8.0 商家认领审核 / 已认证商家 / 解除认领
+│  │  │  ├─ Follows.vue              # v0.8.0 关注关系查看
 │  │  │  ├─ Shops.vue                # 店铺列表、筛选分页、新增/编辑抽屉、上传、上下架、删除
 │  │  │  ├─ Categories.vue           # 分类卡片、新增/编辑弹窗、删除
 │  │  │  ├─ DataPage.vue             # JSON 导出/导入、系统信息
@@ -92,20 +108,34 @@ campus-food-map/
 │  │  ├─ dashboard/                  # 仪表盘统计
 │  │  ├─ data/                       # JSON 导出 / 导入
 │  │  ├─ rankings/                   # 榜单公开与管理接口、实体
-│  │  ├─ community/                  # 评价与投票公开与管理接口
+│  │  ├─ community/                  # 社区帖子 / 评论 / 点赞 / 投票 / 举报（v0.8.0 图片 / 分类 / 置顶 / 加精；v0.9.0 隐藏 / 恢复 / 置顶有效期 / 操作日志）
+│  │  ├─ social/                     # v0.8.0 私信、关注与个人主页、站内通知、商家认领、管理端社交接口
+│  │  ├─ ratings/                    # v0.9.0 用户评分与评价、平台测评、恶意评分审核、评分统计与限制评分权限
+│  │  ├─ audit/                      # v0.9.0 全局审计模块（shop_rating_audit 与 admin_operation_logs 写入 / 查询）
 │  │  ├─ common/                     # 守卫（Supabase JWT / Roles）、装饰器（Public / RequireAuth / CurrentUser / Roles）、拦截器、过滤器、numeric 转换器
 │  │  └─ database/                   # data-source、migrations、seeds
+│  ├─ sql/
+│  │  ├─ schema.sql                  # 最新结构（含 v0.9.0 表 / 约束 / RLS）
+│  │  └─ migrations/                 # 增量迁移（v0.3→v0.9，单事务、可重复执行）
 │  ├─ scripts/
 │  │  ├─ smoke-test.py               # v0.6 接口端到端测试（53 项，需 ADMIN_EMAIL / ADMIN_PASSWORD）
-│  │  ├─ rls-test.py                 # 本地临时库模拟 Supabase auth 角色验证 RLS（31 项）
+│  │  ├─ community-test.py           # v0.7 社区 / 投票 / 举报回归（65 项）
+│  │  ├─ acceptance-v0_7_0.py        # v0.7 验收（35 项）
+│  │  ├─ acceptance-v0_8_0.py        # v0.8.0 验收（39 项 / 40 条检查，含构建与红线扫描）
+│  │  ├─ acceptance-v0_9_0.py        # v0.9.0 验收（61 项，含构建与红线扫描）
+│  │  ├─ rls-test.py                 # v0.7 RLS 回归（79 项）
+│  │  ├─ rls-v0_8_0-test.py          # v0.8.0 RLS 专项（47 项）
+│  │  ├─ rls-v0_9_0-test.py          # v0.9.0 RLS 专项（43 项，含评分举报 RLS）
+│  │  ├─ backup-db.sh                # 迁移前数据库备份脚本（输出 server/backups/，已 gitignore）
 │  │  └─ mock-supabase-auth.mjs      # 本地 Supabase Auth REST 模拟服务（仅开发测试）
 │  ├─ uploads/                       # 上传图片（gitignore）
 │  └─ .env.example                   # 数据库、Supabase Auth、上传、CORS、Swagger 开关
 ├─ data/sample-shops.json            # 后端种子示例数据
 ├─ docs/
-│  ├─ PRD.md                         # 产品需求要点（v0.1 → v0.2）
+│  ├─ PRD.md                         # 产品需求要点（v0.1 → v0.9.0）
 │  ├─ database.md                    # PostgreSQL 表结构、索引、触发器、种子说明
 │  ├─ api.md                         # REST 接口清单、响应规范、鉴权、用户端访问策略
+│  ├─ ranking.md                     # v0.9.0 榜单类型、准入筛选、计算公式与公开计算说明
 │  ├─ deploy.md                      # 本地运行、环境变量、H5 部署、真机调试、HBuilderX 云打包
 │  ├─ deploy-free.md                 # GitHub + Supabase + Render + Cloudflare Pages 免费云部署与检查清单
 │  ├─ testing.md                     # 自动化记录、手工用例、测试记录模板
@@ -138,9 +168,13 @@ Supabase Auth（云端）── 密码 / 会话管理；JWT 由后端校验（HS
 | `v0.1.0-test` | 已完成 | `app/` 本地版；用户端 `edit` 页面已在 v0.2 移除 |
 | `v0.2.0-test` | 已完成 | 新增 `admin/`、`server/`、`docker-compose.yml`、`app/src/api/` 与缓存同步；榜单仅实体与表 |
 | `v0.2.1-test` | 已完成 | 移除 WebView 壳工程与旧 APK；接口地址改由 `.env.*` 配置；补齐 H5 / 真机 / 云打包文档 |
-| `v0.2.0-test` | 当前 | v0.2 云打包基线 + 后端/管理后台/用户端完善：上传配置、Swagger 开关、数据概览最近新增、独立修改密码页、无硬编码密钥；打包报告见 `docs/cloud-build-v0.2.0-test.md` |
-| `v0.3.0` | 计划 | `app/src/pages/ranking/`、后台榜单页面、后端榜单模块与公开只读接口 |
-| `v0.4.0` | 预留 | 评价、投票、举报、公告、统计模块 |
+| `v0.3.0` | 已完成 | 店铺审核、榜单管理、公开只读榜单 |
+| `v0.4.0` | 已完成 | 评价、投票、管理端统计 |
+| `v0.5.0` | 已完成 | 用户上传店铺、来源与分类栏修复 |
+| `v0.6.0` | 已完成 | Supabase Auth 账号系统、云端收藏、RLS |
+| `v0.7.0` | 已完成 | 登录优先、社区帖子 / 投票 / 举报、发帖昵称、管理员信息 |
+| `v0.8.0` | 已完成 | 私信、关注、站内通知、商家认领、帖子图片 / 分类 / 置顶 / 加精、个人主页、管理后台统计（原 v0.9 功能并入） |
+| `v0.9.0` | 当前 | 用户评分与评价、平台测评、恶意评分处理与审计、自动榜单、帖子置顶有效期、管理后台评分审核 / 平台测评 / 操作日志 |
 
 ## 4. 关键约定
 
@@ -148,7 +182,7 @@ Supabase Auth（云端）── 密码 / 会话管理；JWT 由后端校验（HS
 |---|---|
 | 用户端 API 地址 | 设置页保存 `campus_food_api_base` > `VITE_API_BASE_URL`（`.env.development` 局域网 IP（由 `.env.development.example` 复制，不入库）/ `.env.production` HTTPS 域名 / `.env.local`）> 未配置时回退缓存 / 示例，**无硬编码地址**；生产构建强制 HTTPS 且禁止 `localhost` / `127.0.0.1` |
 | 用户端本地存储键 | `campus_food_shops`、`campus_food_meta`、`campus_food_categories`、`campus_food_favorites`、`campus_food_favorites_dirty`、`campus_food_favorites_synced_at`、`campus_food_api_base`、`campus_food_auth_session`、`campus_food_submissions`、`campus_food_reviews_<shopId>`、`campus_food_my_votes`、`campus_food_device_id`、`campus_food_nickname` |
-| 用户端首页 | `src/pages.json` 第一项 `pages/index/index`；无 `<web-view>` |
+| 用户端首页 | `src/pages.json` 第一项 `pages/login/index`（登录 / 注册 / 游客登录，已登录自动进入 `pages/index/index`）；无 `<web-view>` |
 | 店铺状态 | `pending` 待审核（新增 / 用户提交默认）/ `published` 已上架 / `rejected` 已驳回 / `offline` 已下架；公开接口只读 `published` 且分类 `active`；用户提交需登录并记录 `submitted_by` |
 | 统一响应 | `{ code, message, data }`；分页 `{ list, total, page, pageSize, totalPages }` |
 | 管理接口鉴权 | `Authorization: Bearer <Supabase access token>`；后端校验 Supabase JWT 并校验 `profiles.role in (admin, super_admin)`；公开接口用 `@Public()` 声明，方法级 `@RequireAuth()` 覆盖 |

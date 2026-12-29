@@ -65,7 +65,7 @@
 
       <!-- 空状态 -->
       <view v-else-if="!displayPosts.length" class="ce-card ce-state">
-        <text class="ce-state__title">{{ isFiltering ? '没有找到相关帖子' : '还没有帖子，来发布第一条吧' }}</text>
+        <text class="ce-state__title">{{ activeTab === '关注' ? '关注的人还没有发布帖子' : isFiltering ? '没有找到相关帖子' : '还没有帖子，来发布第一条吧' }}</text>
         <text class="ce-state__desc">
           {{ isFiltering ? '换个关键词或分类试试' : '分享你最近发现的校园好味道' }}
         </text>
@@ -93,18 +93,34 @@
             <view v-else class="ce-avatar ce-avatar--sm">
               <text>{{ avatarText(authorNameOf(item)) }}</text>
             </view>
-            <view class="post-card__meta">
+            <view class="post-card__meta" @click.stop="goUserProfile(authorIdOf(item))">
               <text class="post-card__author">{{ authorNameOf(item) }}</text>
               <text class="post-card__time cf-num">
                 {{ formatRelativeTime(item.createdAt) }} · 浏览 {{ viewCountOf(item) }}
               </text>
             </view>
-            <text class="ce-tag post-card__cat">{{ categoryOf(item) }}</text>
+            <view class="post-card__tags">
+              <text v-if="item.isPinned" class="ce-tag ce-tag--danger">置顶</text>
+              <text v-if="item.isFeatured" class="ce-tag ce-tag--primary">加精</text>
+              <text class="ce-tag post-card__cat">{{ categoryOf(item) }}</text>
+            </view>
           </view>
 
           <view class="post-card__main" @click="goDetail(item.id)">
             <text class="post-card__title">{{ item.title }}</text>
             <text class="post-card__excerpt">{{ item.content }}</text>
+            <view v-if="item.images && item.images.length" class="post-card__images">
+              <image
+                v-for="(img, idx) in item.images.slice(0, 3)"
+                :key="idx"
+                class="post-card__image"
+                :src="resolvePostImage(img)"
+                mode="aspectFill"
+              />
+              <text v-if="item.images.length > 3" class="post-card__image-more cf-num">
+                +{{ item.images.length - 3 }}
+              </text>
+            </view>
           </view>
 
           <view v-if="item.shop" class="post-card__shop" @click="goDetail(item.id)">
@@ -184,8 +200,10 @@ import {
 
 const CACHE_KEY = 'campus_food_posts_cache'
 const pageSize = 10
-const CATEGORY_TABS = ['推荐', '最新', '热门', '美食分享', '店铺讨论', '求助']
+const CATEGORY_TABS = ['推荐', '最新', '热门', '关注', '美食分享', '店铺讨论', '求助']
 const CONTENT_TABS = ['美食分享', '店铺讨论', '求助']
+const CATEGORY_CODES = { 美食分享: 'food', 店铺讨论: 'shop', 求助: 'help' }
+const CATEGORY_LABELS = { food: '美食分享', shop: '店铺讨论', help: '求助' }
 
 const rawPosts = ref([])
 const rawTotal = ref(0)
@@ -207,32 +225,36 @@ const activeTabId = computed(() => {
 
 const hasMore = computed(() => rawPosts.value.length < rawTotal.value)
 const isFiltering = computed(
-  () => Boolean(appliedKeyword.value) || CONTENT_TABS.includes(activeTab.value)
+  () =>
+    Boolean(appliedKeyword.value) ||
+    CONTENT_TABS.includes(activeTab.value) ||
+    activeTab.value === '关注'
 )
 
-const displayPosts = computed(() => {
-  let list = rawPosts.value.slice()
-  const tab = activeTab.value
-  if (CONTENT_TABS.includes(tab)) {
-    list = list.filter((item) => categoryOf(item) === tab)
-  } else if (tab === '热门') {
-    list = list.slice().sort((a, b) => hotScore(b) - hotScore(a))
-  } else if (tab === '最新') {
-    list = list.slice().sort((a, b) => dateValue(b.createdAt) - dateValue(a.createdAt))
-  }
-  if (appliedKeyword.value) {
-    const kw = appliedKeyword.value.toLowerCase()
-    list = list.filter((item) => {
-      const title = String(item.title || '').toLowerCase()
-      const content = String(item.content || '').toLowerCase()
-      return title.includes(kw) || content.includes(kw)
-    })
-  }
-  return list.map((item) => ({ ...item, views: getPostViews(item.id) }))
-})
+const displayPosts = computed(() =>
+  rawPosts.value.map((item) => ({ ...item, views: getPostViews(item.id) }))
+)
 
 function cacheKey() {
-  return `${CACHE_KEY}_${appliedKeyword.value.trim() || 'all'}`
+  return `${CACHE_KEY}_${activeTab.value}_${appliedKeyword.value.trim() || 'all'}`
+}
+
+function buildQueryParams(targetPage) {
+  const params = {
+    page: targetPage,
+    pageSize,
+    keyword: appliedKeyword.value || undefined
+  }
+  if (activeTab.value === '推荐') params.sort = 'recommended'
+  else if (activeTab.value === '最新') params.sort = 'latest'
+  else if (activeTab.value === '热门') params.sort = 'hot'
+  else if (activeTab.value === '关注') {
+    params.feed = 'following'
+    params.sort = 'latest'
+  } else if (CATEGORY_CODES[activeTab.value]) {
+    params.category = CATEGORY_CODES[activeTab.value]
+  }
+  return params
 }
 
 function readCache() {
@@ -265,11 +287,7 @@ async function load(reset = true) {
   if (reset) loading.value = true
   else loadingMore.value = true
   try {
-    const data = await fetchPosts({
-      page: targetPage,
-      pageSize,
-      keyword: appliedKeyword.value || undefined
-    })
+    const data = await fetchPosts(buildQueryParams(targetPage))
     const chunk = Array.isArray(data?.list) ? data.list : []
     if (reset) {
       rawPosts.value = chunk
@@ -346,8 +364,17 @@ function resetFilter() {
 
 function onTabChange(tab) {
   if (activeTab.value === tab) return
+  if (tab === '关注' && !hasSession()) {
+    activeTab.value = '关注'
+    requireLogin({ redirect: '/pages/community/index' })
+    return
+  }
   activeTab.value = tab
-  ensureFilteredLoaded()
+  rawPosts.value = []
+  rawTotal.value = 0
+  page.value = 1
+  failed.value = false
+  load(true)
 }
 
 function loadNext() {
@@ -425,9 +452,21 @@ function avatarText(name) {
 }
 
 function categoryOf(item) {
-  const stored = categoryMap.value[String(item.id)]
-  if (stored) return stored
+  if (item?.category && CATEGORY_LABELS[item.category]) return CATEGORY_LABELS[item.category]
   return inferPostCategory(item)
+}
+
+function authorIdOf(item) {
+  return item?.author?.id || item?.authorId || item?.userId || ''
+}
+
+function resolvePostImage(raw) {
+  return resolveImageUrl(raw)
+}
+
+function goUserProfile(userId) {
+  if (!userId) return
+  uni.navigateTo({ url: `/pages/user/profile?id=${encodeURIComponent(String(userId))}` })
 }
 
 function hotScore(item) {
@@ -836,5 +875,31 @@ onUnmounted(() => {
     font-weight: 600;
     color: #ffffff;
   }
+}
+
+.post-card__tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.post-card__images {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.post-card__image {
+  width: 92px;
+  height: 92px;
+  border-radius: $ce-radius-sm;
+  background: #f3f4f6;
+}
+
+.post-card__image-more {
+  font-size: 12px;
+  color: $ce-text-2;
 }
 </style>

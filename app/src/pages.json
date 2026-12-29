@@ -117,6 +117,59 @@
       "style": {
         "navigationBarTitleText": "我的提交"
       }
+    },
+    {
+      "path": "pages/messages/index",
+      "style": {
+        "navigationBarTitleText": "我的私信",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
+      "path": "pages/messages/chat",
+      "style": {
+        "navigationBarTitleText": "私信聊天",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
+      "path": "pages/notifications/index",
+      "style": {
+        "navigationBarTitleText": "站内通知",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
+      "path": "pages/user/profile",
+      "style": {
+        "navigationBarTitleText": "个人主页",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
+      "path": "pages/user/follows",
+      "style": {
+        "navigationBarTitleText": "关注与粉丝",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
+      "path": "pages/shop-claims/index",
+      "style": {
+        "navigationBarTitleText": "商家认领",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
+      "path": "pages/shop-claims/manage",
+      "style": {
+        "navigationBarTitleText": "维护店铺信息",
+        "backgroundColor": "#F5F6F8"
+      }
     }
   ],
   "globalStyle": {

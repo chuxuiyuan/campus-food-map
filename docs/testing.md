@@ -263,7 +263,40 @@
 - 桌面端区块上下留白 ≥ 90px，手机端（<768px）折叠为单列；图标统一为 1.5px 线性 SVG，无 Emoji 图标
 - 管理后台同样使用暖调色板（Element Plus 主题变量覆写）与顶部悬浮胶囊导航
 
-## 四、测试记录
+## 四、v0.8.0 验收测试（2026-12-29）
+
+### 自动化脚本
+
+| 脚本 | 断言数 | 说明 | 运行命令 |
+|---|---|---|---|
+| `server/scripts/acceptance-v0_8_0.py` | 39 项（40 条检查） | 游客公开浏览 / 游客拦截私信与关注与认领 / 创建会话 / 禁止自聊 / 发送文本 / 会话列表 / 历史消息 / 标记已读 / 私信隔离 / 关注与取关 / 禁止自关注 / 关注列表 / 粉丝列表 / 关注内容流 / 发帖通知粉丝 / 认领提交 / 重复认领校验 / 管理员通过 / 驳回 / 解除 / 商家维护基础信息 / 商家不能审核 / 商家不能访问管理后台 / 审核结果通知 / 现有帖子评论与店铺榜单检查 / RLS / web-view / 127.0.0.1 / localhost / 41485 / 三端构建 / `/health` / `/api/shops` | `cd server && DB_HOST=127.0.0.1 DB_PORT=5432 DB_USER=postgres DB_PASSWORD=postgres DB_NAME=campus_food_v080_test API_BASE=http://127.0.0.1:3100 python3 scripts/acceptance-v0_8_0.py` |
+| `server/scripts/rls-v0_8_0-test.py` | 47 项 | 自建临时库 + 模拟 Supabase `auth` 角色：游客无权限 / 会话与消息隔离 / 冒名 `sender_id` 拒绝 / 消息正文不可篡改 / 标记已读 / 关注隔离与禁自关注 / 认领仅本人可见与一店一个 `approved` / 通知仅本人 / 私信举报仅参与者 / 管理员策略 / 会话最多 2 人约束 | `cd server && DB_HOST=127.0.0.1 DB_PASSWORD=postgres python3 scripts/rls-v0_8_0-test.py` |
+
+### 测试结果（最近一次运行）
+
+- `acceptance-v0_8_0.py`：**40 项通过，0 失败**（含 server build、admin build、app build:h5、app build:app 通过）
+- `rls-v0_8_0-test.py`：**47 项通过，0 失败**
+- 本地数据库：`campus_food_v080_test` 由 v0.7 schema + seed + 既有店铺 / 榜单 / 帖子 / 评论数据先备份再升级，迁移连续执行两次成功，旧数据行数保持不变；`campus_food_v080_fresh` 直接执行最新 `schema.sql` 成功
+- 红线扫描范围：`app/src`、`admin/src`、`app/dist/build/{h5,app}`、`admin/dist`；结果无 `web-view`、无 `127.0.0.1` / `localhost` / `41485` 作为接口地址（详见 `docs/deploy-status-v0.8.0.md` 的扫描范围说明）
+
+## 五、v0.9.0 验收测试（2026-12-29）
+
+### 自动化脚本
+
+| 脚本 | 断言数 | 说明 | 运行命令 |
+|---|---|---|---|
+| `server/scripts/acceptance-v0_9_0.py` | 61 项 | 游客查看店铺 / 评分 / 评价 / 平台测评与榜单；游客不能评分（401）；登录评分；同一用户重复评分被拒绝（409）；修改 / 删除自己的评分；不能修改他人评分；评分范围与 0.5 步进校验；文字评价提交 / 修改 / 删除；管理员隐藏 / 删除 / 恢复评价；删除 / 隐藏 / 恢复后平均分、评分人数、星级分布更新；管理员平台测评设置 / 修改 / 删除；管理员不能修改用户评分；普通用户不能设置平台测评；普通用户不能删除他人评分；审计记录与评分举报记录保存；高分榜自动生成与评分人数不足过滤；编辑推荐榜使用平台测评；平台测评计入时显示计算规则；店铺下架后从榜单移除；管理员创建 / 设置规则 / 发布 / 下架榜单；管理员不能指定第一名；帖子置顶 / 取消置顶 / 优先显示 / 置顶过期 / 隐藏帖子不能置顶 / 加精 / 隐藏 / 恢复 / 删除；权限 47–49；现有数据检查；RLS；web-view / 127.0.0.1 / localhost / 41485 扫描；三端构建；`/health`；`/api/shops`；`/api/rankings` | `cd server && PATH=/usr/lib/postgresql/16/bin:$PATH DB_HOST=127.0.0.1 DB_PORT=5432 DB_USER=postgres DB_PASSWORD=postgres DB_NAME=campus_food_v090_test API_BASE=http://127.0.0.1:3100 python3 scripts/acceptance-v0_9_0.py` |
+| `server/scripts/rls-v0_9_0-test.py` | 43 项 | 自建临时库 + 模拟 Supabase `auth` 角色：游客只读公开 active 评分、游客不可写；登录用户评分归属 / 重复 / 半星 / 范围 / 越权修改删除；评分状态列权限；平台测评权限；管理员审核与审计；普通用户伪造审计 / 操作日志被拒；`can_rate` 限制；评分举报权限（可举报他人公开 active 评分，不能举报自己 / 隐藏评分）；帖子置顶 / 加精 / 隐藏字段保护；公开过滤 | `cd server && PATH=/usr/lib/postgresql/16/bin:$PATH DB_HOST=127.0.0.1 DB_PASSWORD=postgres python3 scripts/rls-v0_9_0-test.py` |
+
+### 测试结果（最近一次运行）
+
+- `acceptance-v0_9_0.py`：**61 项通过，0 失败**（含 server build、admin build、app build:h5、app build:app 通过）
+- `rls-v0_9_0-test.py`：**43 项通过，0 失败**
+- `rls-v0_8_0-test.py` 回归：**47 项通过，0 失败**
+- 本地数据库：`campus_food_v090_test` 由旧版 schema + seed + 既有 profile / 店铺 / 旧榜单 / 帖子 / 评论 / 旧评价 / favorites 先备份再升级，迁移连续执行两次成功，旧数据行数保持不变；`campus_food_v090_fresh` 直接执行最新 `schema.sql` 成功
+- 红线扫描范围：`app/src`、`admin/src`、`app/dist/build/{h5,app}`、`admin/dist`；未发现 `<web-view>` 标签、未将 `127.0.0.1` / `localhost` / `41485` 作为正式接口地址（`app/dist` 中 `uni-web-view` 为 UniApp 运行时内置组件名、`admin/dist` 中第三方库包含 `localhost` 字符串，均非项目页面或接口配置，详见 `docs/deploy-status-v0.9.0.md`）
+
+## 四（续）、测试记录
 
 | 项目 | 内容 |
 |---|---|

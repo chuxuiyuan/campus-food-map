@@ -1,7 +1,7 @@
-# 校园食集（Campus Eats） · REST API 清单（v0.7.0）
+# 校园食集（Campus Eats） · REST API 清单（v0.9.0）
 
 > 基础前缀：`/api`　|　文档：Swagger UI `/api/docs`（旧 `/docs` 302 跳转；OpenAPI JSON `/api/docs-json`）；是否开放由 `SWAGGER_ENABLED` 控制，非生产默认开启、生产默认关闭
-> 健康检查：`GET /health`（根路径，云平台探活）返回 `{ status: 'ok', service, version, time }`；`GET /api/health` 返回统一响应 `{ code, message, data }`，`data` 内含 `{ status, service, version, time }`；v0.7.0 起 `version` 为 `"0.7.0"`
+> 健康检查：`GET /health`（根路径，云平台探活）返回 `{ status: 'ok', service, version, time }`；`GET /api/health` 返回统一响应 `{ code, message, data }`，`data` 内含 `{ status, service, version, time }`；v0.9.0 起 `version` 为 `"0.9.0"`
 > 接口测试顺序与完整 curl 示例：[`docs/api-testing.md`](./api-testing.md)
 > 鉴权（v0.6.0，方案 A）：用户与管理员统一使用 **Supabase Auth** 邮箱密码登录，接口使用 `Authorization: Bearer <Supabase access token>`；后端校验 Supabase JWT（HS256 密钥或 JWKS 非对称公钥）并按 `profiles.role` 判断管理员角色
 > 字段校验：`class-validator` DTO（`whitelist: true`、`forbidNonWhitelisted: true`，传入未声明字段直接 400）
@@ -57,6 +57,8 @@
 | 分类 `categories` | `status` | `active` 启用 / `inactive` 停用 | 公开接口只返回 `active` |
 | 评价 `reviews` | `status` | `published` 展示中 / `hidden` 已隐藏 | 用户提交后默认 `published`；仅 `published` 出现在公开评价列表与统计中 |
 | 投票 `votes` | — | 每设备每店每日 1 票 | 以 `(shop_id, device_id, vote_date)` 唯一约束兜底；`vote_date` 按 Asia/Shanghai 自然日 |
+| 评分 `shop_ratings` | `status` | `active` 正常 / `hidden` 已隐藏 / `deleted` 已删除（可恢复） | v0.9.0；公开列表与统计仅计入 `active`；隐藏 / 删除必须填写原因并写入审计 |
+| 榜单 `rankings` | `type` | `high_score` 高分榜 / `popular` 人气榜 / `recent_good` 好评榜 / `editor_pick` 编辑推荐榜 / `manual` 历史手工榜 | v0.9.0 起禁止新建 `manual`，自动榜单由后端实时计算排名 |
 
 ## 二、公开接口（只读，无需 Token）
 
@@ -860,7 +862,7 @@
 ### 8. Swagger 与 CORS
 
 - `/api/docs`：Swagger UI（Bearer 认证已配置，可右上角 Authorize 填 Token 直接调试管理接口）；旧 `/docs` 302 跳转
-- `/api/docs-json`：OpenAPI 3 JSON（`version: 0.7.0`）
+- `/api/docs-json`：OpenAPI 3 JSON（`version: 0.8.0`）
 - 开关：`SWAGGER_ENABLED=true|false`；未设置时非生产开启、生产关闭（生产未显式开启时 `/api/docs` 返回 404）
 - 生产环境（`NODE_ENV=production`）CORS 仅放行 `CORS_ORIGIN` 白名单中的域名（兼容旧 `CORS_ORIGINS`，`CORS_ORIGIN` 优先），忽略 `*`，不放行 `localhost` / `127.0.0.1`
 - Swagger 标签分组：`公开接口`、`auth`、`店铺管理`、`榜单管理`、`评价与投票管理`、`admin-categories`、`upload`、`admin-dashboard`、`admin-data`
@@ -873,11 +875,11 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/api/posts?page=1&pageSize=10&keyword=` | 公开 | 帖子列表，仅 `status=published`；返回作者、点赞数、评论数、`likedByMe`、关联已上架店铺摘要、`hasVote` |
+| GET | `/api/posts?page=1&pageSize=10&keyword=&category=&sort=&feed=` | 公开 | 帖子列表，仅 `status=published`；支持 `category=food\|shop\|help`、`sort=latest\|hot\|recommended`、`feed=following`（需登录，未登录 401，仅返回已关注用户的帖子）；置顶帖优先；返回作者、点赞数、评论数、`likedByMe`、`images / category / isPinned / isFeatured`、关联已上架店铺摘要、`hasVote` |
 | GET | `/api/posts/mine?page=1&pageSize=10&keyword=` | 登录 | 我的帖子（含管理员下架的 `hidden` 状态），仅返回当前用户发布 |
 | GET | `/api/posts/:id` | 公开 | 帖子详情，仅 `published` 可见，其余 404 |
-| POST | `/api/posts` | 登录 | 发布帖子，body：`{ title(1–120), content(1–5000), shopId? }`；`user_id / author_id` 取自当前登录用户，`author_name` 由后端读取 `profiles.nickname` 生成，`status` 固定 `published`；`shopId` 只能关联已上架且分类启用的店铺；前端传入 `author_name / authorName` 会被忽略；`userId / authorId` 等未授权字段返回 400；账号无昵称返回 400「请先在个人资料中完善昵称后再发帖」 |
-| PATCH | `/api/posts/:id` | 登录（仅作者） | 编辑自己的帖子，body 可含 `title / content / shopId`；`author_name` 同步刷新为当前资料昵称；非作者返回 403 |
+| POST | `/api/posts` | 登录 | 发布帖子，body：`{ title(1–120), content(1–5000), shopId?, category?(food\|shop\|help，默认 food), images?(string[]，最多 9 张公开上传 URL) }`；`user_id / author_id` 取自当前登录用户，`author_name` 由后端读取 `profiles.nickname` 生成，`status` 固定 `published`；`shopId` 只能关联已上架且分类启用的店铺；前端传入 `author_name / authorName` 会被忽略；`userId / authorId` 等未授权字段返回 400；账号无昵称返回 400「请先在个人资料中完善昵称后再发帖」；发布成功后向粉丝写入站内通知（`follow_post`） |
+| PATCH | `/api/posts/:id` | 登录（仅作者） | 编辑自己的帖子，body 可含 `title / content / shopId / category / images`；`author_name` 同步刷新为当前资料昵称；非作者返回 403 |
 | DELETE | `/api/posts/:id` | 登录（仅作者） | 删除自己的帖子（级联评论 / 点赞 / 投票），返回 `{ id, deleted: true }` |
 | POST | `/api/posts/:id/like` | 登录 | 点赞（幂等），返回 `{ postId, liked: true, likeCount }` |
 | DELETE | `/api/posts/:id/like` | 登录 | 取消点赞，返回 `{ postId, liked: false, likeCount }` |
@@ -905,7 +907,7 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| POST | `/api/reports` | 登录 | 举报帖子或评论，body：`{ targetType: 'post' | 'comment', targetId, reason(1–500) }`；默认 `status=pending`，由管理员处理 |
+| POST | `/api/reports` | 登录 | 举报帖子、评论或私信，body：`{ targetType: 'post' | 'comment' | 'message', targetId, reason(1–500) }`；举报私信时当前用户必须是该消息所在会话参与者（否则 404）；默认 `status=pending`，由管理员处理 |
 
 ### 社区管理接口（全部需管理员角色 `admin / super_admin`）
 
@@ -918,6 +920,8 @@
 | DELETE | `/api/admin/comments/:id` | 隐藏违规评论并处理相关待处理举报 |
 | GET | `/api/admin/reports?status=&targetType=&page=&pageSize=` | 举报列表：举报原因、举报人、被举报内容摘要与处理状态 |
 | PATCH | `/api/admin/reports/:id` | 处理举报，body：`{ status: 'resolved' | 'rejected' }`，记录处理人与处理时间 |
+| PATCH | `/api/admin/posts/:id/pin` | 帖子置顶 / 取消置顶（v0.8.0），body：`{ pinned: boolean }` |
+| PATCH | `/api/admin/posts/:id/feature` | 帖子加精 / 取消加精（v0.8.0），body：`{ featured: boolean }` |
 
 ### 作者昵称规则（v0.7.0）
 
@@ -1019,3 +1023,176 @@
 3. 游客限制：评论、收藏、投票、发帖、点赞、举报、上传店铺、查看我的收藏、查看我的帖子均必须登录；前端隐藏或跳转登录不能替代后端校验，后端全局 `JwtAuthGuard` 对未标记 `@Public()` 的接口校验 Supabase JWT，管理接口额外经 `RolesGuard` 校验 `admin / super_admin`。
 4. 社区页面：`pages/community/index`（帖子列表 / 搜索 / 缓存）、`pages/community/detail`（详情 / 点赞 / 评论 / 内嵌投票 / 举报 / 作者编辑删除）、`pages/community/create`（发帖与编辑，可关联已上架店铺并顺便创建投票）、`pages/community/my-posts`（我的帖子含下架状态）；`pages/votes/index`（投票列表与创建投票）、`pages/votes/detail`（投票详情与实时结果）。
 5. 公开内容过滤：公开接口只返回 `posts.status='published'`、`post_comments.status='published'` 且所属帖子正常、`votes.status='published'`；管理员下架帖子会同步隐藏其投票与评论；列表 / 详情 / 投票响应仅返回公开所需的作者昵称、头像与聚合计数，不返回用户邮箱等敏感信息。
+
+## 七、私信、关注、通知与商家认领接口（v0.8.0）
+
+所有接口统一返回 `{ "code": 0, "message": "ok", "data": ... }`；未登录访问必须登录接口返回 `401`，越权访问他人资源返回 `403` / `404`；前端隐藏按钮不替代后端权限校验。
+
+### 1. 私信
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/conversations` | 登录 | 当前用户参与的会话列表：对方用户 `otherUser`（昵称 / 头像）、最后一条消息 `lastMessage`、`lastMessageAt`、未读数 `unreadCount`；不返回他人会话 |
+| POST | `/api/conversations` | 登录 | 创建或获取与目标用户的会话，body：`{ userId }`（兼容 `recipientId`）；目标必须是已存在的普通用户或管理员；禁止向自己发送（400）；返回 `{ id, otherUser, ... }` |
+| GET | `/api/conversations/:id/messages` | 登录（仅参与者） | 会话历史消息（分页，`page / pageSize`；返回按时间正序的 `list` 与 `total`）；非参与者 404 / 403 |
+| POST | `/api/conversations/:id/messages` | 登录（仅参与者） | 发送文本消息，body：`{ content(1–2000) }`；`sender_id` 由后端按当前登录用户生成，前端传入 `sender_id / senderId` 会被忽略；仅支持文本，不支持语音 / 视频 / 文件；返回发送后的单条消息 |
+| PATCH | `/api/messages/:id/read` | 登录（仅接收方 / 会话参与者） | 标记单条消息已读；返回消息与更新结果 |
+
+- 会话最多包含两个参与者（`(conversation_id, user_id)` 主键唯一 + 触发器限制最多 2 人）；`messages.sender_id` 关联 `profiles` 与 `auth.users`。
+- 普通用户不能查看他人私信；管理员仅在举报处理接口 `GET /api/admin/reports` 中可见被举报私信内容，管理后台不提供普通用户私信浏览；违规私信通过 `POST /api/reports`（`targetType=message`）处理。
+- 权限（RLS）：`conversations / conversation_participants / messages` 对 `anon` 无权限；`authenticated` 仅可读取自己参与的会话 / 参与者 / 消息，只能以 `sender_id = auth.uid()` 插入消息，且仅可更新 `messages.is_read` 与 `conversation_participants.last_read_at`（不可改消息正文）。
+
+### 2. 关注与个人主页
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/users/:id` | 公开 | 公开个人主页：`id / nickname / avatarUrl / followersCount / followingCount / postCount / isFollowing / isSelf / createdAt`（不返回邮箱等敏感信息） |
+| GET | `/api/users/:id/posts` | 公开 | 用户发布的公开帖子（分页，仅 `published`；支持 `category / sort`） |
+| GET | `/api/users/:id/following` | 公开 | 关注列表（分页：用户摘要 + 关注时间 + `isFollowing`） |
+| GET | `/api/users/:id/followers` | 公开 | 粉丝列表（分页） |
+| POST | `/api/users/:id/follow` | 登录 | 关注用户；不能关注自己（400）；重复关注幂等；目标必须存在（404）；返回 `{ following: true, followersCount, followingCount }` |
+| DELETE | `/api/users/:id/follow` | 登录 | 取消关注；幂等；返回 `{ following: false, ... }` |
+
+- `user_follows` 唯一约束 `(follower_id, following_id)`、`CHECK (follower_id <> following_id)`；`follower_id` 由后端按当前登录用户生成；第一版不做关注审核。
+- 新帖发布后向粉丝写入站内通知（`type=follow_post`）。
+
+### 3. 站内通知
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/notifications?page=&pageSize=&unreadOnly=` | 登录 | 仅返回自己的通知列表与未读总数 `unreadCount` |
+| PATCH | `/api/notifications/read-all` | 登录 | 将当前用户全部通知标记已读，返回 `{ updated }` |
+| PATCH | `/api/notifications/:id/read` | 登录 | 标记自己的单条通知已读；他人通知 404 |
+
+### 4. 商家认领
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| POST | `/api/shop-claims` | 登录 | 提交认领申请，body：`{ shopId, contact(1–100), reason(1–1000) }`；`applicant_id` 由后端按登录用户生成，前端传入 `user_id / applicant_id / userId / applicantId` 一律忽略；店铺必须存在且为 `published`；店铺已有 `approved` 认领或本人已有有效（`pending / approved`）申请返回 `409`；提交后状态固定 `pending`；不覆盖店铺原有数据 |
+| GET | `/api/shop-claims/mine` | 登录 | 我的认领申请列表（仅本人，含店铺摘要、状态、审核原因 `reviewNote`、审核时间与是否已认证） |
+| PATCH | `/api/shops/:id` | 登录（已认证商家） | 商家维护已认领店铺基础信息，body 可含 `name / location / price / rating / businessHours / tags / description / imageUrl / dishes`；**不可修改公开状态 `status` 与 `categoryId`**（传 `status` 等字段 400）；未认领该店铺返回 403；不改变现有审核状态与榜单数据 |
+
+### 5. 管理后台新增接口（`/api/admin/**` 需 `admin / super_admin`，未登录 401、普通用户 403）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/shop-claims?status=&keyword=&page=&pageSize=` | 商家认领申请 / 已认证商家列表（支持 `pending / approved / rejected / revoked`；返回店铺信息、申请人、审核人与认证标识；附带状态计数） |
+| PATCH | `/api/admin/shop-claims/:id/approve` | 通过认领申请（仅 `pending`；绑定店铺到申请人、自动驳回同店其他待审核申请、向申请人发送站内通知；一店仅一个 `approved`） |
+| PATCH | `/api/admin/shop-claims/:id/reject` | 驳回认领申请，body：`{ reviewNote(1–500) }`（必填），向申请人发送通知 |
+| PATCH | `/api/admin/shop-claims/:id/revoke` | 解除已认证商家的认领关系（仅 `approved`），向申请人发送通知 |
+| GET | `/api/admin/follows?keyword=&userId=&page=&pageSize=` | 关注关系只读列表 |
+| DELETE | `/api/admin/messages/:id` | 删除被举报的违规私信，并将相关待处理举报标记为已处理（仅用于举报处理） |
+| GET | `/api/admin/dashboard` | 数据概览，新增 `postTotal / publishedPosts / commentTotal / pendingReports / userTotal / followTotal / pendingShopClaims / verifiedMerchantTotal / conversationTotal / messageTotal` |
+
+### 6. 商家认领状态枚举
+
+| 状态 | 含义 |
+|---|---|
+| `pending` | 待审核（提交后默认） |
+| `approved` | 已通过（店铺绑定申请人账号，公开显示「已认证商家」；每店仅一个） |
+| `rejected` | 已驳回（`reviewNote` 必填） |
+| `revoked` | 已解除认领（原已认证商家关系被管理员解除） |
+
+### 7. 公开展示与响应字段补充（v0.8.0）
+
+- 公开店铺列表 / 详情新增 `isVerifiedMerchant: boolean`（存在 `approved` 认领记录时为 `true`），用于展示「已认证商家」标识；公开接口仍只返回 `published` 且分类 `active` 店铺。
+- 帖子响应新增 `images: string[]`、`category`、`isPinned: boolean`、`isFeatured: boolean`；`isPinned` 帖子在公开列表优先展示。
+- 管理后台移除任何对普通用户私信内容的开放入口；私信内容仅在举报列表（`GET /api/admin/reports?targetType=message`）中作为被举报内容展示。
+
+## 八、评分、平台测评、自动榜单与帖子管理接口（v0.9.0）
+
+所有接口统一返回 `{ "code": 0, "message": "ok", "data": ... }`；公开接口只返回 `published` 且分类 `active` 的店铺，未登录访问需登录接口返回 `401`，普通用户访问管理接口返回 `403`，管理接口要求 `admin / super_admin`。全局 `ValidationPipe` 开启白名单：未在 DTO 声明的字段（如 `rating`、`ranking`、`author_name`）一律 `400`。
+
+### 1. 用户评分与评价
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/shops/:id/ratings?page=&pageSize=` | 公开 | 店铺评分与评价列表（分页）；仅返回 `status = active` 的评分；响应含 `list / total / page / pageSize / totalPages / averageScore / ratingCount / distribution`；单条含 `id / shopId / userId / user { id, nickname, avatarUrl } / userNickname / score / review / status / createdAt / updatedAt` |
+| GET | `/api/shops/:id/rating-summary` | 公开（携带 Token 返回本人评分） | 实时汇总：`averageScore`（保留 2 位小数，别名 `averageRating`）、`ratingCount`（别名 `count`）、`distribution`（键 `"1","1.5",…,"5"` 的计数对象）、`starDistribution`（`[{ score, count }]`）、`currentUserRating`（别名 `myRating`，无则为 `null`）；仅统计 `status = active` |
+| GET | `/api/shops/:id/admin-rating` | 公开 | 平台测评汇总：`score`（无测评时 `null`）、`averageScore`、`count`、`adminRatingCount`、`comment`、`ratings`（管理员测评列表）、`currentAdminRating`（携带管理员 Token 时返回本人测评） |
+| POST | `/api/shops/:id/ratings` | 登录 | 提交评分与评价，body：`{ score(1–5，0.5 步进), review?(≤1000 字) }`；同一用户对同一店铺仅一条有效评分，重复提交 `409`；`score` 非 0.5 步进或超出范围 `400`；`profiles.can_rate = false` 时 `403`；返回评分记录与最新 `summary` |
+| PATCH | `/api/shops/:id/ratings` | 登录（本人） | 修改自己的评分 / 评价，body：`{ score?, review? }`（至少一项）；仅能修改当前登录用户的评分；未见记录 `404`；评分被管理员隐藏或删除后返回 `403`；返回评分记录与最新 `summary` |
+| DELETE | `/api/shops/:id/ratings` | 登录（本人） | 删除自己的评分与评价（物理删除），删除后实时重算平均分 / 人数 / 分布；未见记录 `404`，被管理员处理 `403`；返回 `{ deleted: true, shopId, summary }` |
+
+- `shop_ratings.status`：`active`（正常，计入公开统计与榜单）/ `hidden`（管理员隐藏）/ `deleted`（管理员软删除，可恢复）；`hidden_reason / handled_by / handled_at` 记录处理原因、处理管理员与处理时间。
+- 公开响应不返回 `hidden_reason / handled_by / handled_at`；前端评分只接受 `score / review`，不得提交 `rating / ranking / author_name` 或伪造 `userId`。
+- 评分变化（提交 / 修改 / 删除 / 隐藏 / 恢复）后，`/rating-summary` 与自动榜单读取时实时重算，无需手动刷新缓存。
+
+### 2. 管理员平台测评（与用户评分分开存储）
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/shops/:id/admin-rating` | 管理员 | 查看某店铺平台测评汇总与当前管理员自己的测评（返回结构同公开接口，含 `currentAdminRating`） |
+| POST | `/api/admin/shops/:id/admin-rating` | 管理员 | 设置平台测评，body：`{ score(1–5，0.5 步进), comment?(≤1000 字), reason(必填) }`；同一管理员同店仅一条，重复 `409`；写入 `shop_rating_audit`（`action=admin_rating_create`，`rating_id=NULL`） |
+| PATCH | `/api/admin/shops/:id/admin-rating` | 管理员 | 修改当前管理员的平台测评，body：`{ score?, comment?, reason(必填) }`；仅修改本人测评，不影响普通用户评分；写入审计（`admin_rating_update`） |
+| DELETE | `/api/admin/shops/:id/admin-rating` | 管理员 | 删除当前管理员的平台测评，`reason` 必填（请求体或 query `?reason=`）；写入审计（`admin_rating_delete`）；返回 `{ deleted: true, shopId, id }` |
+
+- 平台测评存储于 `admin_shop_ratings`（`(shop_id, admin_id)` 唯一）；管理员不能通过任何接口修改 `shop_ratings.score`。
+- 所有管理端平台测评写操作均需填写 `reason`（≤500 字），缺失返回 `400`；普通用户调用返回 `403`，未登录 `401`。
+
+### 3. 管理员评分审核、恶意评分处理与审计
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/ratings?status=&shopId=&keyword=&minScore=&maxScore=&page=&pageSize=` | 管理员 | 评分 / 评价审核列表（含 `active / hidden / deleted`），返回评分、用户、店铺、处理原因、处理人与处理时间及 `summary` 统计 |
+| GET | `/api/admin/ratings/stats` | 管理员 | 评分统计：`total / active / hidden / deleted / averageScore / platformRatingTotal / platformShopTotal / restrictedUserTotal` |
+| GET | `/api/admin/ratings/:id` | 管理员 | 单条评分详情（含 `audit` 审计记录） |
+| PATCH | `/api/admin/ratings/:id/hide` | 管理员 | 隐藏疑似恶意评分，body：`{ reason(必填, 1–500) }`；仅 `active` 可隐藏；不修改分值；写入审计（`hide`）并发送站内通知 |
+| DELETE | `/api/admin/ratings/:id` | 管理员 | 软删除疑似恶意评分（`status = deleted`），body：`{ reason(必填) }`；不修改分值；写入审计（`delete`）并发送站内通知；管理后台执行二次确认 |
+| PATCH | `/api/admin/ratings/:id/restore` | 管理员 | 恢复 `hidden / deleted` 评分为 `active`，body：`{ reason(必填) }`；写入审计（`restore`）并发送站内通知；恢复后重新计入平均分与榜单 |
+| GET | `/api/admin/ratings/:id/audit` | 管理员 | 单条评分审计记录数组（`action / oldScore / newScore / reason / operatorId / operatorRole / createdAt`） |
+| GET | `/api/admin/shops/:id/rating-audit?page=&pageSize=` | 管理员 | 店铺维度评分审计分页列表（含用户评分与平台测评操作） |
+| PATCH | `/api/admin/users/:id/rating-permission` | 管理员 | 限制 / 恢复用户评分权限，body：`{ canRate: boolean, reason?(≤500) }`；写入 `profiles.can_rate` 与操作日志；被限制用户提交 / 修改 / 删除评分返回 `403` |
+| GET | `/api/admin/operation-logs?action=&entityType=&keyword=&page=&pageSize=` | 管理员 | 操作日志（合并 `shop_rating_audit` 与 `admin_operation_logs`，含评分审核、平台测评、榜单、帖子置顶 / 加精 / 隐藏 / 恢复等操作）；别名 `GET /api/admin/logs` |
+
+- `shop_rating_audit` 记录：`operatorId / operatorRole / shopId / ratingId（平台测评为空）/ action / oldScore / newScore / reason / createdAt`；用户自身提交 / 修改 / 删除评分也会记录（`operatorRole=user`、`action=create|update|user_delete`）。
+- 管理员不能直接修改用户评分分值；普通用户不能删除他人评分（仅可操作自己的评分记录）。
+- 处理结果通过 `notifications`（`type = rating_moderation`）通知评分作者。
+- **评分举报**：登录用户通过 `POST /api/reports` 提交 `{ targetType: 'rating', targetId: <评分ID>, reason }` 举报公开店铺下他人的 `active` 评分（不能举报自己的评分；已隐藏 / 已删除 / 非公开店铺评分不可举报）；管理员在 `GET /api/admin/reports?targetType=rating` 查看举报列表（`target` 含评分、评价、店铺与评分用户信息），评分审核列表返回每条评分 `pendingReports` 待处理举报数，`GET /api/admin/ratings/:id` 返回 `reports` 举报记录与 `pendingReports`；管理员隐藏 / 删除评分后，该评分相关 `pending` 举报自动标记为 `resolved` 并记录处理人；用户自行删除评分时相关待处理举报同步标记 `resolved`。
+
+### 4. 自动榜单
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/rankings?page=&pageSize=&sortBy=` | 公开 | 已发布榜单分页（仅 `status = published`）；返回 `type / isAuto / ruleConfig / calculationNote / calculationRule / itemCount` |
+| GET | `/api/rankings/:id` | 公开 | 已发布榜单详情，含后端实时计算的 `items`（`rank / score / metrics / shop`，仅 `published` 店铺）；未发布 / 不存在 `404` |
+| GET | `/api/rankings/:id/items` | 公开 | 已发布榜单条目：`{ rankingId, type, calculationNote, calculationRule, total, list }`；自动榜单条目由后端实时计算，前端只能展示后端返回的 `rank / score` |
+| POST | `/api/admin/rankings` | 管理员 | 创建自动榜单，body：`{ title, description?, coverImage?, sort?, type?(默认 high_score), ruleConfig?, reason? }`；`status` 默认 `draft`，传 `published` 或 `type=manual` 返回 `400`；拒绝手动指定店铺 / 名次字段 |
+| PUT / PATCH | `/api/admin/rankings/:id` | 管理员 | 编辑标题 / 简介 / 封面 / 排序值 / 类型 / 规则；自动榜单规则变更后自动刷新公开 `calculationNote`（显式传 `calculationNote` 时使用自定义） |
+| GET | `/api/admin/rankings/:id/preview` | 管理员 | 按当前规则实时预览自动榜单排名（不写入条目），返回 `preview: true` 与 `items` |
+| POST | `/api/admin/rankings/:id/publish` | 管理员 | 发布榜单，body 可含 `{ reason? }`；自动榜单需至少一家符合规则的已上架店铺，否则 `400`；写入操作日志 |
+| POST | `/api/admin/rankings/:id/offline` | 管理员 | 下架榜单（`status = offline`），公开接口不可见；写入操作日志 |
+| GET | `/api/admin/rankings/:id` | 管理员 | 榜单详情（自动榜单返回规则与实时计算条目；历史手工榜单返回既有条目） |
+| DELETE | `/api/admin/rankings/:id` | 管理员 | 删除榜单并清理条目 |
+| POST/PATCH/DELETE `/api/admin/rankings/:id/items...` | 管理员 | 仅历史手工榜（`type=manual`）可用；对自动榜单调用返回 `400`（自动榜单不能手动添加 / 修改 / 排序 / 移除条目） |
+
+- 榜单类型 `type`：`high_score` 高分榜 / `popular` 人气榜 / `recent_good` 好评榜 / `editor_pick` 编辑推荐榜；历史 `manual` 仅存量保留，禁止新建。
+- `ruleConfig` 字段：`categoryId`（分类）、`minRatingCount`（最少评分人数）、`limit`（榜单数量 1–50）、`timeRangeDays`（时间范围，好评榜默认 30）、`includeAdminRating`（高分榜是否计入平台测评，默认 `false`；编辑推荐榜固定 `true`）、`userWeight / adminWeight`（综合分权重，默认 0.7 / 0.3）、`favoriteWeight / viewWeight / ratingWeight`（人气榜权重，默认 3 / 1 / 2）、`calculationNote`（公开计算说明）。
+- 高分榜默认仅统计普通用户评分（`status = active`）；`includeAdminRating = true` 时按公开公式 `学生有效评分均分 × userWeight% + 平台测评均分 × adminWeight%` 计算并返回 `calculationNote`；评分人数不足 `minRatingCount` 的店铺不能进入高分榜；编辑推荐榜仅按管理员的平台测评均分排序，与高分榜区分。
+- 公开榜单只返回 `published` 店铺；店铺下架后下一次读取实时移除；评分隐藏 / 删除 / 恢复或变化后实时重算。完整规则见 [`docs/ranking.md`](./ranking.md)。
+
+### 5. 帖子管理（置顶有效期与加精）
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/posts?status=&keyword=&id=&page=&pageSize=` | 管理员 | 全部帖子列表（含作者、点赞 / 评论数、待处理举报数、置顶与加精信息） |
+| PATCH | `/api/admin/posts/:id/hide` | 管理员 | 隐藏违规帖子，自动取消置顶并记录操作日志 |
+| PATCH | `/api/admin/posts/:id/restore` | 管理员 | 恢复被隐藏 / 删除的帖子，取消置顶并记录操作日志 |
+| DELETE | `/api/admin/posts/:id` | 管理员 | 删除 / 下架违规帖子（`status = hidden`），同步下架关联投票、处理待处理举报、取消置顶并记录操作日志 |
+| POST | `/api/admin/posts/:id/pin` | 管理员 | 置顶帖子，body 可含 `{ expiresAt? (ISO 时间), pinExpiresAt?, expiresInHours?, expiresInDays?, reason? }`；不传有效期表示长期置顶；`pinned=false` 等价取消置顶；仅 `published` 帖子可置顶，隐藏或删除帖子返回 `400`；写入操作日志 |
+| DELETE | `/api/admin/posts/:id/pin` | 管理员 | 取消置顶（query `reason?`）；写入操作日志 |
+| PATCH | `/api/admin/posts/:id/pin` | 管理员 | 兼容旧接口，body：`{ pinned: boolean }` |
+| POST | `/api/admin/posts/:id/feature` | 管理员 | 加精帖子，body 可含 `{ featured?, reason? }`；仅 `published` 帖子可加精；写入操作日志 |
+| DELETE | `/api/admin/posts/:id/feature` | 管理员 | 取消加精（query `reason?`）；写入操作日志 |
+| PATCH | `/api/admin/posts/:id/feature` | 管理员 | 兼容旧接口，body：`{ featured: boolean }` |
+
+- 置顶有效期存入 `posts.pin_expires_at`；过期后自动取消置顶（服务读取列表 / 详情时清理过期置顶），响应 `isPinned` 仅对 `published` 且未过期的置顶为 `true`，并返回 `pinExpiresAt`。
+- 公开帖子列表 `GET /api/posts` 置顶帖子（未过期）优先显示，并展示置顶 / 加精标识；普通用户不能置顶或加精。
+- 管理后台操作日志记录操作人、对象、动作、原因与时间（`admin_operation_logs`）。
+
+### 6. 权限与统一响应（v0.9.0 补充）
+
+- 游客：可访问 `GET /api/shops/:id/ratings`、`/rating-summary`、`/admin-rating`、`/api/rankings`、`/api/rankings/:id`、`/api/rankings/:id/items`；调用评分写接口或管理接口返回 `401`。
+- 普通用户：仅可提交 / 修改 / 删除自己的评分；访问 `/api/admin/**` 返回 `403`；不能设置平台测评、不能删除他人评分、不能置顶 / 加精帖子。
+- 管理员：可隐藏 / 删除 / 恢复评分、设置平台测评、限制用户评分权限、管理榜单与帖子；所有写操作校验 `admin / super_admin` 并记录审计 / 操作日志。
+- 公开接口不得返回 `pending / rejected / offline` 店铺；公开评分不得返回已被隐藏 / 删除的评分。

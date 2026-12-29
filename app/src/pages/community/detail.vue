@@ -30,10 +30,14 @@
       <view class="ce-container post-body">
         <!-- 帖子主体 -->
         <view class="ce-card post-main">
+          <view v-if="post.isPinned || post.isFeatured" class="post-main__flags">
+            <text v-if="post.isPinned" class="ce-tag ce-tag--danger">置顶</text>
+            <text v-if="post.isFeatured" class="ce-tag ce-tag--primary">加精</text>
+          </view>
           <text class="post-main__title">{{ post.title }}</text>
 
           <view class="post-main__head">
-            <view class="post-main__meta">
+            <view class="post-main__meta" @click="goUserProfile(authorIdOf(post))">
               <image
                 v-if="avatarUrlOf(post)"
                 class="ce-avatar ce-avatar--sm"
@@ -46,11 +50,11 @@
               <view class="post-main__author">
                 <text class="post-main__name">{{ authorNameOf(post) }}</text>
                 <text class="post-main__sub cf-num">
-                  {{ formatTime(post.createdAt) }} · 浏览 {{ postViews }}
+                  {{ formatTime(post.createdAt) }} · 浏览 {{ postViews }} · {{ categoryLabel(post.category) }}
                 </text>
               </view>
             </view>
-            <view v-if="isOwner || isAdmin" class="post-main__owner">
+            <view class="post-main__owner">
               <template v-if="isOwner">
                 <view class="ce-btn ce-btn--ghost ce-btn--sm" @click="goEdit">
                   <cf-icon name="edit" :size="13" color="#1F2937" />
@@ -61,14 +65,35 @@
                   <text>删除</text>
                 </view>
               </template>
-              <view v-else class="ce-btn ce-btn--danger ce-btn--sm" @click="onAdminRemovePost">
-                <cf-icon name="trash" :size="13" color="#DC2626" />
-                <text>删除</text>
-              </view>
+              <template v-else>
+                <view
+                  v-if="loggedIn && authorIdOf(post)"
+                  class="ce-btn ce-btn--ghost ce-btn--sm"
+                  @click="startMessage(authorIdOf(post))"
+                >
+                  <cf-icon name="chat" :size="13" color="#1F2937" />
+                  <text>私信</text>
+                </view>
+                <view v-if="isAdmin" class="ce-btn ce-btn--danger ce-btn--sm" @click="onAdminRemovePost">
+                  <cf-icon name="trash" :size="13" color="#DC2626" />
+                  <text>删除</text>
+                </view>
+              </template>
             </view>
           </view>
 
           <text class="post-main__content">{{ post.content }}</text>
+
+          <view v-if="post.images && post.images.length" class="post-images">
+            <image
+              v-for="(img, idx) in post.images"
+              :key="idx"
+              class="post-images__img"
+              :src="resolveImageUrl(img)"
+              mode="aspectFill"
+              @click="previewImages(idx)"
+            />
+          </view>
 
           <view v-if="post.shop" class="post-shop-card" @click="goShop">
             <view class="post-shop-card__icon">
@@ -196,7 +221,7 @@
                 <view v-else class="ce-avatar ce-avatar--xs">
                   <text>{{ avatarText(authorNameOf(item)) }}</text>
                 </view>
-                <view class="comment-item__meta">
+                <view class="comment-item__meta" @click="goUserProfile(authorIdOf(item))">
                   <text class="comment-item__name">{{ authorNameOf(item) }}</text>
                   <text class="comment-item__time cf-num">{{ formatTime(item.createdAt) }}</text>
                 </view>
@@ -278,6 +303,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
+import { createConversation } from '../../api/social.js'
 import {
   adminRemovePost,
   createPostComment,
@@ -393,6 +419,40 @@ async function loadPost() {
 
 function reloadPost() {
   loadPost()
+}
+
+const CATEGORY_LABELS = { food: '美食分享', shop: '店铺讨论', help: '求助' }
+
+function categoryLabel(code) {
+  return CATEGORY_LABELS[code] || '美食分享'
+}
+
+function authorIdOf(item) {
+  return item?.author?.id || item?.authorId || item?.userId || ''
+}
+
+function goUserProfile(userId) {
+  if (!userId) return
+  uni.navigateTo({ url: `/pages/user/profile?id=${encodeURIComponent(String(userId))}` })
+}
+
+function previewImages(index) {
+  const urls = (post.value?.images || []).map((img) => resolveImageUrl(img))
+  if (!urls.length) return
+  uni.previewImage({ urls, current: urls[index] || urls[0] })
+}
+
+async function startMessage(userId) {
+  if (!userId) return
+  if (!requireLogin({ redirect: getCurrentPageUrl() })) return
+  try {
+    const conversation = await createConversation(userId)
+    if (conversation && conversation.id) {
+      uni.navigateTo({ url: `/pages/messages/chat?id=${encodeURIComponent(String(conversation.id))}` })
+    }
+  } catch (error) {
+    uni.showToast({ title: (error && error.message) || '发起私信失败', icon: 'none' })
+  }
 }
 
 async function loadComments() {
@@ -1207,6 +1267,27 @@ function formatTime(value) {
     justify-content: flex-end;
     gap: 10px;
     margin-top: 14px;
+  }
+}
+
+.post-main__flags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.post-images {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+
+  &__img {
+    width: 100%;
+    height: 200rpx;
+    border-radius: $ce-radius-sm;
+    background: #f3f4f6;
   }
 }
 </style>

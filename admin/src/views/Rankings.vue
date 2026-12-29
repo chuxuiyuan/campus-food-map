@@ -2,9 +2,9 @@
   <div class="rankings-page">
     <div class="page-head">
       <div>
-        <div class="eyebrow">RANKINGS</div>
-        <h1>榜单管理</h1>
-        <p>创建美食榜单、挑选已通过审核的店铺并设置推荐理由与展示顺序。只有「已发布」榜单会出现在用户端。</p>
+        <div class="eyebrow">RANKING RULES & PUBLISH</div>
+        <h1>榜单规则与发布管理</h1>
+        <p>创建自动榜单（高分榜 / 人气榜 / 好评榜 / 编辑推荐榜），配置分类、时间范围、最少评分人数与榜单数量；排名由后端按规则实时计算，管理员不能直接指定第一名。只有「已发布」榜单会出现在用户端。</p>
       </div>
       <div class="page-head__actions">
         <CfButton label="刷新榜单" icon="refresh" variant="ghost" :loading="loading" @click="load" />
@@ -71,6 +71,12 @@
                   <router-link :to="`/rankings/${row.id}`" class="ranking-cell__title">{{ row.title }}</router-link>
                   <span class="ranking-cell__desc">{{ row.description || '暂无简介' }}</span>
                 </div>
+              </template>
+            </el-table-column>
+
+            <el-table-column label="类型" width="110">
+              <template #default="{ row }">
+                <span class="status-tag status-tag--published">{{ typeLabel(row.type) }}</span>
               </template>
             </el-table-column>
 
@@ -166,6 +172,44 @@
           />
         </el-form-item>
 
+        <el-form-item label="榜单类型" prop="type">
+          <el-select v-model="form.type" style="width: 100%" :disabled="editingId && form.type === 'manual'">
+            <el-option label="高分榜（按学生有效评分均分）" value="high_score" />
+            <el-option label="人气榜（按收藏 / 浏览 / 评价）" value="popular" />
+            <el-option label="好评榜（按近期评分）" value="recent_good" />
+            <el-option label="编辑推荐榜（按平台测评）" value="editor_pick" />
+            <el-option v-if="editingId && form.type === 'manual'" label="历史手工榜单（仅存量）" value="manual" />
+          </el-select>
+        </el-form-item>
+
+        <div class="rule-grid">
+          <el-form-item label="限定分类 ID（可选）">
+            <el-input-number v-model="form.categoryId" :min="1" :max="99999" :step="1" controls-position="right" style="width: 100%" placeholder="全部分类" />
+          </el-form-item>
+          <el-form-item label="榜单数量（1–50）">
+            <el-input-number v-model="form.limit" :min="1" :max="50" :step="1" controls-position="right" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="最少评分人数">
+            <el-input-number v-model="form.minRatingCount" :min="0" :max="10000" :step="1" controls-position="right" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="时间范围（天，好评榜）">
+            <el-input-number v-model="form.timeRangeDays" :min="1" :max="3650" :step="1" controls-position="right" style="width: 100%" />
+          </el-form-item>
+        </div>
+
+        <el-form-item v-if="form.type === 'high_score'" label="综合分是否计入平台测评">
+          <el-switch v-model="form.includeAdminRating" active-text="计入" inactive-text="仅学生评分" />
+          <span class="field-hint">计入时必须公开计算方式（下方说明，未填将自动生成并公开展示）</span>
+        </el-form-item>
+
+        <el-form-item label="公开计算方式说明（可选）">
+          <el-input v-model="form.calculationNote" type="textarea" :rows="2" maxlength="500" show-word-limit placeholder="默认按榜单类型自动生成并公开给用户" />
+        </el-form-item>
+
+        <el-form-item label="操作原因（写入操作日志）">
+          <el-input v-model="form.reason" maxlength="500" placeholder="例如：调整榜单规则" />
+        </el-form-item>
+
         <el-form-item label="排序值（越大越靠前）">
           <el-input-number v-model="form.sort" :min="0" :max="9999" :step="1" controls-position="right" style="width: 100%" />
         </el-form-item>
@@ -232,8 +276,9 @@ import {
   deleteRanking,
   getRanking,
   listRankings,
-  updateRanking,
-  updateRankingStatus
+  offlineRanking as offlineRankingApi,
+  publishRanking,
+  updateRanking
 } from '../api/rankings.js'
 
 const router = useRouter()
@@ -252,9 +297,23 @@ const saving = ref(false)
 const uploading = ref(false)
 const formRef = ref()
 const fileInputRef = ref()
-const form = reactive({ title: '', description: '', coverImage: '', sort: 0 })
+const form = reactive({
+  title: '',
+  description: '',
+  coverImage: '',
+  sort: 0,
+  type: 'high_score',
+  categoryId: null,
+  minRatingCount: 1,
+  limit: 10,
+  timeRangeDays: 30,
+  includeAdminRating: false,
+  calculationNote: '',
+  reason: ''
+})
 const rules = {
-  title: [{ required: true, message: '请输入榜单标题', trigger: 'blur' }]
+  title: [{ required: true, message: '请输入榜单标题', trigger: 'blur' }],
+  type: [{ required: true, message: '请选择榜单类型', trigger: 'change' }]
 }
 
 const publishVisible = ref(false)
@@ -263,6 +322,34 @@ const publishing = ref(false)
 
 function statusLabel(status) {
   return { draft: '草稿', published: '已发布', offline: '已下线' }[status] || status
+}
+
+function typeLabel(type) {
+  return {
+    high_score: '高分榜',
+    popular: '人气榜',
+    recent_good: '好评榜',
+    editor_pick: '编辑推荐榜',
+    manual: '历史手工榜'
+  }[type] || '高分榜'
+}
+
+function fillRuleForm(row) {
+  const cfg = row?.ruleConfig || {}
+  Object.assign(form, {
+    title: row?.title || '',
+    description: row?.description || '',
+    coverImage: row?.coverImage || '',
+    sort: Number(row?.sort) || 0,
+    type: row?.type || 'high_score',
+    categoryId: cfg.categoryId ?? null,
+    minRatingCount: cfg.minRatingCount ?? 1,
+    limit: cfg.limit ?? 10,
+    timeRangeDays: cfg.timeRangeDays ?? 30,
+    includeAdminRating: Boolean(cfg.includeAdminRating),
+    calculationNote: row?.calculationNote || cfg.calculationNote || '',
+    reason: ''
+  })
 }
 
 function formatTime(value) {
@@ -307,18 +394,13 @@ function onPageChange(next) {
 
 function openCreate() {
   editingId.value = null
-  Object.assign(form, { title: '', description: '', coverImage: '', sort: 0 })
+  fillRuleForm(null)
   dialogVisible.value = true
 }
 
 function openEdit(row) {
   editingId.value = row.id
-  Object.assign(form, {
-    title: row.title || '',
-    description: row.description || '',
-    coverImage: row.coverImage || '',
-    sort: Number(row.sort) || 0
-  })
+  fillRuleForm(row)
   dialogVisible.value = true
 }
 
@@ -366,15 +448,26 @@ async function submitForm() {
     title: form.title.trim(),
     description: form.description.trim(),
     coverImage: cover,
-    sort: Number(form.sort) || 0
+    sort: Number(form.sort) || 0,
+    type: form.type,
+    ruleConfig: {
+      minRatingCount: Number(form.minRatingCount) || 0,
+      limit: Number(form.limit) || 10,
+      timeRangeDays: Number(form.timeRangeDays) || 30,
+      includeAdminRating: form.type === 'editor_pick' ? true : Boolean(form.includeAdminRating),
+      calculationNote: form.calculationNote.trim()
+    },
+    calculationNote: form.calculationNote.trim(),
+    reason: form.reason.trim()
   }
+  if (form.categoryId) payload.ruleConfig.categoryId = Number(form.categoryId)
   try {
     if (editingId.value) {
       await updateRanking(editingId.value, payload)
-      ElMessage.success('榜单已更新')
+      ElMessage.success('榜单规则已更新')
     } else {
       await createRanking(payload)
-      ElMessage.success('草稿榜单已创建，可进入详情添加店铺')
+      ElMessage.success('草稿榜单已创建，可进入详情查看自动计算预览')
       page.value = 1
     }
     dialogVisible.value = false
@@ -399,7 +492,7 @@ async function confirmPublish() {
   if (publishing.value || !publishTarget.value) return
   publishing.value = true
   try {
-    await updateRankingStatus(publishTarget.value.id, 'published')
+    await publishRanking(publishTarget.value.id)
     ElMessage.success('榜单已发布，用户端立即可见')
     publishVisible.value = false
     await load()
@@ -422,7 +515,7 @@ async function offlineRanking(row) {
     return
   }
   try {
-    await updateRankingStatus(row.id, 'offline')
+    await offlineRankingApi(row.id)
     ElMessage.success('榜单已下线')
     await load()
   } catch {
@@ -494,6 +587,12 @@ onMounted(load)
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.rule-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
 }
 
 .ranking-cell {

@@ -51,6 +51,9 @@
           <text class="ranking-hero__desc">
             {{ ranking.description || '这份榜单还没有简介，按推荐顺序往下看吧。' }}
           </text>
+          <text v-if="ranking.calculationNote" class="ranking-hero__rule">
+            计算规则：{{ ranking.calculationNote }}
+          </text>
 
           <view class="ranking-hero__meta">
             <view class="ranking-hero__meta-item">
@@ -88,8 +91,8 @@
             <view class="rank-item__bezel">
               <view class="rank-item__inner">
                 <view class="rank-item__order">
-                  <text class="rank-item__num cf-num">{{ String(index + 1).padStart(2, '0') }}</text>
-                  <view v-if="index === 0" class="rank-item__crown">
+                  <text class="rank-item__num cf-num">{{ String(item.rank || index + 1).padStart(2, '0') }}</text>
+                  <view v-if="(item.rank || index + 1) === 1" class="rank-item__crown">
                     <cf-icon name="star" :size="12" color="var(--cf-clay)" />
                   </view>
                 </view>
@@ -116,6 +119,7 @@
                       <cf-icon name="star" :size="13" color="var(--cf-amber)" />
                       <text class="cf-num">{{ Number(item.shop.rating).toFixed(1) }}</text>
                     </view>
+                    <text v-if="item.score !== null" class="rank-item__score cf-num">榜单得分 {{ Number(item.score).toFixed(2) }}</text>
                   </view>
 
                   <view v-if="item.reason" class="rank-item__reason">
@@ -267,6 +271,22 @@ onPullDownRefresh(async () => {
 }
 
 /* ── 榜单头图 ───────────────────────────────────────────── */
+.ranking-hero__rule {
+  display: block;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--cf-olive);
+  background: var(--cf-surface);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--cf-ink-2);
+}
+
+.rank-item__score {
+  font-size: 11px;
+  color: var(--cf-clay);
+}
+
 .ranking-hero {
   padding-top: 28px;
 

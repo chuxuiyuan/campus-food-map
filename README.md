@@ -1,4 +1,4 @@
-# 校园食集（Campus Eats） · v0.7.0
+# 校园食集（Campus Eats） · v0.9.0
 
 收录校内食堂窗口、校内小吃与周边餐饮。系统由三端组成：
 
@@ -8,7 +8,29 @@
 | 管理后台              | Vue 3 + Element Plus + Vite + Pinia     | `admin/`  | 开发 `http://localhost:5173`                   |
 | 后端 API            | NestJS 11 + TypeORM 0.3 + PostgreSQL 16 | `server/` | `http://localhost:3000/api`（Swagger `/docs`） |
 
-**v0.7 范围**（当前版本）：项目更名为 **校园食集（Campus Eats）**，在 v0.6 基础上新增**登录优先启动、榜单调整、社区 / 投票 / 举报、发帖昵称规范化与管理员信息页**（需求文档标注的 v0.4.0 为历史里程碑；仓库基线已是 v0.6.0 且历史已有 v0.4.0，为避免版本号倒退统一发布为 `v0.7.0`）：
+**v0.9 范围**（当前版本）：在 v0.8.0 基础上新增**用户半星评分与评价、管理员平台测评、评分审核与审计记录、自动榜单（高分榜 / 人气榜 / 好评榜 / 编辑推荐榜）、榜单规则与发布管理、帖子置顶有效期与管理后台操作日志**：
+
+- **用户评分**：登录用户对同一店铺仅一条有效评分（`shop_ratings`，`(shop_id, user_id)` 唯一），评分为 1–5 支持 0.5 半星，可填写 / 修改 / 删除自己的文字评价；游客可查看评分、评价与汇总；后端校验分值，前端只提交 `score / review`（禁止 `rating / ranking / author_name`，白名单拒绝）；平均分、评分人数、星级分布与当前用户评分由后端实时按 `status=active` 计算，隐藏 / 删除 / 恢复后立即重算
+- **管理员平台测评**：`admin_shop_ratings` 与用户评分分开存储，`(shop_id, admin_id)` 唯一；管理员可设置 / 修改 / 删除平台测评（必须填写原因并写入审计表），不能修改普通用户评分分值与内容；店铺详情同时展示学生评分与平台测评；高分榜默认只统计用户评分，编辑推荐榜使用平台测评，是否计入综合分由榜单规则 `includeAdminRating` 决定且必须公开计算方式
+- **恶意评分处理**：管理员可隐藏 / 删除 / 恢复疑似恶意评分（必须填写原因，删除由管理后台二次确认），不能直接修改用户分值；普通用户不能删除 / 修改他人评分；`shop_rating_audit` 记录操作人、店铺、评分、操作类型、旧 / 新分值、原因与时间；处理结果可发送站内通知；严重违规账号可限制评分权限（`profiles.can_rate = false`）
+- **自动榜单**：`rankings` 增加 `type / rule_config / calculation_note`，支持高分榜（用户有效评分）、人气榜（收藏 + 浏览 + 评价）、好评榜（近期评分）、编辑推荐榜（平台测评）；管理员可创建 / 编辑规则（分类、时间范围、最少评分人数、榜单数量、权重）/ 发布 / 下架；评分人数不足不进高分榜；评分变化、隐藏 / 删除与店铺下架后实时重算并从公开榜单移除；管理员不能直接指定第一名；公开榜单只返回 `published` 店铺且带后端计算的 `rank` / `score`；规则详见 [`docs/ranking.md`](docs/ranking.md)
+- **帖子管理与置顶有效期**：管理员可查看全部帖子、隐藏 / 恢复 / 删除、置顶 / 取消置顶（支持有效期 `pinExpiresAt`，过期自动取消）、加精 / 取消加精；隐藏或删除帖子自动取消置顶且不能再置顶；置顶帖在社区首页优先显示；操作写入操作日志
+- **管理后台新增**：评分审核与评价管理（`/ratings`）、平台测评（`/platform-ratings`）、榜单规则与发布管理（`/rankings` 增强）、操作日志（`/operation-logs`）；帖子管理新增隐藏与置顶有效期；保留店铺审核、店铺管理、分类管理、社区统计、商家认领审核、管理员信息、退出登录
+- **数据库与 RLS**：新增迁移 `server/sql/migrations/20261229_v0_9_0_ratings_rankings.sql`（单事务、可重复执行，执行前必须先备份），新增 `shop_ratings / admin_shop_ratings / shop_rating_audit / admin_operation_logs`，`posts.pin_expires_at`、`shops.view_count`、`profiles.can_rate`；既有 `shop_reviews`（v0.6 店铺审核记录）保持不覆盖，v0.9 文字评价存于 `shop_ratings.review`；不覆盖现有店铺、榜单、账号、帖子、评论与评价数据
+- **版本号统一 `0.9.0`**（`versionName v0.9.0` / `versionCode 900`）；交付、迁移、测试与部署说明见 [`docs/deploy-status-v0.9.0.md`](docs/deploy-status-v0.9.0.md)
+
+**v0.8 范围**：原计划 v0.8 功能与 v0.9 功能统一合并发布为 **v0.8.0**（不再单独标记 v0.9），在 v0.7 基础上完成社区增强、**私信、关注、站内通知、商家认领与管理后台扩展**：
+
+- **社区增强**：帖子支持图片（`images TEXT[]`，最多 9 张，公开图片上传接口）、分类（`food / shop / help`）、置顶（`isPinned`）与加精（`isFeatured`）；公开列表支持 `category / sort(latest|hot|recommended) / feed(following)`，置顶优先；社区首页新增「关注」内容流（需登录，显示已关注用户发布的帖子）；保留帖子收藏与投票能力（沿用客户端本地收藏状态与既有投票表）
+- **私信**：登录用户可向其他已存在用户（普通用户或管理员）发起会话并发送文本消息；游客不可用；只能查看自己参与的会话与消息；会话列表显示对方昵称、最后一条消息与时间、未读数；支持历史消息、文本发送、标记已读；禁止向自己发送私信；`sender_id` 由后端按登录用户生成（忽略前端传入）；第一版不实现语音、视频、文件传输；管理员仅能在举报处理中查看被举报私信内容
+- **关注**：登录用户可关注 / 取消关注其他用户（不能关注自己）；个人主页显示关注数、粉丝数与公开帖子；支持关注列表 / 粉丝列表；新帖子发布后向粉丝生成站内通知；第一版不做关注审核；后端强制校验，前端隐藏按钮不替代权限
+- **站内通知**：新增 `notifications` 表与 `/api/notifications` 接口（列表 / 单条已读 / 全部已读），通知来源含新帖发布（粉丝）、商家认领审核结果（通过 / 驳回 / 解除）；用户端新增站内通知页与未读角标
+- **商家认领**：登录用户可选择已有已上架店铺提交认领申请（contact / reason，状态 `pending`）；同一店铺仅允许一个 `approved` 认领者，同一用户对同一店铺不可重复有效申请；管理员审核通过后绑定申请人账号并通知，驳回需填写原因并通知，管理员可解除认领；已认领店铺显示「已认证商家」标识；商家仅可维护已认领店铺基础信息，不可修改公开状态 / 分类与审核其他店铺；前端传入的 `user_id / applicant_id` 一律忽略，由后端按登录账号生成
+- **管理后台**：新增「私信举报」页（按 `targetType=message` 查看举报并处理 / 驳回 / 删除违规私信）、「商家认领」页（待审核 / 已认证商家 / 已驳回 / 已解除 / 全部，通过 / 驳回 / 解除与详情抽屉）、「关注关系」页（只读查看与搜索）；社区管理新增帖子置顶 / 加精操作；数据概览新增社区、关注与商家统计；保留店铺审核 / 店铺管理 / 榜单管理 / 帖子管理 / 评论管理 / 举报管理 / 分类管理 / 管理员信息 / 退出登录
+- **数据库与 RLS**：新增迁移 `server/sql/migrations/20261229_v0_8_0_social_merchant.sql`（单事务、可重复执行，执行前必须先备份），新增 `conversations / conversation_participants / messages / user_follows / shop_claims / notifications` 6 张表及 `posts` 增强字段、`reports` 支持 `message` 目标；完整 RLS（普通用户仅能访问自己的会话 / 消息 / 关注 / 认领 / 通知；消息正文不可由客户端篡改；管理员经 `is_admin()`）；不覆盖现有店铺、榜单、账号、帖子与评论数据
+- **版本号统一 `0.8.0`**（`versionName v0.8.0` / `versionCode 800`）；交付、迁移、测试与部署说明见 [`docs/deploy-status-v0.8.0.md`](docs/deploy-status-v0.8.0.md)
+
+**v0.7 范围**：项目更名为 **校园食集（Campus Eats）**，在 v0.6 基础上新增**登录优先启动、榜单调整、社区 / 投票 / 举报、发帖昵称规范化与管理员信息页**（需求文档标注的 v0.4.0 为历史里程碑；仓库基线已是 v0.6.0 且历史已有 v0.4.0，为避免版本号倒退统一发布为 `v0.7.0`）：
 
 - **启动流程**：`pages.json` 首个页面调整为登录注册页（`pages/login/index`，提供登录 / 注册 / 游客登录）；已登录用户自动进入首页；游客登录后可浏览店铺、全部榜单、社区帖子与评论；退出登录返回登录页；保留管理员不开放注册
 - **榜单调整**：首页不再展示「最新榜单」横向栏，仅保留店铺搜索、分类筛选、店铺列表、今天吃什么、上传店铺；「全部榜单」页展示所有已发布榜单，并把「最新榜单」作为其中一个切换项；榜单详情仍只展示 `published` 店铺；保留原有榜单数据与管理后台榜单管理
@@ -46,7 +68,12 @@
 
 > **v0.2.0-test 打包基线说明（含 v0.2.1 修复）**：移除了 v0.1/v0.2 初版中基于 WebView + 本地 HTTP 服务的 Android 壳工程（它会加载 `http://127.0.0.1:<随机端口>/index.html`，导致 `net::ERR_HTTP_RESPONSE_CODE_FAILURE`）。当前 `app/` 是纯 UniApp 原生工程：v0.7.0 起 `pages.json` 第一个页面为登录页 `pages/login/index`（已登录自动进入首页 `pages/index/index`，游客可点击「游客登录」进入首页），没有 `<web-view>`，数据通过 `uni.request` 访问 NestJS API；接口地址全部由环境变量配置。Android 安装包请使用 HBuilderX 真机运行或云打包生成（见下文与 `docs/deploy.md`）。
 >
-> **线上部署（v0.2.0-test / v0.3.0 已验收；v0.4.0 已升级部署）**：GitHub 公开仓库 → Supabase PostgreSQL → Railway（NestJS，新加坡 `asia-southeast1`）→ Cloudflare Pages（管理后台 / H5 两个独立站点）。线上地址：
+> **v0.9.0 部署（Trae 托管，2026-12-29）**：3 个站点均为所有人可见，后端内嵌 PGlite 预览库（重启 / 重新部署后数据可能重置），不触碰原生产数据。访问地址：
+> - 管理后台 <https://37snojk2tiz4kjy6lwk.traesite.cn>
+> - 用户端 H5 <https://37snojmhswo7wu1tal3.traesite.cn>
+> - 后端 API <https://37snojigy2wjity9dao.traesite.cn>（健康检查 `/health`，`version: "0.9.0"`）
+>
+> **原线上部署（v0.2.0-test / v0.3.0 已验收；v0.4.0 已升级部署，当前仍为 v0.7.0）**：GitHub 公开仓库 → Supabase PostgreSQL → Railway（NestJS，新加坡 `asia-southeast1`）→ Cloudflare Pages（管理后台 / H5 两个独立站点）。线上地址：
 > - 管理后台 <https://campus-food-map-admin.pages.dev>
 > - 用户端 H5 <https://campus-food-map-h5.pages.dev>
 > - 后端 API <https://campus-food-map-api-production.up.railway.app>（健康检查 `/health`）
@@ -82,7 +109,7 @@ cd server
 cp .env.example .env          # 填写 SUPABASE_URL、SUPABASE_ANON_KEY 等；不要提交 .env
 npm install
 npm run migration:run         # 初始建表（TypeORM InitSchema，synchronize: false）
-# 全新本地库可直接执行 server/sql/schema.sql（已含 v0.7.0 全部表 / 约束 / RLS），或按顺序执行 v0.3–v0.7 增量 SQL（幂等）；本地联调 Supabase Auth 可运行 node scripts/mock-supabase-auth.mjs
+# 全新本地库可直接执行 server/sql/schema.sql（已含 v0.9.0 全部表 / 约束 / RLS），或按顺序执行 v0.3–v0.9 增量 SQL（幂等，迁移前必须先备份）；本地联调 Supabase Auth 可运行 node scripts/mock-supabase-auth.mjs
 npm run seed                  # 初始化 8 个分类、10 家示例店铺（8 上架 / 1 待审核 / 1 下架）；v0.6 起不再创建本地管理员
 npm run start:dev             # 启动 http://localhost:3000/api
 ```
@@ -91,7 +118,7 @@ npm run start:dev             # 启动 http://localhost:3000/api
 - Swagger UI：<http://localhost:3000/api/docs>（旧 `/docs` 会重定向到 `/api/docs`；右上角 Authorize 填登录返回的 `token` 即可调试管理接口），OpenAPI JSON：`/api/docs-json`；是否开放由 `SWAGGER_ENABLED` 控制，生产默认关闭
 - 生产构建：`npm run build && npm run start:prod`（`synchronize` 固定为 `false`，使用迁移）
 - 上传文件写入 `server/uploads/YYYYMM/`，通过 `http://localhost:3000/uploads/...` 访问；单张上限由 `MAX_FILE_SIZE` 配置，默认且最大 5MB
-- 接口冒烟测试：`ADMIN_EMAIL=<管理员邮箱> ADMIN_PASSWORD=<管理员密码> npm run test:e2e`（v0.6 账号 / 提交 / 审核 / 收藏流程，要求后端运行在 3000 端口且管理员已在数据库配置为 admin/super_admin）；社区 / 投票 / 举报回归：`API_BASE=http://127.0.0.1:3000/api ADMIN_EMAIL=... ADMIN_PASSWORD=... python3 scripts/community-test.py`（65 项）；v0.7.0 交付验收（发帖昵称 / 管理员登录 / 权限 / RLS / 红线 / 版本 / 迁移 / 构建 / health）：`DB_PASSWORD=<本地库密码> ADMIN_EMAIL=... ADMIN_PASSWORD=... python3 scripts/acceptance-v0_7_0.py`（35 项）；RLS 隔离测试：`DB_PASSWORD=<本地库密码> python3 scripts/rls-test.py`（v0.7.0 共 79 项，本地临时库模拟 Supabase auth 角色）；接口测试顺序与 curl 示例见 [`docs/api-testing.md`](docs/api-testing.md)
+- 接口冒烟测试：`ADMIN_EMAIL=<管理员邮箱> ADMIN_PASSWORD=<管理员密码> npm run test:e2e`（v0.6 账号 / 提交 / 审核 / 收藏流程，要求后端运行在 3000 端口且管理员已在数据库配置为 admin/super_admin）；社区 / 投票 / 举报回归：`API_BASE=http://127.0.0.1:3000/api ADMIN_EMAIL=... ADMIN_PASSWORD=... python3 scripts/community-test.py`（65 项）；v0.7.0 交付验收：`python3 scripts/acceptance-v0_7_0.py`（35 项）；v0.8.0 交付验收：`python3 scripts/acceptance-v0_8_0.py`（39 项 / 40 检查）；**v0.9.0 交付验收（61 项：半星评分 / 评价 / 平台测评 / 评分审核与审计 / 自动榜单 / 榜单规则发布上下架 / 帖子置顶有效期 / 权限 / 现有数据 / RLS / 三端构建 / 红线 / `/health` / `/api/shops` / `/api/rankings`）**：`DB_HOST=127.0.0.1 DB_PORT=5432 DB_USER=postgres DB_PASSWORD=postgres DB_NAME=campus_food_v090_test API_BASE=http://127.0.0.1:3100 python3 scripts/acceptance-v0_9_0.py`；v0.9.0 RLS 专项：`DB_HOST=127.0.0.1 DB_PASSWORD=postgres python3 scripts/rls-v0_9_0-test.py`（43 项，自建临时库模拟 Supabase auth 角色，含评分举报 RLS）；v0.8.0 RLS 回归：`python3 scripts/rls-v0_8_0-test.py`（47 项）；v0.7 RLS 回归：`python3 scripts/rls-test.py`（79 项）；接口测试顺序与 curl 示例见 [`docs/api-testing.md`](docs/api-testing.md)
 - CORS：生产环境仅放行 `CORS_ORIGIN` 白名单（兼容旧 `CORS_ORIGINS`；`CORS_ORIGIN` 优先），禁止 `*` 与 `localhost`；非生产环境额外放行 `localhost` / `127.0.0.1` 与局域网私有网段
 
 ### 3. 启动管理后台（Vue 3 + Element Plus）
@@ -104,7 +131,7 @@ npm run dev                   # http://localhost:5173
 ```
 
 - 登录方式：Supabase Auth 邮箱 + 密码；管理员先在 Supabase 控制台创建账号，再由数据库配置角色：`UPDATE profiles SET role = 'super_admin' WHERE id = '<uuid>';`（不开放管理员注册；普通用户登录会提示无权限、退出并跳转用户端）；修改密码由 Supabase Auth 完成
-- 页面：登录、数据概览（含待审核 / 已驳回数量、榜单统计、评价与投票统计、最近新增店铺）、店铺审核（待审核 / 已驳回 Tab，**来源列、用户提交优先展示**、查看完整信息（含提交来源与脱敏设备）、通过、驳回原因必填、下架、重新提交、删除二次确认、按状态筛选）、店铺管理（分页 / 搜索 / 筛选、**来源列与来源筛选（用户提交 / 管理员）**、新增/编辑抽屉、封面上传、推荐菜、上下架、删除二次确认）、榜单管理（列表 / 新建 / 编辑 / 删除、发布 / 下线、添加与移除店铺、推荐理由、上移下移 / 拖拽排序、封面上传、发布前检查、状态筛选与标题搜索）、评价与投票（评价管理：关键词 / 状态 / 评分筛选、回复 / 清空回复、隐藏 / 恢复、删除二次确认、分页；投票统计：累计 / 今日 / 有票店铺汇总卡、关键词搜索、店铺排名）、社区管理（帖子管理 / 评论管理 / 举报管理，作者昵称显示账号资料昵称）、分类管理、数据与备份（JSON 导出 / 导入）、管理员信息（账号资料、角色、切换到用户端、修改密码、退出登录）、修改密码、退出登录
+- 页面：登录、数据概览（含待审核 / 已驳回数量、榜单统计、评价与投票统计、**社区 / 关注 / 商家统计**、最近新增店铺）、店铺审核（待审核 / 已驳回 Tab，**来源列、用户提交优先展示**、查看完整信息（含提交来源与脱敏设备）、通过、驳回原因必填、下架、重新提交、删除二次确认、按状态筛选）、店铺管理（分页 / 搜索 / 筛选、**来源列与来源筛选（用户提交 / 管理员）**、新增/编辑抽屉、封面上传、推荐菜、上下架、删除二次确认）、榜单管理（列表 / 新建 / 编辑 / 删除、发布 / 下线、添加与移除店铺、推荐理由、上移下移 / 拖拽排序、封面上传、发布前检查、状态筛选与标题搜索）、评价与投票（评价管理 / 投票统计）、社区管理（帖子管理 **含置顶 / 加精**、评论管理、举报管理）、**私信举报**（`/message-reports`，按私信目标查看举报并处理 / 驳回 / 删除违规私信）、**商家认领**（`/shop-claims`，待审核 / 已认证商家 / 已驳回 / 已解除 / 全部，通过 / 驳回 / 解除与详情抽屉）、**关注关系**（`/follows`，只读查看与搜索）、分类管理、数据与备份（JSON 导出 / 导入）、管理员信息（账号资料、角色、切换到用户端、修改密码、退出登录）、修改密码、退出登录
 - 店铺编辑提示：已上架店铺保存前提示「修改后需重新审核」，保存后回到 `pending` 并从公开接口隐藏
 - 生产构建：`npm run build`（产物 `admin/dist/`，`base: './'`；部署时用 `VITE_API_BASE_URL` 指向后端地址，必须以线上地址重新构建）
 
@@ -132,9 +159,12 @@ npm run build:h5              # 产物 app/dist/build/h5/
 - 启动时通过 `uni.request` 拉取全部已上架店铺（100 条/页自动翻页）并写入缓存（`campus_food_shops` + `campus_food_meta`）；请求失败读取缓存并显示「离线缓存」，无缓存回退内置示例数据
 - 详情页按 `id` 请求 `GET /api/shops/:id`（携带 `deviceId` 获取 `hasVotedToday`），失败回退缓存；收藏独立存 `campus_food_favorites`（仅本地）
 - 榜单：v0.7.0 起首页不再展示「最新榜单」横向栏；「全部榜单」页 `pages/rankings/index` 展示所有已发布榜单并提供「全部榜单 / 最新榜单」Tab（下拉刷新、上拉加载、失败读 `campus_food_rankings` 缓存、无缓存空态）；榜单详情 `pages/rankings/detail?id=`（榜单信息 + 已上架店铺条目、推荐理由、点击店铺进详情、失败读缓存、无缓存空态）
-- 社区与投票：新增 `pages/community/index|detail|create|my-posts` 与 `pages/votes/index|detail`；发帖页只读展示当前账号昵称（无昵称输入框，昵称不可在发帖时修改），昵称缺失时提示前往个人中心完善；帖子 / 评论显示账号资料昵称；游客可浏览帖子与评论
-- 评价与投票（店铺详情页内嵌）：匿名设备标识 `campus_food_device_id` 与昵称记忆 `campus_food_nickname`；「人气投票」面板（今日 / 累计票数、投票 / 取消今日投票，v0.7.0 起需登录）；「同学评价」区（平均分与总数、5 星 + 昵称 + 300 字内容提交、分页加载更多、店家回复、空态与失败重试、离线缓存 `campus_food_reviews_<shopId>` 与本机今日投票 `campus_food_my_votes`）
-- 设置页：账号登录状态 / 个人中心 / 退出登录、刷新线上数据、设置接口地址、导出收藏 JSON、导入 JSON（文件 / 粘贴 / 剪贴板）、清除店铺缓存、查看版本 `v0.7.0`
+- 社区与投票：新增 `pages/community/index|detail|create|my-posts` 与 `pages/votes/index|detail`；v0.8.0 社区首页新增分类 Tab（全部 / 美食 / 探店 / 求助）与「关注」内容流，帖子支持图片（最多 9 张）、置顶 / 加精标识、作者主页跳转与私信入口
+- **私信 / 关注 / 通知 / 商家认领（v0.8.0）**：`pages/messages/index`（会话列表、对方昵称 / 最后消息 / 时间 / 未读数）、`pages/messages/chat`（历史消息、文本发送、自动标已读、长按举报）、`pages/notifications/index`（站内通知、全部已读、跳转关联内容）、`pages/user/profile`（公开个人主页：关注 / 粉丝 / 帖子数、关注取关、私信、帖子列表）、`pages/user/follows`（关注 / 粉丝列表）、`pages/shop-claims/index`（选择已上架店铺提交认领、我的申请与状态）、`pages/shop-claims/manage`（已认证商家维护店铺基础信息）；个人中心新增我的主页 / 我的私信 / 站内通知 / 商家认领入口；店铺详情显示「已认证商家」标识与申请认领入口
+- **评分与平台测评（v0.9.0，店铺详情页内嵌）**：学生评分汇总（平均分 / 评分人数 / 半星级分布 / 当前用户评分）、半星选择（点击星星左 / 右半边选择 0.5 / 整星）、文字评价（最多 1000 字）、提交 / 保存修改 / 删除自己的评分与评价、平台测评展示（分数 / 说明 / 管理员测评列表）；游客可查看全部评分、评价与平台测评，提交 / 修改需登录；不再提交 `rating / ranking / author_name` 字段
+- 人气投票（店铺详情页内嵌，v0.7.0 起需登录）：今日 / 累计票数、投票 / 取消今日投票、本机今日投票 `campus_food_my_votes`
+- 榜单（v0.9.0）：全部榜单与详情展示自动计算的 `rank` / `score` 与公开计算规则说明；高分榜只统计有效学生评分，编辑推荐榜按平台测评排序；前端仅展示后端返回的排名
+- 设置页：账号登录状态 / 个人中心 / 退出登录、刷新线上数据、设置接口地址、导出收藏 JSON、导入 JSON（文件 / 粘贴 / 剪贴板）、清除店铺缓存、查看版本 `v0.9.0`
 - 规则细节见 `docs/api.md` 第五节
 
 ### 5. Android 真机调试与云打包（HBuilderX）
@@ -155,10 +185,10 @@ npm run build:h5              # 产物 app/dist/build/h5/
 > DCloud 公用测试证书已下线，v0.3.0 起改用**云端证书**（`androidpacktype 3`）；DCloud 账号需完成手机号验证。详见 `docs/deploy-free.md` 第十一 / 十二节与 `docs/deploy-status-v0.4.0.md`。
 
 1. 修改 `app/.env.production`：线上包填线上 HTTPS 地址（当前为 `https://campus-food-map-api-production.up.railway.app/api`）；生产构建会强制校验 HTTPS，`localhost` / `127.0.0.1` 与局域网 HTTP 地址会被拦截
-2. `manifest.json` 确认版本（当前 `versionName v0.7.0` / `versionCode 700`）、图标与启动页；权限仅保留 `INTERNET`，`usesCleartextTraffic: false`（正式测试包仅允许 HTTPS）
+2. `manifest.json` 确认版本（当前 `versionName v0.9.0` / `versionCode 900`）、图标与启动页；权限仅保留 `INTERNET`，`usesCleartextTraffic: false`（正式测试包仅允许 HTTPS）
 3. HBuilderX → 发行 → 原生 App-云打包 → 勾选 Android → 证书选择「云端证书」→ 打包（或 CLI：`cli pack --project ... --platform android --android.packagename com.campus.foodmap --android.androidpacktype 3 --ignoreWarnings true`）
-4. 下载生成的 APK（可命名为 `campus-food-map-v0.7.0.apk`），仅用于测试分发；正式发布请使用自有证书并重新打包
-5. 详细步骤、环境变量说明与常见问题见 `docs/deploy.md`；免费线上部署见 `docs/deploy-free.md`；v0.7.0 交付、测试与部署说明见 [`docs/deploy-status-v0.7.0.md`](docs/deploy-status-v0.7.0.md)
+4. 下载生成的 APK（可命名为 `campus-food-map-v0.9.0.apk`），仅用于测试分发；正式发布请使用自有证书并重新打包
+5. 详细步骤、环境变量说明与常见问题见 `docs/deploy.md`；免费线上部署见 `docs/deploy-free.md`；v0.9.0 交付、测试与部署说明见 [`docs/deploy-status-v0.9.0.md`](docs/deploy-status-v0.9.0.md)；榜单规则见 [`docs/ranking.md`](docs/ranking.md)
 
 > 说明：`npm run build:app` 只生成 App 离线打包资源（`app/dist/build/app/`，用于离线打包或 CI），本身不会产出 APK；生成可安装 APK 需 HBuilderX 云打包或离线 SDK 打包。
 
@@ -171,16 +201,16 @@ npm run build:h5              # 产物 app/dist/build/h5/
 - 密码与会话由 Supabase Auth 管理，后端不保存密码；环境变量需配置 `SUPABASE_URL`、`SUPABASE_ANON_KEY`，旧版 HS256 项目再配置 `SUPABASE_JWT_SECRET`（JWKS 非对称签名项目自动拉取公钥）
 - 后端校验 Supabase JWT（HS256 或 JWKS RS256/ES256/EdDSA，校验 `aud` 与过期时间）并按 `profiles.role` 判断管理员角色；`RolesGuard` 对所有 `/admin/**` 与管理上传接口要求 `admin / super_admin`
 - 全局守卫链：限流（120 次/分钟，注册/登录 10 次/分钟）→ Supabase JWT 鉴权（`@Public()` 白名单，方法级 `@RequireAuth()` 可覆盖类级公开）→ 角色校验（删除分类仅 `super_admin`）
-- 公开接口：`GET /api/health`、`GET /api/categories`、`GET /api/shops`、`GET /api/shops/:id`、`GET /api/rankings`、`GET /api/rankings/:id`、`GET /api/shops/:id/reviews`、`GET /api/posts`、`GET /api/posts/:id`、`GET /api/posts/:id/comments`、`GET /api/votes`、`GET /api/votes/:id`、`POST /api/upload/public`、`POST /api/auth/register|login|refresh`（店铺类接口仅对 `published` 且分类 `active` 的店铺开放，否则 404；评价 / 帖子 / 评论 / 投票只返回正常公开状态；`pending / rejected / offline` 店铺公开接口不可见）
-- 需登录接口：`POST /api/shops`（用户上传店铺，固定 `pending`）、`GET /api/shops/my-submissions`、`/api/favorites/**`、`POST/DELETE /api/shops/:id/vote`、`POST /api/shops/:id/reviews`、`/api/posts` 写入 / 点赞 / 评论 / 举报、`/api/votes` 创建与投票、`/api/comments/:id` 删除、`/api/auth/logout|profile|change-password`
-- 管理接口：`/api/admin/*`（店铺审核 `approve / reject / offline / resubmit`、来源筛选、榜单管理、评价管理、投票统计、分类管理、数据备份）、`/api/upload`；缺失或失效 Token 返回 401，普通用户返回 403
+- 公开接口：`GET /api/health`、`GET /api/categories`、`GET /api/shops`、`GET /api/shops/:id`、`GET /api/rankings`、`GET /api/rankings/:id`、`GET /api/shops/:id/reviews`、`GET /api/posts`（支持 `category / sort / feed`，`feed=following` 需登录）、`GET /api/posts/:id`、`GET /api/posts/:id/comments`、`GET /api/votes`、`GET /api/votes/:id`、`GET /api/users/:id`、`GET /api/users/:id/following|followers|posts`、`POST /api/upload/public`、`POST /api/auth/register|login|refresh`（店铺类接口仅对 `published` 且分类 `active` 的店铺开放，否则 404；评价 / 帖子 / 评论 / 投票只返回正常公开状态；`pending / rejected / offline` 店铺公开接口不可见）
+- 需登录接口：`POST /api/shops`（用户上传店铺，固定 `pending`）、`PATCH /api/shops/:id`（已认证商家维护基础信息）、`GET /api/shops/my-submissions`、`/api/favorites/**`、`POST/DELETE /api/shops/:id/vote`、`POST /api/shops/:id/reviews`、`/api/posts` 写入 / 点赞 / 评论 / 举报（举报支持 `post / comment / message`）、`/api/votes` 创建与投票、`/api/comments/:id` 删除、`GET/POST /api/conversations`、`GET/POST /api/conversations/:id/messages`、`PATCH /api/messages/:id/read`、`POST/DELETE /api/users/:id/follow`、`GET /api/notifications` 与 `PATCH /api/notifications/:id/read` / `read-all`、`POST /api/shop-claims`、`GET /api/shop-claims/mine`、`/api/auth/logout|profile|change-password`
+- 管理接口：`/api/admin/*`（店铺审核 `approve / reject / offline / resubmit`、来源筛选、榜单管理、评价管理、投票统计、分类管理、数据备份、帖子置顶 `/api/admin/posts/:id/pin` 与加精 `/feature`、私信举报处理、`GET /api/admin/shop-claims` 与 `PATCH /api/admin/shop-claims/:id/approve|reject|revoke`、`GET /api/admin/follows`、`DELETE /api/admin/messages/:id`、`GET /api/admin/dashboard`）、`/api/upload`；缺失或失效 Token 返回 401，普通用户返回 403
 - 审核状态流转：新增固定 `pending` → `approve` 通过（`published`，写 `shop_reviews status=approved`）/ `reject` 驳回（`rejected`，原因必填，写 `shop_reviews status=rejected`）/ `offline` 下架；`published` 或 `rejected` 编辑后回到 `pending`；`rejected` / `offline` 可 `resubmit` 重新提交；榜单只能添加 `published` 店铺
 - 评价与投票规则：`deviceId` 需匹配 `^[A-Za-z0-9_-]{8,64}$`；同一设备对同一店铺每个 Asia/Shanghai 自然日限 1 条评价、1 票（重复 400，并发投票由唯一约束兜底）；取消投票仅删今日记录；公开接口不返回 `deviceId / status`，管理端 `deviceId` 脱敏；删除店铺级联删除其评价、投票与审核记录
 - RLS：Supabase `anon / authenticated` 仅按最小权限访问（游客只读 published 内容；登录用户仅能写自己的 pending 店铺、收藏与昵称头像；管理员由 `public.is_admin()` 授权）；后端连接使用 postgres 角色并同步执行服务层权限校验
 - 图片上传三重校验：MIME + 扩展名 + 文件魔数（JPEG / PNG / WEBP），单文件 ≤ 5MB
 - 完整接口清单与错误码见 `docs/api.md`，表结构与 RLS 配置见 `docs/database.md`
 
-## 用户端功能（v0.7）
+## 用户端功能（v0.8）
 
 - 店铺目录：搜索（店名 / 位置 / 推荐菜 / 标签）、分类筛选（**分类栏横向滑动**，选中项独立胶囊背景，切换后自动滚动到可视区域，「共 X 家」随筛选联动）、综合 / 评分 / 人均价格排序；只显示已上架（`published`）店铺
 - 账号与个人中心：`pages/login/index`（登录优先入口，邮箱密码登录 / 注册 / 游客登录，支持 redirect 回跳与登录后续做原操作）、`pages/register/index`（邮箱密码注册，密码 8–64 位含字母与数字；昵称选填，未填默认使用邮箱前缀）、`pages/profile/index`（个人资料、修改昵称、我的帖子 / 我的提交 / 我的收藏 / 上传店铺 / 退出登录）、`pages/my-submissions/index`（按账号展示提交与审核记录）；`cf-nav` 新增「我的」入口，设置页新增账号区块；游客仍可浏览店铺、全部榜单、帖子与评论
@@ -216,7 +246,7 @@ npm run build:h5              # 产物 app/dist/build/h5/
 ```text
 app/                   UniApp 用户端（原生页面；.env.production / .env.example / .env.development.example；public/_redirects）
 admin/                 Vue 3 + Element Plus 管理后台（源码 admin/src/，public/_redirects，构建 admin/dist/）
-server/                NestJS 后端（src/、迁移、种子、data/ 示例数据、上传目录、scripts/smoke-test.py / community-test.py / acceptance-v0_7_0.py / rls-test.py）
+server/                NestJS 后端（src/、迁移、种子、data/ 示例数据、上传目录、scripts/smoke-test.py / community-test.py / acceptance-v0_7_0.py / acceptance-v0_8_0.py / rls-test.py / rls-v0_8_0-test.py / backup-db.sh）
 data/sample-shops.json 后端种子示例数据（用户端内置副本在 app/src/data/sample-shops.json）
 docs/                  PRD、目录结构、数据库、接口、部署打包、测试与预览截图
 docker-compose.yml     本地 PostgreSQL 16
@@ -238,6 +268,9 @@ docker-compose.yml     本地 PostgreSQL 16
 | `docs/deploy-status-v0.5.0.md` | v0.5.0 升级部署记录：用户上传店铺迁移 SQL、分类栏修复、线上接口 / 管理后台 / H5 测试结果与 APK 云打包结果 |
 | `docs/deploy-status-v0.6.0.md` | v0.6.0 云端账号系统交付记录：Supabase Auth 迁移 SQL、RLS、新增接口、三端构建与测试结果 |
 | `docs/deploy-status-v0.7.0.md` | v0.7.0 交付与部署说明：更名、发帖昵称、管理员信息页、社区 / 投票迁移、测试与部署顺序 |
+| `docs/deploy-status-v0.8.0.md` | v0.8.0 交付与部署说明：私信 / 关注 / 通知 / 商家认领、迁移备份、RLS、测试、构建与部署 / APK 说明 |
+| `docs/ranking.md` | v0.9.0 榜单规则：高分榜 / 人气榜 / 好评榜 / 编辑推荐榜计算方式、准入、公开计算规则与管理员禁止事项 |
+| `docs/deploy-status-v0.9.0.md` | v0.9.0 交付与部署说明：评分 / 平台测评 / 自动榜单 / 帖子置顶有效期、迁移备份、RLS、测试、构建、部署与 APK 说明 |
 | `docs/testing.md`           | 测试用例、验收清单与测试记录模板                                                                   |
 | `docs/previews/`            | 用户端与管理后台设计预览截图                                                                     |
 | `docs/CHANGELOG.md`         | 版本更新说明                                                                             |

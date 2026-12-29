@@ -139,6 +139,110 @@
           </div>
         </div>
       </section>
+
+      <section class="community panel">
+        <div class="community__inner panel__inner">
+          <div class="recent__head">
+            <div>
+              <span class="eyebrow">SOCIAL &amp; MERCHANT</span>
+              <h2>社区、关注与商家</h2>
+            </div>
+            <button type="button" class="recent__more" @click="router.push('/moderation')">
+              <span>进入社区管理</span>
+              <AppIcon name="chevronRight" :size="14" />
+            </button>
+          </div>
+          <div class="community__stats">
+            <div class="community__stat" @click="router.push('/moderation')">
+              <span>社区帖子</span>
+              <strong class="num">{{ stats.postTotal }}</strong>
+              <small>展示中 {{ stats.publishedPosts }} 条</small>
+            </div>
+            <div class="community__stat" @click="router.push('/moderation')">
+              <span>社区评论</span>
+              <strong class="num">{{ stats.commentTotal }}</strong>
+              <small>正常展示评论</small>
+            </div>
+            <div class="community__stat" @click="router.push('/moderation')">
+              <span>待处理举报</span>
+              <strong class="num">{{ stats.pendingReports }}</strong>
+              <small>含帖子 / 评论 / 私信举报</small>
+            </div>
+            <div class="community__stat">
+              <span>注册用户</span>
+              <strong class="num">{{ stats.userTotal }}</strong>
+              <small>profiles 账号总数</small>
+            </div>
+            <div class="community__stat" @click="router.push('/follows')">
+              <span>关注关系</span>
+              <strong class="num">{{ stats.followTotal }}</strong>
+              <small>点击查看关注关系</small>
+            </div>
+            <div class="community__stat" @click="router.push('/message-reports')">
+              <span>私信数据</span>
+              <strong class="num">{{ stats.conversationTotal }}</strong>
+              <small>会话 {{ stats.conversationTotal }} 个 · 消息 {{ stats.messageTotal }} 条</small>
+            </div>
+            <div class="community__stat" @click="router.push('/shop-claims')">
+              <span>待审核认领</span>
+              <strong class="num">{{ stats.pendingShopClaims }}</strong>
+              <small>点击进入商家认领审核</small>
+            </div>
+            <div class="community__stat" @click="router.push('/shop-claims')">
+              <span>已认证商家</span>
+              <strong class="num">{{ stats.verifiedMerchantTotal }}</strong>
+              <small>点击管理已认证商家</small>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="community panel">
+        <div class="community__inner panel__inner">
+          <div class="recent__head">
+            <div>
+              <span class="eyebrow">RATINGS &amp; PLATFORM REVIEWS</span>
+              <h2>评分统计</h2>
+            </div>
+            <button type="button" class="recent__more" @click="router.push('/ratings')">
+              <span>进入评分审核</span>
+              <AppIcon name="chevronRight" :size="14" />
+            </button>
+          </div>
+          <div class="community__stats">
+            <div class="community__stat" @click="router.push('/ratings')">
+              <span>评分总数</span>
+              <strong class="num">{{ stats.ratingTotal }}</strong>
+              <small>正常展示 {{ stats.activeRatings }} 条</small>
+            </div>
+            <div class="community__stat" @click="router.push('/ratings')">
+              <span>已隐藏评分</span>
+              <strong class="num">{{ stats.hiddenRatings }}</strong>
+              <small>已删除 {{ stats.deletedRatings }} 条</small>
+            </div>
+            <div class="community__stat">
+              <span>用户平均评分</span>
+              <strong class="num">{{ Number(stats.averageRating || 0).toFixed(2) }}</strong>
+              <small>仅统计 status=active</small>
+            </div>
+            <div class="community__stat" @click="router.push('/platform-ratings')">
+              <span>平台测评</span>
+              <strong class="num">{{ stats.platformRatingTotal }}</strong>
+              <small>与用户评分分开存储</small>
+            </div>
+            <div class="community__stat" @click="router.push('/rankings')">
+              <span>自动榜单</span>
+              <strong class="num">{{ stats.autoRankingTotal }}</strong>
+              <small>高分 / 人气 / 好评 / 编辑推荐</small>
+            </div>
+            <div class="community__stat" @click="router.push('/operation-logs')">
+              <span>操作日志</span>
+              <strong class="num">{{ stats.operationLogTotal }}</strong>
+              <small>评分审计与后台操作</small>
+            </div>
+          </div>
+        </div>
+      </section>
     </template>
   </div>
 </template>
@@ -166,6 +270,24 @@ const stats = reactive({
   reviewTotal: 0,
   hiddenReviews: 0,
   voteTotal: 0,
+  postTotal: 0,
+  publishedPosts: 0,
+  commentTotal: 0,
+  pendingReports: 0,
+  userTotal: 0,
+  followTotal: 0,
+  pendingShopClaims: 0,
+  verifiedMerchantTotal: 0,
+  conversationTotal: 0,
+  messageTotal: 0,
+  ratingTotal: 0,
+  activeRatings: 0,
+  hiddenRatings: 0,
+  deletedRatings: 0,
+  platformRatingTotal: 0,
+  averageRating: 0,
+  autoRankingTotal: 0,
+  operationLogTotal: 0,
   recentShops: []
 })
 
@@ -249,6 +371,24 @@ async function load() {
       reviewTotal: data.reviewTotal || 0,
       hiddenReviews: data.hiddenReviews || 0,
       voteTotal: data.voteTotal || 0,
+      postTotal: data.postTotal || 0,
+      publishedPosts: data.publishedPosts || 0,
+      commentTotal: data.commentTotal || 0,
+      pendingReports: data.pendingReports || 0,
+      userTotal: data.userTotal || 0,
+      followTotal: data.followTotal || 0,
+      pendingShopClaims: data.pendingShopClaims || 0,
+      verifiedMerchantTotal: data.verifiedMerchantTotal || 0,
+      conversationTotal: data.conversationTotal || 0,
+      messageTotal: data.messageTotal || 0,
+      ratingTotal: data.ratingTotal || 0,
+      activeRatings: data.activeRatings || 0,
+      hiddenRatings: data.hiddenRatings || 0,
+      deletedRatings: data.deletedRatings || 0,
+      platformRatingTotal: data.platformRatingTotal || 0,
+      averageRating: data.averageRating || 0,
+      autoRankingTotal: data.autoRankingTotal || 0,
+      operationLogTotal: data.operationLogTotal || 0,
       recentShops: data.recentShops || []
     })
   } catch (e) {

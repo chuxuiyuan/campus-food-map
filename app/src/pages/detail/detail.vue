@@ -21,6 +21,10 @@
         <view class="detail-head__main">
           <text class="cf-eyebrow">SHOP · {{ shop.category }}</text>
           <text class="cf-display detail-head__name">{{ shop.name }}</text>
+          <view v-if="shop.isVerifiedMerchant" class="detail-verified">
+            <cf-icon name="shield" :size="14" color="#2563EB" />
+            <text>已认证商家</text>
+          </view>
           <view class="detail-head__meta">
             <view class="detail-head__meta-item">
               <cf-icon name="pin" :size="16" color="var(--cf-ink-3)" />
@@ -149,67 +153,98 @@
         </view>
       </view>
 
-      <!-- ── 评价区 ── -->
+      <!-- ── 学生评分与平台测评 ── -->
       <view class="cf-container detail-reviews">
         <view class="panel">
           <view class="panel__bezel">
             <view class="panel__inner reviews-panel">
               <view class="reviews-head">
                 <view class="reviews-head__main">
-                  <text class="panel__title reviews-head__title">同学评价</text>
+                  <text class="panel__title reviews-head__title">学生评分与评价</text>
                   <text class="reviews-head__sub">{{ reviewsHeadSub }}</text>
                 </view>
-                <view v-if="reviewTotal" class="reviews-head__score">
+                <view v-if="ratingCount" class="reviews-head__score">
                   <cf-icon name="star" :size="18" color="var(--cf-amber)" />
-                  <text class="cf-num">{{ reviewAvg.toFixed(1) }}</text>
+                  <text class="cf-num">{{ ratingAvg.toFixed(2) }}</text>
                 </view>
               </view>
 
-              <!-- 写评价 -->
+              <!-- 评分汇总与星级分布 -->
+              <view class="rating-summary">
+                <view class="rating-summary__main">
+                  <text class="rating-summary__value cf-num">{{ ratingAvg.toFixed(2) }}</text>
+                  <text class="rating-summary__label">平均分 · {{ ratingCount }} 人评分</text>
+                  <view class="rating-summary__platform">
+                    <text class="rating-summary__platform-label">平台测评</text>
+                    <text v-if="platformRating.score !== null" class="cf-num rating-summary__platform-value">
+                      {{ Number(platformRating.score).toFixed(2) }} 分（{{ platformRating.count }} 位管理员）
+                    </text>
+                    <text v-else class="rating-summary__platform-empty">暂无平台测评</text>
+                    <text v-if="platformRating.comment" class="rating-summary__platform-comment">
+                      {{ platformRating.comment }}
+                    </text>
+                  </view>
+                </view>
+                <view class="rating-distribution">
+                  <view v-for="level in halfStarLevels" :key="level" class="rating-distribution__row">
+                    <text class="rating-distribution__level cf-num">{{ level }} 星</text>
+                    <view class="rating-distribution__track">
+                      <view
+                        class="rating-distribution__bar"
+                        :style="{ width: distributionPercent(level) + '%' }"
+                      />
+                    </view>
+                    <text class="rating-distribution__count cf-num">{{ distribution[String(level)] || 0 }}</text>
+                  </view>
+                </view>
+              </view>
+
+              <!-- 写 / 改评分 -->
               <view class="review-form">
-                <text class="review-form__label">写评价</text>
+                <text class="review-form__label">{{ currentUserRating ? '修改我的评分与评价' : '写评分与评价' }}</text>
                 <view class="review-form__stars">
-                  <view
-                    v-for="n in 5"
-                    :key="n"
-                    class="star-btn"
-                    :class="{ 'is-active': n <= form.rating }"
-                    @click="setFormRating(n)"
-                  >
+                  <view v-for="n in 5" :key="n" class="star-slot">
                     <cf-icon
                       name="star"
-                      :size="26"
-                      :color="n <= form.rating ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
+                      :size="28"
+                      :color="form.score >= n - 0.5 ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
                     />
+                    <view class="star-slot__left" @click="setFormScore(n - 0.5)" />
+                    <view class="star-slot__right" @click="setFormScore(n)" />
                   </view>
-                  <text class="review-form__score cf-num">{{ form.rating }} 分</text>
+                  <text class="review-form__score cf-num">{{ Number(form.score).toFixed(1) }} 分</text>
                 </view>
-                <input
-                  v-model="form.nickname"
-                  class="cf-input review-form__input"
-                  type="text"
-                  maxlength="20"
-                  placeholder="昵称（选填，默认匿名同学）"
-                  :disabled="submittingReview"
-                />
+                <text class="review-form__hint">点击星星左半边为半星，右半边为整星（1–5 分，支持 0.5 半星）</text>
                 <textarea
-                  v-model="form.content"
+                  v-model="form.review"
                   class="cf-textarea review-form__textarea"
-                  maxlength="300"
-                  placeholder="说说这家店的菜品、分量、出餐速度…"
+                  maxlength="1000"
+                  placeholder="可以填写文字评价：菜品、分量、出餐速度…（选填，最多 1000 字）"
                   :disabled="submittingReview"
                 />
                 <view class="review-form__foot">
-                  <text class="review-form__count cf-num">{{ form.content.length }}/300</text>
-                  <cf-button
-                    label="提交评价"
-                    icon="check"
-                    variant="primary"
-                    size="md"
-                    :disabled="submittingReview"
-                    @tap="onSubmitReview"
-                  />
+                  <text class="review-form__count cf-num">{{ form.review.length }}/1000</text>
+                  <view class="review-form__actions">
+                    <cf-button
+                      v-if="currentUserRating"
+                      label="删除我的评分"
+                      icon="trash"
+                      variant="ghost"
+                      size="sm"
+                      :disabled="submittingReview"
+                      @tap="onDeleteRating"
+                    />
+                    <cf-button
+                      :label="submittingReview ? '提交中…' : currentUserRating ? '保存修改' : '提交评分'"
+                      icon="check"
+                      variant="primary"
+                      size="md"
+                      :disabled="submittingReview"
+                      @tap="onSubmitRating"
+                    />
+                  </view>
                 </view>
+                <text v-if="!loggedIn" class="review-form__login-tip">登录后可以提交或修改评分，游客可查看全部评分与评价</text>
               </view>
 
               <!-- 评价列表 -->
@@ -229,29 +264,31 @@
                 <view v-for="item in reviews" :key="item.id" class="review-item">
                   <view class="review-item__head">
                     <view class="review-item__avatar">
-                      <text>{{ avatarText(item.nickname) }}</text>
+                      <text>{{ avatarText(item.userNickname) }}</text>
                     </view>
                     <view class="review-item__meta">
-                      <text class="review-item__name">{{ item.nickname || '匿名同学' }}</text>
+                      <text class="review-item__name">{{ item.userNickname || '同学' }}</text>
                       <view class="review-item__sub">
                         <view class="review-item__stars">
                           <view v-for="n in 5" :key="n" class="review-item__star">
                             <cf-icon
                               name="star"
                               :size="12"
-                              :color="n <= item.rating ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
+                              :color="Number(item.score) >= n - 0.5 ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
                             />
                           </view>
                         </view>
+                        <text class="review-item__score cf-num">{{ Number(item.score).toFixed(1) }} 分</text>
                         <text class="review-item__time cf-num">{{ formatReviewTime(item.createdAt) }}</text>
                       </view>
                     </view>
+                    <text
+                      v-if="canReportRating(item)"
+                      class="review-item__report"
+                      @tap="openReportRating(item)"
+                    >举报</text>
                   </view>
-                  <text class="review-item__content">{{ item.content }}</text>
-                  <view v-if="item.reply" class="review-reply">
-                    <text class="review-reply__label">店家回复</text>
-                    <text class="review-reply__text">{{ item.reply }}</text>
-                  </view>
+                  <text v-if="item.review" class="review-item__content">{{ item.review }}</text>
                 </view>
 
                 <view v-if="reviews.length < reviewTotal" class="review-list__more">
@@ -264,9 +301,6 @@
                     @tap="loadMoreReviews"
                   />
                 </view>
-                <text v-if="reviewsOffline && reviewsSyncedAt" class="review-list__offline cf-num">
-                  当前显示离线缓存（{{ formatReviewTime(reviewsSyncedAt) }} 同步）
-                </text>
               </view>
             </view>
           </view>
@@ -286,6 +320,34 @@
         <text class="detail-actions__note">
           {{ shop.isFavorite ? '已收入「我的收藏」，已登录时自动同步到云端' : '店铺信息与上下架由管理后台维护' }}
         </text>
+        <view class="detail-claim-link" @click="goShopClaim">
+          <cf-icon name="shop" :size="15" color="#2563EB" />
+          <text>{{ shop.isVerifiedMerchant ? '已认证商家入口 · 维护店铺信息' : '申请认领这家店铺' }}</text>
+        </view>
+      </view>
+
+      <!-- ── 评分举报弹层 ── -->
+      <view v-if="reportVisible" class="report-modal" @click="closeReportRating">
+        <view class="report-modal__panel" @click.stop>
+          <text class="report-modal__title">举报该评分</text>
+          <text class="report-modal__hint">管理员会核实并处理疑似恶意评分，请填写举报原因。</text>
+          <textarea
+            v-model="reportReason"
+            class="cf-textarea report-modal__input"
+            maxlength="500"
+            placeholder="例如：虚假刷分、恶意低分、人身攻击…"
+          />
+          <view class="report-modal__actions">
+            <cf-button label="取消" variant="ghost" size="sm" @tap="closeReportRating" />
+            <cf-button
+              :label="reportSubmitting ? '提交中…' : '提交举报'"
+              variant="primary"
+              size="sm"
+              :disabled="reportSubmitting || !reportReason.trim()"
+              @tap="onSubmitReportRating"
+            />
+          </view>
+        </view>
       </view>
     </template>
   </view>
@@ -301,28 +363,27 @@ import EmptyState from '../../components/empty-state/empty-state.vue'
 import { getShopById, isFavorite, upsertCachedShop } from '../../utils/storage.js'
 import { toggleFavoriteSynced } from '../../utils/favorites.js'
 import { fetchShopDetail } from '../../api/shop.js'
+import { cancelVote, submitVote } from '../../api/community.js'
+import { createReport } from '../../api/community-posts.js'
 import {
-  cancelVote,
-  fetchShopReviews,
-  submitShopReview,
-  submitVote
-} from '../../api/community.js'
-import { getDeviceId, getNickname, saveNickname } from '../../utils/device.js'
-import {
-  getCachedReviews,
-  hasMyVoteToday,
-  markMyVoteToday,
-  saveReviewsCache
-} from '../../utils/community.js'
+  deleteShopRating,
+  fetchPlatformRating,
+  fetchRatingSummary,
+  fetchShopRatings,
+  submitShopRating,
+  updateShopRating
+} from '../../api/ratings.js'
+import { getDeviceId } from '../../utils/device.js'
+import { hasMyVoteToday, markMyVoteToday } from '../../utils/community.js'
 import { formatDateTime } from '../../utils/format.js'
-import { hasSession } from '../../utils/session.js'
+import { getCurrentUser, hasSession } from '../../utils/session.js'
 import {
   consumePendingAction,
   getCurrentPageUrl,
   requireLogin
 } from '../../utils/auth-guard.js'
 
-const REVIEW_PAGE_SIZE = 5
+const RATING_PAGE_SIZE = 5
 
 const shopId = ref('')
 const shop = ref(null)
@@ -331,18 +392,27 @@ const loading = ref(false)
 /* ── 投票 ── */
 const voting = ref(false)
 
-/* ── 评价 ── */
+/* ── v0.9.0 评分与评价 ── */
+const halfStarLevels = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1]
 const reviews = ref([])
+const reviewsPage = ref(1)
 const reviewTotal = ref(0)
-const reviewAvg = ref(0)
-const reviewPage = ref(1)
+const ratingAvg = ref(0)
+const ratingCount = ref(0)
+const distribution = ref({})
+const currentUserRating = ref(null)
+const platformRating = reactive({ score: null, count: 0, comment: '', ratings: [] })
 const reviewsLoading = ref(false)
 const reviewsLoadingMore = ref(false)
 const reviewsFailed = ref(false)
-const reviewsOffline = ref(false)
-const reviewsSyncedAt = ref('')
 const submittingReview = ref(false)
-const form = reactive({ rating: 5, nickname: getNickname(), content: '' })
+const loggedIn = ref(hasSession())
+const currentUserId = ref((getCurrentUser() && getCurrentUser().id) || '')
+const form = reactive({ score: 5, review: '' })
+const reportVisible = ref(false)
+const reportRatingId = ref(null)
+const reportReason = ref('')
+const reportSubmitting = ref(false)
 let reviewsInFlight = false
 
 const detailDishes = computed(() => {
@@ -362,24 +432,42 @@ const hasVotedToday = computed(() => {
 })
 /** 评价区头部副标题：加载中 / 失败 / 空态不误显示「还没有评价」 */
 const reviewsHeadSub = computed(() => {
-  if (reviewTotal.value) {
-    return `平均 ${reviewAvg.value.toFixed(1)} 分 · 共 ${reviewTotal.value} 条评价`
+  if (ratingCount.value) {
+    return `平均 ${ratingAvg.value.toFixed(2)} 分 · 共 ${ratingCount.value} 人评分`
   }
-  if (reviewsLoading.value) return '正在加载评价…'
-  if (reviewsFailed.value) return '评价加载失败，请稍后重试'
-  return '还没有评价，来写第一条吧'
+  if (reviewsLoading.value) return '正在加载评分与评价…'
+  if (reviewsFailed.value) return '评分加载失败，请稍后重试'
+  return '还没有学生评分，来写第一条吧'
 })
+
+function distributionPercent(level) {
+  if (!ratingCount.value) return 0
+  const count = Number(distribution.value[String(level)] || 0)
+  return Math.min(100, Math.round((count / ratingCount.value) * 100))
+}
 
 onLoad((options) => {
   shopId.value = options && options.id ? decodeURIComponent(options.id) : ''
   shop.value = getShopById(shopId.value)
   if (!shop.value) loading.value = true
   loadRemote()
-  if (shopId.value) loadReviews()
+  if (shopId.value) {
+    loadRatings()
+    loadPlatformRating()
+  }
 })
 
 onShow(() => {
+  loggedIn.value = hasSession()
+  currentUserId.value = (getCurrentUser() && getCurrentUser().id) || ''
   if (!shopId.value || !hasSession()) return
+  const reportAction = consumePendingAction('report-rating')
+  if (reportAction && reportAction.targetId) {
+    reportRatingId.value = reportAction.targetId
+    reportReason.value = ''
+    reportVisible.value = true
+    return
+  }
   const favorite = consumePendingAction('favorite')
   if (favorite && String(favorite.shopId) === String(shopId.value)) {
     onToggleFavorite()
@@ -392,11 +480,11 @@ onShow(() => {
   }
   const review = consumePendingAction('shop-review')
   if (review) {
-    if (review.rating) form.rating = Number(review.rating) || 5
-    if (review.content) form.content = String(review.content)
-    if (review.nickname !== undefined) form.nickname = String(review.nickname || '')
-    if (form.content) onSubmitReview()
+    if (review.score) form.score = Number(review.score) || 5
+    if (review.review) form.review = String(review.review)
+    if (form.review) onSubmitRating()
   }
+  loadRatings()
 })
 
 /** 详情优先取线上最新数据；失败（离线/超时）回退本地缓存 */
@@ -423,52 +511,37 @@ async function loadRemote() {
   }
 }
 
-/** 评价列表：成功写入缓存；失败回退缓存；无缓存显示失败态 */
-async function loadReviews(isRetry = false) {
+/** 评分汇总（平均分 / 人数 / 星级分布 / 当前用户评分） */
+async function loadRatingSummary() {
+  const summary = await fetchRatingSummary(shopId.value)
+  if (!summary) return
+  ratingAvg.value = Number(summary.averageScore) || 0
+  ratingCount.value = Number(summary.ratingCount) || 0
+  distribution.value = summary.distribution || {}
+  currentUserRating.value = summary.currentUserRating || null
+  if (currentUserRating.value) {
+    form.score = Number(currentUserRating.value.score) || 5
+    form.review = currentUserRating.value.review || ''
+  }
+}
+
+/** 评分与评价列表（公开，仅 status=active） */
+async function loadRatings(isRetry = false) {
   if (!shopId.value || reviewsInFlight) return
   reviewsInFlight = true
   reviewsLoading.value = true
   try {
-    const data = await fetchShopReviews(shopId.value, { page: 1, pageSize: REVIEW_PAGE_SIZE })
+    const [summary, data] = await Promise.all([
+      loadRatingSummary(),
+      fetchShopRatings(shopId.value, { page: 1, pageSize: RATING_PAGE_SIZE })
+    ])
     const list = Array.isArray(data && data.list) ? data.list : []
     reviews.value = list
     reviewTotal.value = Number(data && data.total) || 0
-    reviewAvg.value = Number(data && data.averageRating) || 0
-    reviewPage.value = 1
+    reviewsPage.value = 1
     reviewsFailed.value = false
-    reviewsOffline.value = false
-    const saved = saveReviewsCache(shopId.value, {
-      list,
-      total: reviewTotal.value,
-      averageRating: reviewAvg.value
-    })
-    reviewsSyncedAt.value = saved.syncedAt
-    if (shop.value) {
-      shop.value = {
-        ...shop.value,
-        reviewCount: reviewTotal.value,
-        reviewAvg: reviewAvg.value
-      }
-    }
   } catch (error) {
-    const cached = getCachedReviews(shopId.value)
-    if (cached) {
-      reviews.value = cached.list
-      reviewTotal.value = cached.total
-      reviewAvg.value = cached.averageRating
-      reviewsSyncedAt.value = cached.syncedAt
-      if (cached.list.length) {
-        reviewsOffline.value = true
-        reviewsFailed.value = false
-        uni.showToast({ title: '评价加载失败，已显示缓存', icon: 'none' })
-      } else {
-        reviewsFailed.value = true
-        if (isRetry) uni.showToast({ title: '加载失败，请稍后重试', icon: 'none' })
-      }
-    } else {
-      reviews.value = []
-      reviewTotal.value = 0
-      reviewAvg.value = 0
+    if (!reviews.value.length) {
       reviewsFailed.value = true
       if (isRetry) uni.showToast({ title: '加载失败，请稍后重试', icon: 'none' })
     }
@@ -478,8 +551,25 @@ async function loadReviews(isRetry = false) {
   }
 }
 
+async function loadPlatformRating() {
+  try {
+    const data = await fetchPlatformRating(shopId.value)
+    if (data) {
+      platformRating.score = data.score === null || data.score === undefined ? null : Number(data.score)
+      platformRating.count = Number(data.count || 0)
+      platformRating.comment = data.comment || ''
+      platformRating.ratings = Array.isArray(data.ratings) ? data.ratings : []
+    }
+  } catch (error) {
+    platformRating.score = null
+    platformRating.count = 0
+    platformRating.comment = ''
+    platformRating.ratings = []
+  }
+}
+
 function retryReviews() {
-  loadReviews(true)
+  loadRatings(true)
 }
 
 async function loadMoreReviews() {
@@ -487,14 +577,13 @@ async function loadMoreReviews() {
   if (reviews.value.length >= reviewTotal.value) return
   reviewsLoadingMore.value = true
   try {
-    const nextPage = reviewPage.value + 1
-    const data = await fetchShopReviews(shopId.value, { page: nextPage, pageSize: REVIEW_PAGE_SIZE })
+    const nextPage = reviewsPage.value + 1
+    const data = await fetchShopRatings(shopId.value, { page: nextPage, pageSize: RATING_PAGE_SIZE })
     const chunk = Array.isArray(data && data.list) ? data.list : []
     const seen = new Set(reviews.value.map((item) => item.id))
     reviews.value = reviews.value.concat(chunk.filter((item) => !seen.has(item.id)))
     reviewTotal.value = Number(data && data.total) || reviewTotal.value
-    reviewAvg.value = Number(data && data.averageRating) || reviewAvg.value
-    reviewPage.value = nextPage
+    reviewsPage.value = nextPage
   } catch (error) {
     uni.showToast({ title: '加载更多评价失败', icon: 'none' })
   } finally {
@@ -502,13 +591,59 @@ async function loadMoreReviews() {
   }
 }
 
-function setFormRating(n) {
-  form.rating = n
+function setFormScore(value) {
+  const next = Math.max(1, Math.min(5, Number(value)))
+  form.score = Math.round(next * 2) / 2
 }
 
 function avatarText(name) {
   const text = String(name || '').trim()
-  return text ? text.slice(0, 1) : '匿'
+  return text ? text.slice(0, 1) : '同'
+}
+
+function canReportRating(item) {
+  if (!item) return false
+  if (loggedIn.value && currentUserId.value && item.userId === currentUserId.value) return false
+  return true
+}
+
+function openReportRating(item) {
+  if (!item || !item.id) return
+  if (!hasSession()) {
+    requireLogin({
+      redirect: getCurrentPageUrl(),
+      action: { type: 'report-rating', targetType: 'rating', targetId: item.id }
+    })
+    return
+  }
+  reportRatingId.value = item.id
+  reportReason.value = ''
+  reportVisible.value = true
+}
+
+function closeReportRating() {
+  reportVisible.value = false
+  reportReason.value = ''
+}
+
+async function onSubmitReportRating() {
+  if (reportSubmitting.value) return
+  const reason = String(reportReason.value || '').trim()
+  if (!reason) {
+    uni.showToast({ title: '请填写举报原因', icon: 'none' })
+    return
+  }
+  if (!reportRatingId.value) return
+  reportSubmitting.value = true
+  try {
+    await createReport({ targetType: 'rating', targetId: reportRatingId.value, reason })
+    closeReportRating()
+    uni.showToast({ title: '举报已提交，等待管理员处理', icon: 'none' })
+  } catch (error) {
+    uni.showToast({ title: (error && error.message) || '举报失败，请稍后重试', icon: 'none' })
+  } finally {
+    reportSubmitting.value = false
+  }
 }
 
 function formatReviewTime(value) {
@@ -519,58 +654,71 @@ function formatReviewTime(value) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-async function onSubmitReview() {
+async function onSubmitRating() {
   if (submittingReview.value || !shopId.value) return
   if (!hasSession()) {
     requireLogin({
       redirect: getCurrentPageUrl(),
       action: {
         type: 'shop-review',
-        rating: form.rating,
-        content: form.content,
-        nickname: form.nickname
+        score: form.score,
+        review: form.review
       }
     })
     return
   }
-  const rating = Number(form.rating)
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-    uni.showToast({ title: '请先选择评分', icon: 'none' })
+  const score = Number(form.score)
+  if (!Number.isFinite(score) || score < 1 || score > 5 || Math.abs(score * 2 - Math.round(score * 2)) > 1e-9) {
+    uni.showToast({ title: '评分范围 1–5，仅支持 0.5 半星', icon: 'none' })
     return
   }
-  const content = String(form.content || '').trim()
-  if (!content) {
-    uni.showToast({ title: '请填写评价内容', icon: 'none' })
-    return
-  }
-  if (content.length > 300) {
-    uni.showToast({ title: '评价内容最多 300 个字', icon: 'none' })
-    return
-  }
-  const nickname = String(form.nickname || '').trim()
-  if (nickname.length > 20) {
-    uni.showToast({ title: '昵称最多 20 个字', icon: 'none' })
+  const review = String(form.review || '').trim()
+  if (review.length > 1000) {
+    uni.showToast({ title: '评价内容最多 1000 个字', icon: 'none' })
     return
   }
   submittingReview.value = true
   try {
-    await submitShopReview(shopId.value, {
-      deviceId: getDeviceId(),
-      nickname,
-      rating,
-      content
-    })
-    saveNickname(nickname)
-    form.content = ''
-    uni.showToast({ title: '评价已提交', icon: 'none' })
-    reviewsOffline.value = false
-    await loadReviews(true)
+    const payload = { score, review }
+    if (currentUserRating.value && currentUserRating.value.id) {
+      await updateShopRating(shopId.value, payload)
+      uni.showToast({ title: '评分已更新', icon: 'none' })
+    } else {
+      await submitShopRating(shopId.value, payload)
+      uni.showToast({ title: '评分已提交', icon: 'none' })
+    }
+    await loadRatings(true)
   } catch (error) {
-    const msg = (error && error.message) || '评价提交失败，请稍后重试'
+    const msg = (error && error.message) || '评分提交失败，请稍后重试'
     uni.showToast({ title: msg, icon: 'none' })
   } finally {
     submittingReview.value = false
   }
+}
+
+function onDeleteRating() {
+  if (submittingReview.value || !shopId.value) return
+  uni.showModal({
+    title: '删除我的评分',
+    content: '删除后平均分与星级分布会重新计算，确定删除吗？',
+    confirmText: '确认删除',
+    success: async (res) => {
+      if (!res.confirm) return
+      submittingReview.value = true
+      try {
+        await deleteShopRating(shopId.value)
+        form.review = ''
+        currentUserRating.value = null
+        uni.showToast({ title: '评分已删除', icon: 'none' })
+        await loadRatings(true)
+      } catch (error) {
+        const msg = (error && error.message) || '删除失败，请稍后重试'
+        uni.showToast({ title: msg, icon: 'none' })
+      } finally {
+        submittingReview.value = false
+      }
+    }
+  })
 }
 
 /** 更新本地缓存中的店铺并保留当前投票状态 */
@@ -666,6 +814,12 @@ async function onToggleFavorite() {
 
 function goHome() {
   uni.reLaunch({ url: '/pages/index/index' })
+}
+
+function goShopClaim() {
+  uni.navigateTo({
+    url: `/pages/shop-claims/index?shopId=${encodeURIComponent(String(shopId.value))}`
+  })
 }
 </script>
 
@@ -893,6 +1047,30 @@ function goHome() {
 }
 
 /* ── 行动区 ─────────────────────────────────────────────── */
+.detail-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border: 1px solid #bfdbfe;
+  border-radius: 12rpx;
+  background: #eff6ff;
+  font-size: 12px;
+  color: #2563eb;
+}
+
+.detail-claim-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 6px 0;
+  font-size: 13px;
+  color: #2563eb;
+}
+
 .detail-actions {
   display: flex;
   flex-direction: column;
@@ -1054,6 +1232,158 @@ function goHome() {
   }
 }
 
+.review-form {
+  &__hint {
+    display: block;
+    margin-top: -2px;
+    font-size: 11px;
+    color: var(--cf-ink-3);
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__login-tip {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--cf-ink-3);
+  }
+}
+
+.rating-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  border-radius: $cf-radius-inner-sm;
+  background: var(--cf-surface);
+  border: 1px solid var(--cf-hairline);
+
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__value {
+    font-size: 34px;
+    line-height: 1.1;
+    color: var(--cf-clay);
+  }
+
+  &__label {
+    font-size: 12px;
+    color: var(--cf-ink-3);
+  }
+
+  &__platform {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--cf-hairline);
+  }
+
+  &__platform-label {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--cf-ink-3);
+  }
+
+  &__platform-value {
+    font-size: 14px;
+    color: var(--cf-olive);
+  }
+
+  &__platform-empty,
+  &__platform-comment {
+    font-size: 12px;
+    color: var(--cf-ink-3);
+    line-height: 1.6;
+  }
+
+  @media (min-width: 768px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: center;
+  }
+}
+
+.rating-distribution {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  &__row {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 28px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__level,
+  &__count {
+    font-size: 11px;
+    color: var(--cf-ink-3);
+  }
+
+  &__count {
+    text-align: right;
+  }
+
+  &__track {
+    height: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--cf-paper-deep);
+  }
+
+  &__bar {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--cf-amber);
+    transition: width 0.2s ease;
+  }
+}
+
+.star-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+
+  &__left,
+  &__right {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    z-index: 2;
+  }
+
+  &__left {
+    left: 0;
+  }
+
+  &__right {
+    right: 0;
+  }
+}
+
+.review-item {
+  &__score {
+    font-size: 11px;
+    color: var(--cf-amber);
+  }
+}
+
 .star-btn {
   display: inline-flex;
   align-items: center;
@@ -1177,6 +1507,65 @@ function goHome() {
     color: var(--cf-ink-2);
     white-space: pre-wrap;
     word-break: break-word;
+  }
+
+  &__report {
+    margin-left: auto;
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--cf-ink-3);
+    padding: 4px 6px;
+
+    &:active {
+      color: var(--cf-clay);
+    }
+  }
+}
+
+.report-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(17, 24, 39, 0.45);
+
+  &__panel {
+    width: 100%;
+    max-width: 440px;
+    padding: 20px;
+    border: 1px solid var(--cf-hairline);
+    border-radius: $cf-radius-inner-sm;
+    background: var(--cf-surface);
+    box-shadow: 0 8px 24px rgba(17, 24, 39, 0.14);
+  }
+
+  &__title {
+    display: block;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--cf-ink);
+  }
+
+  &__hint {
+    display: block;
+    margin-top: 6px;
+    margin-bottom: 12px;
+    font-size: 12px;
+    color: var(--cf-ink-3);
+  }
+
+  &__input {
+    min-height: 110px;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 14px;
   }
 }
 

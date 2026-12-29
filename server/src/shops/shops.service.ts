@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -14,6 +15,7 @@ import { CommunityService, ShopInteractionStats } from '../community/community.s
 import { ProfilesService } from '../profiles/profiles.service';
 import { RankingItem } from '../rankings/entities/ranking-item.entity';
 import { CreateShopDto } from './dto/create-shop.dto';
+import { MerchantUpdateShopDto } from './dto/merchant-update-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
 import { Dish } from './entities/dish.entity';
 import { ShopReview } from './entities/shop-review.entity';
@@ -106,9 +108,10 @@ export class ShopsService {
     qb.skip((page - 1) * pageSize).take(pageSize);
     const [shops, total] = await qb.getManyAndCount();
     const shopIds = shops.map((s) => s.id);
-    const [dishMap, statsMap] = await Promise.all([
+    const [dishMap, statsMap, verifiedIds] = await Promise.all([
       this.loadDishes(shopIds),
       this.communityService.getShopStatsMap(shopIds),
+      this.loadVerifiedShopIds(shopIds),
     ]);
 
     return {
@@ -118,6 +121,7 @@ export class ShopsService {
           dishMap.get(shop.id) || [],
           !options.onlyPublished,
           statsMap.get(shop.id),
+          verifiedIds.has(shop.id),
         ),
       ),
       total,
@@ -145,17 +149,43 @@ export class ShopsService {
       typeof deviceId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(deviceId)
         ? deviceId
         : undefined;
-    const [dishes, statsMap] = await Promise.all([
+    const [dishes, statsMap, verifiedIds] = await Promise.all([
       this.loadDishes([id]),
       this.communityService.getShopStatsMap([id]),
+      this.loadVerifiedShopIds([id]),
+    ]);
+    // v0.9.0：浏览量用于人气榜计算（仅增量，不覆盖店铺其他字段）
+    await this.dataSource.query(`UPDATE shops SET view_count = view_count + 1 WHERE id = $1`, [id]);
+    const [ratingSummaryRows, platformRatingRows] = await Promise.all([
+      this.dataSource.query(
+        `SELECT COUNT(*)::int AS count, COALESCE(ROUND(AVG(score)::numeric, 2), 0) AS avg
+         FROM shop_ratings WHERE shop_id = $1 AND status = 'active'`,
+        [id],
+      ),
+      this.dataSource.query(
+        `SELECT COUNT(*)::int AS count, COALESCE(ROUND(AVG(score)::numeric, 2), 0) AS avg
+         FROM admin_shop_ratings WHERE shop_id = $1`,
+        [id],
+      ),
     ]);
     const extra: Record<string, any> = {};
     if (validDevice) {
       const voteStats = await this.communityService.getVoteStats(id, validDevice);
       extra.hasVotedToday = voteStats.hasVotedToday;
     }
+    const ratingCount = Number(ratingSummaryRows[0]?.count || 0);
+    const platformCount = Number(platformRatingRows[0]?.count || 0);
     return {
-      ...this.serialize(shop, dishes.get(id) || [], false, statsMap.get(id)),
+      ...this.serialize(shop, dishes.get(id) || [], false, statsMap.get(id), verifiedIds.has(id)),
+      viewCount: Number((shop as any).viewCount || 0) + 1,
+      ratingSummary: {
+        averageScore: ratingCount ? Number(ratingSummaryRows[0].avg) : 0,
+        ratingCount,
+      },
+      platformRating: {
+        score: platformCount ? Number(platformRatingRows[0].avg) : null,
+        count: platformCount,
+      },
       ...extra,
     };
   }
@@ -183,12 +213,13 @@ export class ShopsService {
       .map((id) => map.get(id))
       .filter((shop): shop is Shop => Boolean(shop));
     const shopIds = ordered.map((shop) => shop.id);
-    const [dishMap, statsMap] = await Promise.all([
+    const [dishMap, statsMap, verifiedIds] = await Promise.all([
       this.loadDishes(shopIds),
       this.communityService.getShopStatsMap(shopIds),
+      this.loadVerifiedShopIds(shopIds),
     ]);
     return ordered.map((shop) =>
-      this.serialize(shop, dishMap.get(shop.id) || [], false, statsMap.get(shop.id)),
+      this.serialize(shop, dishMap.get(shop.id) || [], false, statsMap.get(shop.id), verifiedIds.has(shop.id)),
     );
   }
 
@@ -641,19 +672,20 @@ export class ShopsService {
       relations: ['category', 'reviewedByProfile', 'submitter'],
     });
     if (!shop) throw new NotFoundException('店铺不存在');
-    const [dishes, statsMap, history] = await Promise.all([
+    const [dishes, statsMap, history, verifiedIds] = await Promise.all([
       this.loadDishes([id]),
       this.communityService.getShopStatsMap([id]),
       this.shopReviewRepository.find({
         where: { shopId: id },
         order: { createdAt: 'DESC', id: 'DESC' },
       }),
+      this.loadVerifiedShopIds([id]),
     ]);
     const reviewerIds = history
       .map((item) => item.reviewerId)
       .filter((item): item is string => Boolean(item));
     const profileMap = await this.profilesService.findByIds(reviewerIds);
-    const base = this.serialize(shop, dishes.get(id) || [], true, statsMap.get(id));
+    const base = this.serialize(shop, dishes.get(id) || [], true, statsMap.get(id), verifiedIds.has(id));
     return {
       ...base,
       reviewHistory: history.map((item) => ({
@@ -688,11 +720,67 @@ export class ShopsService {
     return map;
   }
 
+  /** 已认证商家：存在 approved 认领记录的店铺 ID 集合 */
+  private async loadVerifiedShopIds(shopIds: number[]): Promise<Set<number>> {
+    const ids = Array.from(new Set(shopIds.filter((id) => Number.isInteger(id) && id > 0)));
+    if (!ids.length) return new Set();
+    const rows = await this.dataSource.query(
+      `SELECT DISTINCT shop_id AS "shopId" FROM shop_claims
+       WHERE status = 'approved' AND shop_id = ANY($1::int[])`,
+      [ids],
+    );
+    return new Set(rows.map((row: any) => Number(row.shopId)));
+  }
+
+  /** 已认证商家维护店铺基础信息：不修改公开状态、分类与审核字段 */
+  async updateByMerchant(userId: string, shopId: number, dto: MerchantUpdateShopDto) {
+    const shop = await this.shopRepository.findOne({ where: { id: shopId } });
+    if (!shop) throw new NotFoundException('店铺不存在');
+    const claims = await this.dataSource.query(
+      `SELECT id FROM shop_claims
+       WHERE shop_id = $1 AND applicant_id = $2 AND status = 'approved' LIMIT 1`,
+      [shopId, userId],
+    );
+    if (!claims.length) throw new ForbiddenException('仅该店铺已认证商家可以维护店铺信息');
+
+    await this.dataSource.transaction(async (manager) => {
+      const patch: Record<string, any> = {
+        name: dto.name ?? shop.name,
+        location: dto.location ?? shop.location,
+        price: dto.price ?? shop.price,
+        rating: dto.rating ?? shop.rating,
+        businessHours: dto.businessHours ?? shop.businessHours,
+        tags: dto.tags ?? shop.tags,
+        description: dto.description ?? shop.description,
+        imageUrl: dto.imageUrl ?? shop.imageUrl,
+      };
+      await manager.update(Shop, shopId, patch);
+      if (dto.dishes !== undefined) {
+        await manager.delete(Dish, { shopId });
+        if (dto.dishes.length) {
+          const dishes = dto.dishes.map((d, index) =>
+            manager.create(Dish, {
+              shopId,
+              name: d.name,
+              price: d.price ?? 0,
+              description: d.description ?? '',
+              sort: d.sort ?? index,
+            }),
+          );
+          await manager.save(Dish, dishes);
+        }
+      }
+    });
+    // 商家不能直接修改公开状态：更新前后 status 保持数据库原值，由管理员控制
+    return this.findOnePublic(shopId).catch(() => this.loadAdminShop(shopId));
+  }
+
   private serialize(
     shop: Shop,
     dishes: Dish[],
     includeReview = false,
     stats?: ShopInteractionStats,
+    isVerifiedMerchant = false,
   ) {
     const base: Record<string, any> = {
       id: shop.id,
@@ -709,6 +797,8 @@ export class ShopsService {
       description: shop.description,
       imageUrl: shop.imageUrl,
       status: shop.status,
+      isVerifiedMerchant,
+      viewCount: Number((shop as any).viewCount || 0),
       dishes: dishes.map((d) => ({
         id: d.id,
         name: d.name,

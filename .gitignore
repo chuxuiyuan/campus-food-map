@@ -27,3 +27,6 @@ release/
 # HBuilderX 本地缓存与临时软链（不提交）
 app/HBuilder X/
 app/static
+
+# 数据库迁移前备份（包含生产数据，禁止提交）
+server/backups/

@@ -10,11 +10,13 @@ import {
 } from 'class-validator';
 
 export class CreateReportDto {
-  @ApiProperty({ example: 'post', description: '举报对象类型：post / comment' })
-  @IsIn(['post', 'comment'], { message: '举报类型只能是 post 或 comment' })
-  targetType: 'post' | 'comment';
+  @ApiProperty({ example: 'post', description: '举报对象类型：post / comment / message / rating' })
+  @IsIn(['post', 'comment', 'message', 'rating'], {
+    message: '举报类型只能是 post、comment、message 或 rating',
+  })
+  targetType: 'post' | 'comment' | 'message' | 'rating';
 
-  @ApiProperty({ example: 1, description: '被举报的帖子 / 评论 ID' })
+  @ApiProperty({ example: 1, description: '被举报的帖子 / 评论 / 私信 / 评分 ID' })
   @Type(() => Number)
   @IsInt({ message: '举报对象 ID 必须为整数' })
   @Min(1, { message: '举报对象 ID 不正确' })

@@ -8,7 +8,7 @@
           </span>
           <span class="login-brand__text">
             <strong>校园食集</strong>
-            <small>CAMPUS EATS · ADMIN CONSOLE · v0.7.0</small>
+            <small>CAMPUS EATS · ADMIN CONSOLE · v0.9.0</small>
           </span>
         </div>
 

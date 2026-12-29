@@ -1,8 +1,8 @@
 {
   "name": "campus-food-map-app",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "private": true,
-  "description": "校园食集（Campus Eats）UniApp 用户端 · v0.7.0（原生 UniApp + REST API + 本地缓存 + 校园榜单 + 登录优先 + 社区帖子 / 评论 / 投票 / 举报）",
+  "description": "校园食集（Campus Eats）UniApp 用户端 · v0.9.0（原生 UniApp + REST API + 本地缓存 + 自动榜单 + 半星评分与平台测评 + 社区 / 私信 / 关注 / 通知 / 个人主页 / 商家认领）",
   "scripts": {
     "dev:h5": "uni -p h5",
     "build:h5": "uni build -p h5",

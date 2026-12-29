@@ -71,6 +71,26 @@
           </view>
 
           <view class="ce-field">
+            <text class="ce-field__label">图片（可选，最多 9 张）</text>
+            <view class="post-images">
+              <view v-for="(img, idx) in images" :key="idx" class="post-images__item">
+                <image class="post-images__img" :src="resolveImageUrl(img)" mode="aspectFill" />
+                <view class="post-images__remove" @click="removeImage(idx)">
+                  <cf-icon name="close" :size="12" color="#FFFFFF" />
+                </view>
+              </view>
+              <view
+                v-if="images.length < 9"
+                class="post-images__add"
+                @click="chooseImages"
+              >
+                <cf-icon name="plus" :size="20" color="#6B7280" />
+                <text class="post-images__add-text">{{ uploading ? '上传中…' : '添加图片' }}</text>
+              </view>
+            </view>
+          </view>
+
+          <view class="ce-field">
             <text class="ce-field__label">关联店铺（可选）</text>
             <picker
               mode="selector"
@@ -166,8 +186,9 @@ import {
 } from '../../api/community-posts.js'
 import { getSession, hasSession } from '../../utils/session.js'
 import { refreshUserProfile } from '../../utils/auth.js'
-import { getShops } from '../../utils/storage.js'
+import { getShops, resolveImageUrl } from '../../utils/storage.js'
 import { getCurrentPageUrl, requireLogin } from '../../utils/auth-guard.js'
+import { uploadCoverImage } from '../../api/submit.js'
 import {
   POST_CATEGORIES,
   getPostCategory,
@@ -175,9 +196,14 @@ import {
   setPostCategory
 } from './community-store.js'
 
+const CATEGORY_TO_CODE = { 美食分享: 'food', 店铺讨论: 'shop', 求助: 'help' }
+const CODE_TO_CATEGORY = { food: '美食分享', shop: '店铺讨论', help: '求助' }
+
 const postId = ref('')
 const loadingPost = ref(false)
 const submitting = ref(false)
+const uploading = ref(false)
+const images = ref([])
 const errors = reactive({})
 const form = reactive({ title: '', content: '', category: POST_CATEGORIES[0] })
 const currentNickname = ref(String(getSession()?.user?.nickname || '').trim())
@@ -218,8 +244,11 @@ onLoad(async (options) => {
       const data = await fetchPostDetail(postId.value)
       form.title = data.title || ''
       form.content = data.content || ''
+      images.value = Array.isArray(data.images) ? data.images.slice(0, 9) : []
       const stored = getPostCategory(data.id)
-      const category = POST_CATEGORIES.includes(stored) ? stored : inferPostCategory(data)
+      const category =
+        CODE_TO_CATEGORY[data.category] ||
+        (POST_CATEGORIES.includes(stored) ? stored : inferPostCategory(data))
       form.category = POST_CATEGORIES.includes(category) ? category : POST_CATEGORIES[0]
       if (data.shopId) {
         const idx = shops.value.findIndex((item) => Number(item.id) === Number(data.shopId))
@@ -260,6 +289,42 @@ function goProfile() {
 function onShopChange(event) {
   const value = Number(event.detail.value) || 0
   shopIndex.value = value
+}
+
+async function chooseImages() {
+  if (uploading.value || images.value.length >= 9) return
+  let picked
+  try {
+    picked = await new Promise((resolve, reject) => {
+      uni.chooseImage({
+        count: 9 - images.value.length,
+        sizeType: ['compressed'],
+        success: resolve,
+        fail: reject
+      })
+    })
+  } catch (e) {
+    return
+  }
+  const paths = (picked && picked.tempFilePaths) || []
+  if (!paths.length) return
+  uploading.value = true
+  try {
+    for (const path of paths) {
+      if (images.value.length >= 9) break
+      const saved = await uploadCoverImage(path)
+      if (saved && saved.url) images.value.push(saved.url)
+    }
+    uni.showToast({ title: '图片已上传', icon: 'none' })
+  } catch (error) {
+    uni.showToast({ title: (error && error.message) || '图片上传失败', icon: 'none' })
+  } finally {
+    uploading.value = false
+  }
+}
+
+function removeImage(index) {
+  images.value.splice(index, 1)
 }
 
 function addOption() {
@@ -308,10 +373,12 @@ async function onSubmit() {
   }
   submitting.value = true
   try {
-    // 昵称由后端按当前登录账号的 profiles.nickname 生成，这里只提交标题 / 正文 / 店铺
+    // 昵称由后端按当前登录账号的 profiles.nickname 生成；这里不提交 author_name，也不提交 sender_id
     const payload = {
       title: String(form.title).trim(),
-      content: String(form.content).trim()
+      content: String(form.content).trim(),
+      category: CATEGORY_TO_CODE[form.category] || 'food',
+      images: images.value.slice(0, 9)
     }
     const chosen = shopIndex.value > 0 ? shops.value[shopIndex.value - 1] : null
     const shopId = chosen ? Number(chosen.id) : null
@@ -476,6 +543,56 @@ function goBack() {
 
 .edit-content {
   min-height: 170px;
+}
+
+.post-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+
+  &__item {
+    position: relative;
+    width: 92px;
+    height: 92px;
+  }
+
+  &__img {
+    width: 100%;
+    height: 100%;
+    border-radius: $ce-radius-sm;
+    background: #f3f4f6;
+  }
+
+  &__remove {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: rgba(17, 24, 39, 0.62);
+  }
+
+  &__add {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 92px;
+    height: 92px;
+    border: 1px dashed $ce-border;
+    border-radius: $ce-radius-sm;
+    background: #f9fafb;
+  }
+
+  &__add-text {
+    font-size: 12px;
+    color: $ce-text-2;
+  }
 }
 
 .edit-counter {

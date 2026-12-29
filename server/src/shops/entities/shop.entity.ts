@@ -89,6 +89,9 @@ export class Shop {
   @Column({ name: 'submitted_by', type: 'uuid', nullable: true })
   submittedBy: string | null;
 
+  @Column({ name: 'view_count', type: 'int', default: 0 })
+  viewCount: number;
+
   @ManyToOne(() => Profile, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'submitted_by' })
   submitter?: Profile | null;

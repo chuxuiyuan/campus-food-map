@@ -25,6 +25,7 @@
           <h1 class="detail-title">
             {{ detail.title }}
             <span class="status-tag" :class="`status-tag--${detail.status}`">{{ rankingStatusLabel(detail.status) }}</span>
+            <span class="status-tag status-tag--published">{{ rankingTypeLabel(detail.type) }}</span>
           </h1>
           <p>{{ detail.description || '暂无榜单简介' }}</p>
         </div>
@@ -60,16 +61,24 @@
           <div class="panel__inner">
             <div class="info-grid">
               <div>
-                <span>排序值</span>
-                <strong class="num">{{ detail.sort }}</strong>
+                <span>类型</span>
+                <strong>{{ rankingTypeLabel(detail.type) }}</strong>
               </div>
               <div>
                 <span>店铺数量</span>
                 <strong class="num">{{ detail.itemCount }} 家</strong>
               </div>
               <div>
-                <span>创建时间</span>
-                <strong class="num">{{ formatTime(detail.createdAt) }}</strong>
+                <span>数量上限</span>
+                <strong class="num">{{ detail.ruleConfig?.limit ?? 10 }}</strong>
+              </div>
+              <div>
+                <span>最少评分人数</span>
+                <strong class="num">{{ detail.ruleConfig?.minRatingCount ?? 0 }}</strong>
+              </div>
+              <div>
+                <span>排序值</span>
+                <strong class="num">{{ detail.sort }}</strong>
               </div>
               <div>
                 <span>更新时间</span>
@@ -77,6 +86,9 @@
               </div>
             </div>
             <p class="info-desc">{{ detail.description || '暂无榜单简介' }}</p>
+            <p v-if="detail.calculationNote" class="info-desc">
+              <strong>公开计算方式：</strong>{{ detail.calculationNote }}
+            </p>
             <p v-if="detail.status === 'published' && invalidItems.length" class="info-warning">
               <AppIcon name="info" :size="14" />
               <span>当前有 {{ invalidItems.length }} 个店铺未通过审核或已下架，用户端榜单详情不会展示这些店铺；重新发布或调整后才能全部展示。</span>
@@ -89,11 +101,15 @@
         <div class="panel__inner">
           <div class="items-head">
             <div>
-              <span class="eyebrow">SHOPS IN RANKING</span>
-              <h2>榜单店铺（{{ detail.items.length }}）</h2>
-              <p class="items-head__hint">仅可选择已通过审核（published）的店铺；按顺序展示，支持上移 / 下移调整顺序。</p>
+              <span class="eyebrow">{{ isAuto ? 'AUTO RANKING PREVIEW' : 'SHOPS IN RANKING' }}</span>
+              <h2>{{ isAuto ? '自动榜单预览' : '榜单店铺' }}（{{ detail.items.length }}）</h2>
+              <p class="items-head__hint">
+                {{ isAuto
+                  ? '排名由后端按榜单规则实时计算，仅展示 status=published 的店铺，管理员不能手动指定第一名；评分或店铺状态变化后自动更新。'
+                  : '仅可选择已通过审核（published）的店铺；按顺序展示，支持上移 / 下移调整顺序。' }}
+              </p>
             </div>
-            <CfButton label="添加店铺" icon="plus" variant="primary" @click="openAddShop" />
+            <CfButton v-if="!isAuto" label="添加店铺" icon="plus" variant="primary" @click="openAddShop" />
           </div>
 
           <div class="panel-body">
@@ -104,11 +120,12 @@
               :header-cell-style="{ padding: '10px 0' }"
               :cell-style="{ padding: '12px 0' }"
             >
-              <el-table-column label="顺序" width="78">
+              <el-table-column label="排名" width="78">
                 <template #default="{ row, $index }">
                   <div class="order-cell">
-                    <span class="order-cell__no num">{{ String($index + 1).padStart(2, '0') }}</span>
-                    <small class="num">sort {{ row.sort }}</small>
+                    <span class="order-cell__no num">{{ String(row.rank ?? $index + 1).padStart(2, '0') }}</span>
+                    <small v-if="isAuto" class="num">score {{ row.score }}</small>
+                    <small v-else class="num">sort {{ row.sort }}</small>
                   </div>
                 </template>
               </el-table-column>
@@ -145,7 +162,7 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="操作" width="244" fixed="right">
+              <el-table-column v-if="!isAuto" label="操作" width="244" fixed="right">
                 <template #default="{ row, $index }">
                   <div class="row-actions row-actions--review">
                     <button type="button" class="act" :disabled="sorting || $index === 0" @click="moveItem($index, -1)">上移</button>
@@ -179,6 +196,35 @@
         </el-form-item>
         <el-form-item label="榜单简介（可选）">
           <el-input v-model="editForm.description" type="textarea" :rows="3" maxlength="2000" show-word-limit />
+        </el-form-item>
+        <el-form-item label="榜单类型">
+          <el-select v-model="editForm.type" style="width: 100%" :disabled="editForm.type === 'manual'">
+            <el-option label="高分榜" value="high_score" />
+            <el-option label="人气榜" value="popular" />
+            <el-option label="好评榜" value="recent_good" />
+            <el-option label="编辑推荐榜" value="editor_pick" />
+            <el-option v-if="editForm.type === 'manual'" label="历史手工榜单" value="manual" />
+          </el-select>
+        </el-form-item>
+        <div class="rule-grid">
+          <el-form-item label="限定分类 ID（可选）">
+            <el-input-number v-model="editForm.categoryId" :min="1" :max="99999" controls-position="right" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="榜单数量">
+            <el-input-number v-model="editForm.limit" :min="1" :max="50" controls-position="right" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="最少评分人数">
+            <el-input-number v-model="editForm.minRatingCount" :min="0" :max="10000" controls-position="right" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="时间范围（天）">
+            <el-input-number v-model="editForm.timeRangeDays" :min="1" :max="3650" controls-position="right" style="width: 100%" />
+          </el-form-item>
+        </div>
+        <el-form-item v-if="editForm.type === 'high_score'" label="综合分计入平台测评">
+          <el-switch v-model="editForm.includeAdminRating" active-text="计入" inactive-text="仅学生评分" />
+        </el-form-item>
+        <el-form-item label="公开计算方式说明">
+          <el-input v-model="editForm.calculationNote" type="textarea" :rows="2" maxlength="500" show-word-limit />
         </el-form-item>
         <el-form-item label="排序值（越大越靠前）">
           <el-input-number v-model="editForm.sort" :min="0" :max="9999" :step="1" controls-position="right" style="width: 100%" />
@@ -324,10 +370,11 @@ import {
   deleteRanking,
   deleteRankingItem,
   getRanking,
+  offlineRanking as offlineRankingApi,
+  publishRanking,
   updateRanking,
   updateRankingItem,
-  updateRankingItemsSort,
-  updateRankingStatus
+  updateRankingItemsSort
 } from '../api/rankings.js'
 
 const route = useRoute()
@@ -346,7 +393,19 @@ const editSaving = ref(false)
 const editUploading = ref(false)
 const editFormRef = ref()
 const editFileInputRef = ref()
-const editForm = reactive({ title: '', description: '', coverImage: '', sort: 0 })
+const editForm = reactive({
+  title: '',
+  description: '',
+  coverImage: '',
+  sort: 0,
+  type: 'high_score',
+  categoryId: null,
+  minRatingCount: 1,
+  limit: 10,
+  timeRangeDays: 30,
+  includeAdminRating: false,
+  calculationNote: ''
+})
 const editRules = { title: [{ required: true, message: '请输入榜单标题', trigger: 'blur' }] }
 
 const addVisible = ref(false)
@@ -361,6 +420,7 @@ const reasonText = ref('')
 const publishVisible = ref(false)
 const publishing = ref(false)
 
+const isAuto = computed(() => Boolean(detail.value?.isAuto ?? (detail.value?.type && detail.value.type !== 'manual')))
 const selectedShop = computed(() =>
   publishedShops.value.find((shop) => shop.id === addForm.shopId) || null
 )
@@ -370,6 +430,16 @@ const invalidItems = computed(() =>
 
 function rankingStatusLabel(status) {
   return { draft: '草稿', published: '已发布', offline: '已下线' }[status] || status
+}
+
+function rankingTypeLabel(type) {
+  return {
+    high_score: '高分榜',
+    popular: '人气榜',
+    recent_good: '好评榜',
+    editor_pick: '编辑推荐榜',
+    manual: '历史手工榜'
+  }[type] || '高分榜'
 }
 
 function shopStatusLabel(status) {
@@ -396,11 +466,19 @@ async function load() {
 
 function openEdit() {
   if (!detail.value) return
+  const cfg = detail.value.ruleConfig || {}
   Object.assign(editForm, {
     title: detail.value.title || '',
     description: detail.value.description || '',
     coverImage: detail.value.coverImage || '',
-    sort: Number(detail.value.sort) || 0
+    sort: Number(detail.value.sort) || 0,
+    type: detail.value.type || 'high_score',
+    categoryId: cfg.categoryId ?? null,
+    minRatingCount: cfg.minRatingCount ?? 1,
+    limit: cfg.limit ?? 10,
+    timeRangeDays: cfg.timeRangeDays ?? 30,
+    includeAdminRating: Boolean(cfg.includeAdminRating),
+    calculationNote: detail.value.calculationNote || ''
   })
   editVisible.value = true
 }
@@ -439,14 +517,25 @@ async function submitEdit() {
     ElMessage.error('封面图片地址需以 https://、http:// 或 /uploads/ 开头')
     return
   }
+  const payload = {
+    title: editForm.title.trim(),
+    description: editForm.description.trim(),
+    coverImage: cover,
+    sort: Number(editForm.sort) || 0,
+    type: editForm.type,
+    ruleConfig: {
+      minRatingCount: Number(editForm.minRatingCount) || 0,
+      limit: Number(editForm.limit) || 10,
+      timeRangeDays: Number(editForm.timeRangeDays) || 30,
+      includeAdminRating: editForm.type === 'editor_pick' ? true : Boolean(editForm.includeAdminRating),
+      calculationNote: editForm.calculationNote.trim()
+    },
+    calculationNote: editForm.calculationNote.trim()
+  }
+  if (editForm.categoryId) payload.ruleConfig.categoryId = Number(editForm.categoryId)
   editSaving.value = true
   try {
-    detail.value = await updateRanking(id, {
-      title: editForm.title.trim(),
-      description: editForm.description.trim(),
-      coverImage: cover,
-      sort: Number(editForm.sort) || 0
-    })
+    detail.value = await updateRanking(id, payload)
     ElMessage.success('榜单信息已更新')
     editVisible.value = false
   } catch {
@@ -583,7 +672,7 @@ async function confirmPublish() {
   if (publishing.value) return
   publishing.value = true
   try {
-    detail.value = await updateRankingStatus(id, 'published')
+    detail.value = await publishRanking(id)
     ElMessage.success('榜单已发布，用户端立即可见')
     publishVisible.value = false
   } catch {
@@ -606,7 +695,7 @@ async function offlineRanking() {
     return
   }
   try {
-    detail.value = await updateRankingStatus(id, 'offline')
+    detail.value = await offlineRankingApi(id)
     ElMessage.success('榜单已下线')
   } catch {
     // 拦截器已提示
@@ -706,9 +795,15 @@ onMounted(load)
   object-fit: cover;
 }
 
+.rule-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
 .info-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 

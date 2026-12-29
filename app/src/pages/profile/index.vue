@@ -131,6 +131,52 @@
             <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
           </view>
 
+          <view class="action-row" @click="goMyHomepage">
+            <view class="action-row__icon">
+              <cf-icon name="user" :size="18" color="var(--cf-ink-2)" />
+            </view>
+            <view class="action-row__text">
+              <text class="action-row__label">我的主页</text>
+              <text class="action-row__desc">查看公开个人主页、关注数与粉丝数</text>
+            </view>
+            <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+          </view>
+
+          <view class="action-row" @click="goMessages">
+            <view class="action-row__icon">
+              <cf-icon name="chat" :size="18" color="var(--cf-ink-2)" />
+            </view>
+            <view class="action-row__text">
+              <text class="action-row__label">我的私信</text>
+              <text class="action-row__desc">查看自己参与的会话与历史文本消息</text>
+            </view>
+            <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+          </view>
+
+          <view class="action-row" @click="goNotifications">
+            <view class="action-row__icon">
+              <cf-icon name="bell" :size="18" color="var(--cf-ink-2)" />
+            </view>
+            <view class="action-row__text">
+              <text class="action-row__label">站内通知</text>
+              <text class="action-row__desc">
+                {{ unreadCount > 0 ? `有 ${unreadCount} 条未读通知` : '关注新帖与商家认领审核结果通知' }}
+              </text>
+            </view>
+            <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+          </view>
+
+          <view class="action-row" @click="goShopClaims">
+            <view class="action-row__icon">
+              <cf-icon name="shop" :size="18" color="var(--cf-ink-2)" />
+            </view>
+            <view class="action-row__text">
+              <text class="action-row__label">商家认领</text>
+              <text class="action-row__desc">申请认领店铺，已认证商家可维护店铺基础信息</text>
+            </view>
+            <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+          </view>
+
           <view class="action-row action-row--last" @click="onLogout">
             <view class="action-row__icon action-row__icon--danger">
               <cf-icon name="arrowLeft" :size="18" color="var(--cf-danger)" />
@@ -157,9 +203,11 @@ import { getSession, updateSessionUser } from '../../utils/session.js'
 import { logoutUser, refreshUserProfile, updateUserProfile } from '../../utils/auth.js'
 import { getFavoriteIds } from '../../utils/storage.js'
 import { syncFavoritesFromCloud } from '../../utils/favorites.js'
+import { fetchNotifications } from '../../api/social.js'
 
 const user = ref(getSession()?.user || null)
 const favoriteCount = ref(getFavoriteIds().length)
+const unreadCount = ref(0)
 const editing = ref(false)
 const nicknameInput = ref('')
 const saving = ref(false)
@@ -177,7 +225,15 @@ onShow(async () => {
   user.value = session?.user || null
   favoriteCount.value = getFavoriteIds().length
   editing.value = false
-  if (!session) return
+  if (!session) {
+    unreadCount.value = 0
+    return
+  }
+  fetchNotifications({ page: 1, pageSize: 1 })
+    .then((data) => {
+      unreadCount.value = Number(data?.unreadCount) || 0
+    })
+    .catch(() => {})
   syncFavoritesFromCloud()
     .then(() => {
       favoriteCount.value = getFavoriteIds().length
@@ -250,6 +306,24 @@ function goFavorites() {
 
 function goSubmitShop() {
   uni.navigateTo({ url: '/pages/submit-shop/index' })
+}
+
+function goMyHomepage() {
+  const id = user.value?.id
+  if (!id) return
+  uni.navigateTo({ url: `/pages/user/profile?id=${encodeURIComponent(String(id))}` })
+}
+
+function goMessages() {
+  uni.navigateTo({ url: '/pages/messages/index' })
+}
+
+function goNotifications() {
+  uni.navigateTo({ url: '/pages/notifications/index' })
+}
+
+function goShopClaims() {
+  uni.navigateTo({ url: '/pages/shop-claims/index' })
 }
 
 function onLogout() {

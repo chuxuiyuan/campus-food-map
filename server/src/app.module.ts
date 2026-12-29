@@ -13,12 +13,15 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
 import { DataModule } from './data/data.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { RankingsModule } from './rankings/rankings.module';
+import { AuditModule } from './audit/audit.module';
+import { RatingsModule } from './ratings/ratings.module';
 import { CommunityModule } from './community/community.module';
 import { CommunityPostsModule } from './community/community-posts.module';
 import { FavoritesModule } from './favorites/favorites.module';
 import { ProfilesModule } from './profiles/profiles.module';
 import { dataSourceOptions } from './database/data-source';
 import { ShopsModule } from './shops/shops.module';
+import { SocialModule } from './social/social.module';
 import { UploadModule } from './upload/upload.module';
 
 @Module({
@@ -34,9 +37,12 @@ import { UploadModule } from './upload/upload.module';
     UploadModule,
     DataModule,
     DashboardModule,
+    AuditModule,
     RankingsModule,
+    RatingsModule,
     CommunityModule,
     CommunityPostsModule,
+    SocialModule,
   ],
   controllers: [AppController],
   providers: [

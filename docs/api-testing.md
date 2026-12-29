@@ -3,7 +3,7 @@
 > 适用目录：`server/`　|　技术栈：NestJS 11 + TypeScript + TypeORM 0.3 + PostgreSQL
 > 本地开发使用 PostgreSQL 16；生产使用 Supabase PostgreSQL（`DATABASE_URL` + SSL），两者表结构与行为一致。
 > 约定：接口统一前缀 `/api`；除根路径 `/health` 返回 `{ "status": "ok", ... }` 外，所有 JSON 响应统一为 `{ "code": ..., "message": "...", "data": ... }`。
-> 说明：本文件示例以基础流程为主；v0.3.0 店铺审核 / 榜单、v0.4.0 评价 / 投票、v0.6.0 账号与收藏、v0.7.0 社区 / 投票 / 发帖昵称接口的完整请求、响应与字段说明以 [`docs/api.md`](./api.md) 为准；自动化脚本为 `server/scripts/smoke-test.py`、`server/scripts/community-test.py`、`server/scripts/acceptance-v0_7_0.py` 与 `server/scripts/rls-test.py`。
+> 说明：本文件示例以基础流程为主；v0.3.0 店铺审核 / 榜单、v0.4.0 评价 / 投票、v0.6.0 账号与收藏、v0.7.0 社区 / 投票 / 发帖昵称、v0.8.0 私信 / 关注 / 通知 / 商家认领、v0.9.0 用户评分 / 平台测评 / 自动榜单 / 帖子管理接口的完整请求、响应与字段说明以 [`docs/api.md`](./api.md) 为准；自动化脚本为 `server/scripts/smoke-test.py`、`server/scripts/community-test.py`、`server/scripts/acceptance-v0_7_0.py`、`server/scripts/acceptance-v0_8_0.py`、`server/scripts/acceptance-v0_9_0.py`、`server/scripts/rls-test.py`、`server/scripts/rls-v0_8_0-test.py` 与 `server/scripts/rls-v0_9_0-test.py`。
 
 ## 一、启动与准备
 
@@ -12,7 +12,7 @@ cd server
 cp .env.example .env          # 本地开发配置，填写 SUPABASE_URL / SUPABASE_ANON_KEY；.env 已被 .gitignore 忽略
 # 本地无真实 Supabase 项目时另开终端：SUPABASE_JWT_SECRET=<测试密钥> node scripts/mock-supabase-auth.mjs
 npm install
-npm run migration:run         # 初始建表；随后按顺序执行 sql/migrations/*.sql（v0.3→v0.7，执行前先备份）
+npm run migration:run         # 初始建表；随后按顺序执行 sql/migrations/*.sql（v0.3→v0.8，执行前先备份，可用 scripts/backup-db.sh）
 npm run seed                  # 初始化 8 个分类、10 家示例店铺（v0.6 起不再创建本地管理员）
 npm run start:dev             # http://localhost:3000/api，Swagger http://localhost:3000/api/docs
 ```
@@ -405,3 +405,102 @@ curl -s -X POST "$API/auth/logout" -H "Authorization: Bearer $USER_TOKEN"
 ```
 
 自动化：`ADMIN_EMAIL=admin@campus.edu ADMIN_PASSWORD=Admin1234 npm run test:e2e`；RLS：`python3 scripts/rls-test.py`。
+
+## 附：v0.8.0 私信 / 关注 / 通知 / 商家认领测试流程（简化）
+
+```bash
+# 1. 游客拦截（均返回 401）
+curl -s -X POST "$API/users/<user2_id>/follow"
+curl -s -X POST "$API/conversations" -H 'Content-Type: application/json' -d '{"userId":"<user2_id>"}'
+curl -s -X POST "$API/shop-claims" -H 'Content-Type: application/json' -d '{"shopId":1,"contact":"微信 demo","reason":"我是店主"}'
+
+# 2. 登录用户 A 发起会话、发消息（不能给自己发）
+curl -s -X POST "$API/conversations" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"userId":"<user2_id>"}'
+curl -s -X POST "$API/conversations/1/messages" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"content":"同学你好，请问这家还营业吗？"}'
+curl -s "$API/conversations" -H "Authorization: Bearer $USER_TOKEN"
+curl -s "$API/conversations/1/messages?page=1&pageSize=20" -H "Authorization: Bearer $USER_TOKEN"
+curl -s -X PATCH "$API/messages/1/read" -H "Authorization: Bearer $USER_TOKEN"
+
+# 3. 关注 / 取关 / 公开主页与列表
+curl -s -X POST "$API/users/<user2_id>/follow" -H "Authorization: Bearer $USER_TOKEN"
+curl -s "$API/users/<user2_id>" 
+curl -s "$API/users/<user2_id>/followers"
+curl -s "$API/users/<user2_id>/following"
+curl -s "$API/users/<user2_id>/posts"
+curl -s "$API/posts?feed=following" -H "Authorization: Bearer $USER_TOKEN"
+curl -s "$API/notifications" -H "Authorization: Bearer $USER_TOKEN"
+curl -s -X DELETE "$API/users/<user2_id>/follow" -H "Authorization: Bearer $USER_TOKEN"
+
+# 4. 商家认领与管理员审核
+curl -s -X POST "$API/shop-claims" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"shopId":1,"contact":"13800000000","reason":"店主本人"}'
+curl -s "$API/shop-claims/mine" -H "Authorization: Bearer $USER_TOKEN"
+curl -s "$API/admin/shop-claims?status=pending" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X PATCH "$API/admin/shop-claims/1/approve" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X PATCH "$API/admin/shop-claims/1/reject" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"reviewNote":"资料不符"}'
+curl -s -X PATCH "$API/admin/shop-claims/1/revoke" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X PATCH "$API/shops/1" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"location":"一食堂二楼"}'
+
+# 5. 社区增强与管理端
+curl -s "$API/posts?category=food&sort=hot"
+curl -s -X PATCH "$API/admin/posts/1/pin" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"pinned":true}'
+curl -s -X PATCH "$API/admin/posts/1/feature" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"featured":true}'
+curl -s "$API/admin/reports?targetType=message" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s "$API/admin/follows" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s "$API/admin/dashboard" -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+自动化验收：`cd server && DB_HOST=127.0.0.1 DB_PASSWORD=postgres DB_NAME=campus_food_v080_test API_BASE=http://127.0.0.1:3100 python3 scripts/acceptance-v0_8_0.py`；v0.8 RLS：`cd server && DB_HOST=127.0.0.1 DB_PASSWORD=postgres python3 scripts/rls-v0_8_0-test.py`。
+
+## 附：v0.9.0 评分 / 平台测评 / 自动榜单 / 帖子管理测试流程（简化）
+
+```bash
+# 1. 游客查看评分、汇总、平台测评与公开榜单（均 200）
+curl -s "$API/shops/1/ratings"
+curl -s "$API/shops/1/rating-summary"
+curl -s "$API/shops/1/admin-rating"
+curl -s "$API/rankings"
+curl -s "$API/rankings/<ranking_id>/items"
+
+# 2. 游客不能评分 / 修改评分（401）；前端不得提交 rating / ranking / author_name（400）
+curl -s -X POST "$API/shops/1/ratings" -H 'Content-Type: application/json' -d '{"score":4.5,"review":"好吃"}'
+curl -s -X POST "$API/shops/1/ratings" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"score":4.5,"rating":5}'
+curl -s -X POST "$API/shops/1/ratings" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"score":4.5,"review":"分量足"}'
+curl -s -X POST "$API/shops/1/ratings" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"score":4.0,"review":"重复提交应 409"}'
+curl -s -X PATCH "$API/shops/1/ratings" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"score":5,"review":"修改评价"}'
+curl -s -X DELETE "$API/shops/1/ratings" -H "Authorization: Bearer $USER_TOKEN"
+
+# 3. 管理员平台测评（必须填写 reason）
+curl -s -X POST "$API/admin/shops/1/admin-rating" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"score":4.5,"comment":"平台测评","reason":"实地走访"}'
+curl -s -X PATCH "$API/admin/shops/1/admin-rating" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"score":4.0,"reason":"复核"}'
+curl -s -X DELETE "$API/admin/shops/1/admin-rating" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"reason":"撤销测评"}'
+
+# 4. 管理员恶意评分处理与审计（隐藏 / 恢复 / 删除均需 reason；普通用户 403、未登录 401）
+curl -s "$API/admin/ratings?status=active" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X PATCH "$API/admin/ratings/<rating_id>/hide" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"reason":"疑似刷分"}'
+curl -s -X PATCH "$API/admin/ratings/<rating_id>/restore" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"reason":"误处理恢复"}'
+curl -s -X DELETE "$API/admin/ratings/<rating_id>" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"reason":"恶意评分"}'
+curl -s "$API/admin/ratings/<rating_id>/audit" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s "$API/admin/shops/1/rating-audit" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s "$API/admin/ratings/stats" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X PATCH "$API/admin/users/<user_id>/rating-permission" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"canRate":false,"reason":"严重违规"}'
+curl -s "$API/admin/operation-logs?page=1&pageSize=20" -H "Authorization: Bearer $ADMIN_TOKEN"
+
+# 5. 自动榜单：创建 / 规则 / 预览 / 发布 / 下架（禁止手工指定第一名；自动榜单 items 接口 400）
+curl -s -X POST "$API/admin/rankings" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"title":"高分榜","type":"high_score","ruleConfig":{"minRatingCount":2,"limit":10,"includeAdminRating":true,"userWeight":0.7,"adminWeight":0.3}}'
+curl -s -X PATCH "$API/admin/rankings/<id>" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"ruleConfig":{"minRatingCount":3,"limit":5}}'
+curl -s "$API/admin/rankings/<id>/preview" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X POST "$API/admin/rankings/<id>/publish" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"reason":"发布高分榜"}'
+curl -s -X POST "$API/admin/rankings/<id>/offline" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"reason":"下架调整"}'
+
+# 6. 帖子管理：查看全部 / 隐藏 / 恢复 / 置顶（有效期）/ 取消置顶 / 加精 / 删除
+curl -s "$API/admin/posts?page=1&pageSize=20" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X POST "$API/admin/posts/1/pin" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"expiresInDays":7,"reason":"置顶一周"}'
+curl -s -X DELETE "$API/admin/posts/1/pin" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X POST "$API/admin/posts/1/feature" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"reason":"优质内容"}'
+curl -s -X DELETE "$API/admin/posts/1/feature" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X PATCH "$API/admin/posts/1/hide" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X PATCH "$API/admin/posts/1/restore" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X DELETE "$API/admin/posts/1" -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+自动化验收：`cd server && PATH=/usr/lib/postgresql/16/bin:$PATH DB_HOST=127.0.0.1 DB_PORT=5432 DB_USER=postgres DB_PASSWORD=postgres DB_NAME=campus_food_v090_test API_BASE=http://127.0.0.1:3100 python3 scripts/acceptance-v0_9_0.py`；v0.9 RLS：`cd server && PATH=/usr/lib/postgresql/16/bin:$PATH DB_HOST=127.0.0.1 DB_PASSWORD=postgres python3 scripts/rls-v0_9_0-test.py`。

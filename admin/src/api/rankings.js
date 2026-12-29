@@ -20,6 +20,18 @@ export function updateRankingStatus(id, status) {
   return request.patch(`/admin/rankings/${id}/status`, { status })
 }
 
+export function publishRanking(id, reason = '') {
+  return request.post(`/admin/rankings/${id}/publish`, { reason })
+}
+
+export function offlineRanking(id, reason = '') {
+  return request.post(`/admin/rankings/${id}/offline`, { reason })
+}
+
+export function previewRanking(id) {
+  return request.get(`/admin/rankings/${id}/preview`)
+}
+
 export function deleteRanking(id) {
   return request.delete(`/admin/rankings/${id}`)
 }

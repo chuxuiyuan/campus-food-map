@@ -27,6 +27,9 @@ export function normalizeRanking(raw) {
     coverImage: resolveImageUrl(source.coverImage || source.coverUrl || ''),
     description: String(source.description || '').trim(),
     sort: Number(source.sort) || 0,
+    type: source.type || 'manual',
+    isAuto: Boolean(source.isAuto),
+    calculationNote: String(source.calculationNote || source.calculationRule || '').trim(),
     itemCount: Number.isFinite(itemCountRaw)
       ? itemCountRaw
       : Array.isArray(source.items)
@@ -44,6 +47,10 @@ export function normalizeRankingItem(raw) {
     id: normalizeId(source.id),
     rankingId: normalizeId(source.rankingId),
     shopId: normalizeId(source.shopId),
+    rank: Number(source.rank) || 0,
+    score: source.score === null || source.score === undefined ? null : Number(source.score),
+    averageScore: source.averageScore === null || source.averageScore === undefined ? null : Number(source.averageScore),
+    ratingCount: Number(source.ratingCount) || 0,
     reason: String(source.reason || '').trim(),
     sort: Number(source.sort) || 0,
     shop: source.shop ? normalizeShop(source.shop) : null
@@ -58,7 +65,12 @@ export function normalizeRankingDetail(raw) {
     ? source.items
         .filter((item) => item && item.shop && item.shop.status === 'published')
         .map(normalizeRankingItem)
-        .sort((a, b) => a.sort - b.sort)
+        .sort((a, b) => {
+          // 仅展示后端返回的排名：优先 rank，其次 sort
+          const ra = a.rank || a.sort || 0
+          const rb = b.rank || b.sort || 0
+          return ra - rb
+        })
     : []
   return {
     ...base,

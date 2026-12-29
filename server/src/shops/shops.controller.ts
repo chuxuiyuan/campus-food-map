@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Ip, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Ip, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Public, RequireAuth } from '../common/decorators/public.decorator';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+import { MerchantUpdateShopDto } from './dto/merchant-update-shop.dto';
 import { MySubmissionsQueryDto } from './dto/my-submissions-query.dto';
 import { QueryShopsDto } from './dto/query-shops.dto';
 import { SubmitShopDto } from './dto/submit-shop.dto';
@@ -50,10 +51,26 @@ export class ShopsController {
   @ApiOperation({
     summary: '获取已上架店铺详情（含菜品、评价与投票统计）',
     description:
-      '仅 published 且所属分类 active 的店铺可访问，否则返回 404；返回 voteCount / todayVoteCount / reviewCount / reviewAvg，传入 deviceId 时额外返回当前设备今日是否已投票 hasVotedToday。',
+      '仅 published 且所属分类 active 的店铺可访问，否则返回 404；返回 voteCount / todayVoteCount / reviewCount / reviewAvg 与 isVerifiedMerchant（是否已认证商家），传入 deviceId 时额外返回当前设备今日是否已投票 hasVotedToday。',
   })
   @ApiQuery({ name: 'deviceId', required: false, description: '设备标识（8–64 位字母、数字、下划线或连字符），用于返回 hasVotedToday' })
   detail(@Param('id', ParseIntPipe) id: number, @Query('deviceId') deviceId?: string) {
     return this.shopsService.findOnePublic(id, deviceId);
+  }
+
+  @Patch(':id')
+  @RequireAuth()
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: '已认证商家维护店铺基础信息（需登录且为已通过认领的商家）',
+    description:
+      '仅该店铺当前 approved 认领申请人可调用；可修改名称、位置、价格、评分、营业时间、标签、简介、封面与菜品，不允许修改分类与公开状态（status 字段会被参数校验拒绝）。',
+  })
+  updateByMerchant(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: MerchantUpdateShopDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.shopsService.updateByMerchant(user.id, id, dto);
   }
 }

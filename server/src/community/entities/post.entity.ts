@@ -7,6 +7,7 @@ import {
 } from 'typeorm';
 
 export type PostStatus = 'published' | 'hidden';
+export type PostCategory = 'food' | 'shop' | 'help';
 
 @Entity('posts')
 export class Post {
@@ -30,6 +31,21 @@ export class Post {
 
   @Column({ name: 'shop_id', type: 'int', nullable: true })
   shopId: number | null;
+
+  @Column({ type: 'text', array: true, default: () => "'{}'" })
+  images: string[];
+
+  @Column({ type: 'varchar', length: 20, default: 'food' })
+  category: PostCategory;
+
+  @Column({ name: 'is_pinned', type: 'boolean', default: false })
+  isPinned: boolean;
+
+  @Column({ name: 'is_featured', type: 'boolean', default: false })
+  isFeatured: boolean;
+
+  @Column({ name: 'pin_expires_at', type: 'timestamptz', nullable: true })
+  pinExpiresAt: Date | null;
 
   @Column({ type: 'varchar', length: 20, default: 'published' })
   status: PostStatus;

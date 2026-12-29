@@ -57,6 +57,42 @@ const routes = [
         meta: { title: '社区管理', requiresAuth: true }
       },
       {
+        path: 'message-reports',
+        name: 'messageReports',
+        component: () => import('../views/MessageReports.vue'),
+        meta: { title: '私信举报管理', requiresAuth: true }
+      },
+      {
+        path: 'shop-claims',
+        name: 'shopClaims',
+        component: () => import('../views/ShopClaims.vue'),
+        meta: { title: '商家认领', requiresAuth: true }
+      },
+      {
+        path: 'follows',
+        name: 'follows',
+        component: () => import('../views/Follows.vue'),
+        meta: { title: '关注关系', requiresAuth: true }
+      },
+      {
+        path: 'ratings',
+        name: 'ratings',
+        component: () => import('../views/Ratings.vue'),
+        meta: { title: '评分审核与评价管理', requiresAuth: true }
+      },
+      {
+        path: 'platform-ratings',
+        name: 'platformRatings',
+        component: () => import('../views/PlatformRatings.vue'),
+        meta: { title: '平台测评', requiresAuth: true }
+      },
+      {
+        path: 'operation-logs',
+        name: 'operationLogs',
+        component: () => import('../views/OperationLogs.vue'),
+        meta: { title: '操作日志', requiresAuth: true }
+      },
+      {
         path: 'categories',
         name: 'categories',
         component: () => import('../views/Categories.vue'),

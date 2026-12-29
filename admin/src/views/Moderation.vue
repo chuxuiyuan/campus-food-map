@@ -90,19 +90,29 @@
                 <span v-else class="num muted">0</span>
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="100">
+            <el-table-column label="状态" width="140">
               <template #default="{ row }">
                 <span class="status-tag" :class="row.status === 'published' ? 'status-tag--published' : 'status-tag--offline'">
-                  {{ row.status === 'published' ? '正常展示' : '已下架' }}
+                  {{ row.status === 'published' ? '正常展示' : '已隐藏 / 删除' }}
                 </span>
+                <div v-if="row.isPinned" class="pin-meta">
+                  {{ row.pinExpiresAt ? `置顶至 ${formatTime(row.pinExpiresAt)}` : '长期置顶' }}
+                </div>
+                <div v-if="row.isFeatured" class="pin-meta">已加精</div>
               </template>
             </el-table-column>
             <el-table-column label="发布时间" width="148">
               <template #default="{ row }"><span class="time-cell num">{{ formatTime(row.createdAt) }}</span></template>
             </el-table-column>
-            <el-table-column label="操作" width="150" fixed="right">
+            <el-table-column label="操作" width="340" fixed="right">
               <template #default="{ row }">
                 <div class="row-actions">
+                  <button
+                    v-if="row.status === 'published'"
+                    type="button"
+                    class="act act--soft"
+                    @click="hidePost(row)"
+                  >隐藏</button>
                   <button
                     v-if="row.status === 'published'"
                     type="button"
@@ -110,11 +120,22 @@
                     @click="removePost(row)"
                   >删除违规</button>
                   <button
-                    v-else
+                    v-if="row.status !== 'published'"
                     type="button"
                     class="act act--ok"
                     @click="restorePost(row)"
                   >恢复展示</button>
+                  <button
+                    v-if="row.status === 'published'"
+                    type="button"
+                    class="act act--soft"
+                    @click="togglePin(row)"
+                  >
+                    {{ row.isPinned ? '取消置顶' : '置顶' }}
+                  </button>
+                  <button type="button" class="act act--soft" @click="toggleFeature(row)">
+                    {{ row.isFeatured ? '取消加精' : '加精' }}
+                  </button>
                 </div>
               </template>
             </el-table-column>
@@ -248,6 +269,8 @@
             <el-select v-model="reportFilters.targetType" placeholder="全部对象" clearable style="width: 140px" @change="searchReports">
               <el-option label="帖子" value="post" />
               <el-option label="评论" value="comment" />
+              <el-option label="私信" value="message" />
+              <el-option label="评分" value="rating" />
             </el-select>
             <CfButton label="筛选" icon="filter" variant="soft" size="sm" @click="searchReports" />
             <button v-if="reportFilters.status || reportFilters.targetType" type="button" class="link-reset" @click="resetReportFilters">重置筛选</button>
@@ -276,11 +299,19 @@
               <template #default="{ row }">
                 <div class="content-cell">
                   <span class="target-type">
-                    {{ row.targetType === 'post' ? '帖子' : '评论' }} #{{ row.targetId }}
-                    <span v-if="row.target?.status === 'hidden'" class="num muted">（已下架）</span>
+                    {{ targetTypeLabel(row.targetType) }} #{{ row.targetId }}
+                    <span v-if="row.target?.status === 'hidden' || row.target?.status === 'deleted'" class="num muted">（已下架/删除）</span>
                   </span>
                   <strong>{{ row.target?.title || '—' }}</strong>
-                  <span>{{ row.target?.content || '内容已删除或不可见' }}</span>
+                  <span v-if="row.targetType === 'message'">
+                    {{ row.target?.senderNickname || '匿名同学' }} → {{ row.target?.recipientNickname || '匿名同学' }}：{{ row.target?.content || '消息已删除' }}
+                  </span>
+                  <span v-else-if="row.targetType === 'rating'">
+                    {{ row.target?.userNickname || '同学' }} · {{ row.target?.shopName || '店铺' }} ·
+                    {{ row.target?.score !== null && row.target?.score !== undefined ? Number(row.target.score).toFixed(1) + ' 星' : '—' }}
+                    <template v-if="row.target?.review">：{{ row.target.review }}</template>
+                  </span>
+                  <span v-else>{{ row.target?.content || '内容已删除或不可见' }}</span>
                 </div>
               </template>
             </el-table-column>
@@ -299,7 +330,7 @@
               <template #default="{ row }">
                 <div class="row-actions row-actions--reports">
                   <button
-                    v-if="row.target?.status === 'published'"
+                    v-if="canRemoveReportTarget(row)"
                     type="button"
                     class="act act--danger"
                     @click="removeReportedTarget(row)"
@@ -347,12 +378,17 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AppIcon from '../components/AppIcon.vue'
 import CfButton from '../components/CfButton.vue'
+import { deleteAdminRating } from '../api/ratings.js'
 import {
   deleteAdminComment,
+  deleteAdminMessage,
   deleteAdminPost,
+  featureAdminPost,
+  hideAdminPost,
   listAdminComments,
   listAdminPosts,
   listAdminReports,
+  pinAdminPost,
   restoreAdminPost,
   updateAdminReport
 } from '../api/moderation.js'
@@ -517,7 +553,66 @@ async function removePost(row) {
     return
   }
   await deleteAdminPost(row.id)
-  ElMessage.success('帖子已下架')
+  ElMessage.success('帖子已删除 / 下架')
+  await loadPosts()
+}
+
+async function hidePost(row) {
+  try {
+    await ElMessageBox.confirm(`确定隐藏帖子《${row.title}》吗？隐藏后将自动取消置顶，用户端不再展示。`, '隐藏帖子', {
+      confirmButtonText: '确认隐藏',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
+  await hideAdminPost(row.id)
+  ElMessage.success('帖子已隐藏')
+  await loadPosts()
+}
+
+async function togglePin(row) {
+  if (row.isPinned) {
+    try {
+      await ElMessageBox.confirm(`确定取消《${row.title}》的置顶吗？`, '取消置顶', {
+        confirmButtonText: '取消置顶',
+        cancelButtonText: '返回',
+        type: 'warning'
+      })
+    } catch {
+      return
+    }
+    await pinAdminPost(row.id, false)
+    ElMessage.success('已取消置顶')
+    await loadPosts()
+    return
+  }
+  const { value } = await ElMessageBox.prompt(
+    '请输入置顶有效天数（留空表示长期置顶；过期后自动取消置顶）',
+    '置顶帖子',
+    {
+      confirmButtonText: '确认置顶',
+      cancelButtonText: '取消',
+      inputPlaceholder: '例如：7',
+      inputPattern: /^$|^\d+(\.\d+)?$/,
+      inputErrorMessage: '请输入正数天数，或留空表示长期置顶'
+    }
+  ).catch(() => ({ value: null }))
+  if (value === null) return
+  const days = value ? Number(value) : 0
+  if (value && (!Number.isFinite(days) || days <= 0)) {
+    ElMessage.error('置顶有效天数必须大于 0')
+    return
+  }
+  await pinAdminPost(row.id, true, days > 0 ? { expiresInDays: days } : {})
+  ElMessage.success(days > 0 ? `帖子已置顶 ${days} 天，过期自动取消` : '帖子已长期置顶')
+  await loadPosts()
+}
+
+async function toggleFeature(row) {
+  await featureAdminPost(row.id, !row.isFeatured)
+  ElMessage.success(row.isFeatured ? '已取消加精' : '帖子已加精')
   await loadPosts()
 }
 
@@ -566,10 +661,23 @@ async function handleReport(row, status) {
   await loadReports()
 }
 
+function targetTypeLabel(type) {
+  if (type === 'post') return '帖子'
+  if (type === 'comment') return '评论'
+  if (type === 'message') return '私信'
+  if (type === 'rating') return '评分'
+  return '内容'
+}
+
+function canRemoveReportTarget(row) {
+  if (row.targetType === 'rating') return row.target?.status === 'active'
+  return row.target?.status === 'published'
+}
+
 async function removeReportedTarget(row) {
-  const label = row.targetType === 'post' ? '帖子' : '评论'
+  const label = targetTypeLabel(row.targetType)
   try {
-    await ElMessageBox.confirm(`确定删除该违规${label}吗？删除后公开内容不再可见，相关举报会一并处理。`, `删除违规${label}`, {
+    await ElMessageBox.confirm(`确定删除该违规${label}吗？删除后内容不再可见，相关举报会一并处理。`, `删除违规${label}`, {
       confirmButtonText: '确认删除',
       cancelButtonText: '取消',
       type: 'warning'
@@ -579,11 +687,30 @@ async function removeReportedTarget(row) {
   }
   if (row.targetType === 'post') {
     await deleteAdminPost(row.targetId)
-  } else {
+  } else if (row.targetType === 'comment') {
     await deleteAdminComment(row.targetId)
+  } else if (row.targetType === 'rating') {
+    let reason = ''
+    try {
+      const result = await ElMessageBox.prompt('删除评分必须填写原因（将写入审计并通知评分用户）', '填写删除原因', {
+        confirmButtonText: '确认删除',
+        cancelButtonText: '取消',
+        inputPlaceholder: '例如：疑似恶意刷分',
+        inputValidator: (value) => (String(value || '').trim() ? true : '请填写删除原因')
+      })
+      reason = String(result.value || '').trim()
+    } catch {
+      return
+    }
+    await deleteAdminRating(row.targetId, reason || '删除违规评分')
+  } else {
+    await deleteAdminMessage(row.targetId)
   }
   ElMessage.success(`违规${label}已删除`)
-  await Promise.all([loadReports(), activeTab.value === 'posts' ? loadPosts() : loadComments()])
+  await Promise.all([
+    loadReports(),
+    activeTab.value === 'posts' ? loadPosts() : activeTab.value === 'comments' ? loadComments() : Promise.resolve()
+  ])
 }
 
 onMounted(() => {
@@ -765,5 +892,11 @@ onMounted(() => {
 
 .row-actions .act--soft {
   color: var(--cf-ink-2);
+}
+
+.pin-meta {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--cf-ink-3);
 }
 </style>
