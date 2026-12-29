@@ -212,3 +212,20 @@ VITE_API_BASE_URL=https://api.example.com/api npm run build   # 产物 admin/dis
 | 数据库连接失败 | `docker compose ps` 查看 `campus-pg` 是否健康；核对 `.env` 中 `DB_*` 与 `docker-compose.yml` 一致 |
 | 分类删除报 409 | 分类下仍有店铺，需先调整或删除店铺；仅 `super_admin` 可删除分类 |
 | 迁移 / 种子重复执行 | 迁移已执行会被记录跳过；`seed` 幂等（仅补齐缺失数据，已有店铺不重复写入） |
+
+## 部署区域与数据库就近（v0.9.4）
+
+- 生产数据库 Supabase 项目位于 **AWS eu-west-1（爱尔兰）**，连接串为 `aws-1-eu-west-1.pooler.supabase.com:5432`。
+- Railway 服务 `campus-food-map-api` 的部署区域已调整为 **`ams` / `europe-west4`（阿姆斯特丹）**，与 Supabase 同属欧洲区域。
+  - 调整方式：Railway 服务设置中的 Region / `deploy.multiRegionConfig`（GraphQL `serviceInstanceUpdate` 的 `multiRegionConfig: { "ams": { "numReplicas": 1 } }`），保存后重新部署生效。
+  - 校验方式：`GET /health` 的 `database.latencyMs`（服务端 `SELECT 1` 往返耗时）应从约 180ms 降到 20–30ms。
+- 调整前后实测（同一 `/health` 接口、同为生产环境）：
+
+| 指标 | 调整前（默认区域） | 调整后（`ams`） |
+|---|---|---|
+| `database.latencyMs` | 175–186ms | **22.8ms（约 8 倍提升）** |
+| 热请求服务端 p50 | 约 198ms | **2.7ms** |
+| 冷启动首个请求 p50 | 750–2018ms | 750ms（仍受进程启动与连接建立影响） |
+| 店铺详情（8 条 SQL） | 1.5–3.4s | 0.9–1.5s |
+
+> 注意：修改区域会触发一次重新部署（短暂 502），请在低峰期执行；区域属于服务配置，不在仓库中保存，换环境部署时需重新确认。

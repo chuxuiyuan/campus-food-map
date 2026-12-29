@@ -38,6 +38,7 @@
 - 优化：店铺/分类/榜单/投票 30 秒短缓存（写请求即失效）；评分汇总改为 `shop_rating_stats` 预计算 + 触发器；店铺详情与互动统计查询并行；连接池默认 10 + `keepAlive`；补充高频索引；上传静态资源 7 天强缓存
 - 前端：启动预热 `/health`、首页加载态、未读轮询 15s→60s（兜底校准 180s，页面隐藏不轮询）
 - 迁移：`server/sql/migrations/20261230_v0_9_4_perf_rating_stats_indexes.sql`（执行前备份）
+- 部署区域：Railway 服务改为 `ams`（europe-west4），与 Supabase `eu-west-1` 同区，数据库往返 180ms → 22.8ms，热请求服务端 p50 → 2.7ms
 
 **v0.9.3 社区投票举报与后台处理（2026-12-29）**：
 
