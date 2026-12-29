@@ -196,3 +196,27 @@
   - 后端 API：<https://campus-food-map-api-production.up.railway.app>（`/health` 为 `0.9.0`）
 - 未提交 `.env` 或真实密钥；`server/.env`、`admin/.env`、`app/.env.development`、`server/backups/` 均被 gitignore 忽略
 - APK 云打包仍需在 HBuilderX 使用已部署的 HTTPS 后端地址完成（本环境未生成 APK）
+
+---
+
+## 十九、2026-12-29 功能聚合与消息提醒增量（v0.9.0）
+
+- **代码提交**：`4b75efd`（已推送 `origin/main`）
+- **数据库迁移**：`server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`
+  - 迁移前已通过临时只读管理端点在 Railway 容器内导出完整生产数据备份：`server/backups/prod-supabase-before-notifications-20261229-185525.json`（31,650 bytes，含全部 30 张 public 表、`auth.users` 12 行与序列值；备份目录被 `.gitignore` 忽略，未提交）
+  - 迁移前基线：`shops=11、categories=9、rankings=1、profiles=12、posts=1、post_comments=1、shop_ratings=1、messages=5、conversations=2、notifications=0`
+  - 迁移后逐表计数完全一致（差异 0 行），新增 `notification_settings`、`announcements` 表与 `notifications.event_key / related_uuid / extra / read_at` 列；RLS 已验证：管理员无 `messages / conversations / conversation_participants` 读取策略，普通用户通知与通知设置仅本人可访问
+  - 临时维护端点与临时 `MAINTENANCE_TOKEN` 环境变量已删除并重新部署干净后端（`/api/maintenance/*` 返回 404）
+- **后端部署**：Railway `campus-food-map-api` / production（清理后部署 ID `93f4d573-ce14-43ed-b1bd-5ea2a5741df5`）
+  - `GET /health` → `200 {"status":"ok","version":"0.9.0"}`
+  - `GET /api/notifications`（未登录）→ `401`
+  - `GET /api/conversations`（未登录）→ `401`
+- **前端部署**：Cloudflare Pages
+  - H5：<https://campus-food-map-h5.pages.dev>（本次部署别名 <https://b7cb4248.campus-food-map-h5.pages.dev>）
+  - 管理后台：<https://campus-food-map-admin.pages.dev>（本次部署别名 <https://eb1b86c6.campus-food-map-admin.pages.dev>）
+  - 构建环境：`VITE_API_BASE_URL=https://campus-food-map-api-production.up.railway.app/api`、`VITE_USER_APP_URL=https://campus-food-map-h5.pages.dev`
+- **验收结果**：
+  - `server/scripts/acceptance-v0_9_0-messages.py`：37 / 37 项通过（含 SSE 实时通知、99+ 角标逻辑、事件去重、禁言 / 封禁、管理员不可查看私信、RLS、数据保留、红线扫描与三端构建）
+  - `server/scripts/rls-v0_9_0-messages-test.py`：23 / 23 项通过
+  - 三端构建通过；源码与构建产物扫描未发现 `<web-view>`、`127.0.0.1`、`localhost`、`41485`
+- **未完成 / 限制**：第一版私信仅支持文本；APK 仍需在 HBuilderX 使用线上 HTTPS 后端云打包；本环境到 Supabase 5432 端口被网络阻断，故备份在 Railway 容器内通过生产 `DATABASE_URL` 完成（数据已落地本地备份文件）
