@@ -42,7 +42,7 @@
             <text>{{ initialOf(item.nickname) }}</text>
           </view>
           <view class="follow-item__info">
-            <text class="follow-item__name">{{ item.nickname || '匿名同学' }}</text>
+            <text class="follow-item__name">{{ item.nickname || '未设置昵称' }}</text>
             <text class="follow-item__time cf-num">{{ formatTime(item.followedAt) }}</text>
           </view>
           <text v-if="item.isSelf" class="ce-tag">我自己</text>

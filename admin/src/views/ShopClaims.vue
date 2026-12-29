@@ -75,7 +75,7 @@
             <el-table-column label="申请人" width="150">
               <template #default="{ row }">
                 <div class="cell-stack">
-                  <strong>{{ row.applicant?.nickname || '匿名同学' }}</strong>
+                  <strong>{{ row.applicant?.nickname || '未设置昵称' }}</strong>
                   <span class="num uuid-cell">{{ shortId(row.applicantId) }}</span>
                 </div>
               </template>
@@ -175,7 +175,7 @@
           <h3>申请人信息</h3>
           <div class="detail-grid">
             <span class="detail-label">申请人</span>
-            <span>{{ detail.applicant?.nickname || '匿名同学' }}（<span class="num">{{ shortId(detail.applicantId) }}</span>）</span>
+            <span>{{ detail.applicant?.nickname || '未设置昵称' }}（<span class="num">{{ shortId(detail.applicantId) }}</span>）</span>
             <span class="detail-label">联系方式</span>
             <span class="num">{{ detail.contact }}</span>
             <span class="detail-label">申请人说明</span>

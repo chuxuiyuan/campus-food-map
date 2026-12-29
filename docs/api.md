@@ -427,8 +427,9 @@
 { "email": "student@campus.edu", "password": "Campus1234" }
 ```
 
-- 成功返回结构同注册（`session` + `user`，`user.role` 来自 `profiles`）。
-- 失败：`401 {"code":401,"message":"邮箱或密码错误","data":null}`；邮箱未验证 401；超过 10 次/分钟返回 429。
+- 成功返回结构同注册（`session` + `user`，`user.role` 来自 `profiles`）；`user` 额外包含 `status / accountStatus`（`active / muted / banned`）、`ratingAllowed / canRate`、`mutedUntil`；登录成功更新 `profiles.last_login_at`。
+- 失败：`401 {"code":401,"message":"邮箱或密码错误","data":null}`；邮箱未验证 401；账号被封禁（`user_admin_status.status = banned`）返回 `403「账号已被封禁，请联系管理员」`；超过限流返回 429。
+- 被禁言（`muted` 且未到期或永久禁言）仍可登录浏览，但发帖 / 评论 / 评分 / 投票 / 发私信返回 `403`。
 - 管理员与普通用户使用同一登录接口，管理后台登录后前端与后端两次校验 `role`：`admin / super_admin` 进入管理后台；普通用户登录管理后台会被拒绝并跳转用户端；普通用户访问 `/api/admin/**` 返回 403，未登录返回 401。管理员不开放注册，角色仅由数据库 `profiles.role` 配置。
 
 ### POST `/api/auth/refresh`
@@ -445,9 +446,9 @@
 
 ### GET / PATCH `/api/auth/profile`
 
-- GET 返回 `{ id, nickname, avatarUrl, role, email, createdAt, updatedAt }`。
-- PATCH 请求体可传 `{ "nickname": "新昵称", "avatarUrl": "https://..." }`（至少一项；昵称 1–20 字符，头像需以 `https://`、`http://` 或 `/uploads/` 开头，≤ 500 字符）。
-- 普通用户只能查看与修改自己的资料；`role` 不在可修改字段内（DTO 白名单 + 数据库列权限 + RLS 三重约束）。
+- GET 返回 `{ id, nickname, avatarUrl, role, email, status, accountStatus, ratingAllowed, canRate, mutedUntil, createdAt, updatedAt }`。
+- PATCH 请求体可传 `{ "nickname": "新昵称", "avatarUrl": "https://..." }`（至少一项；昵称 1–20 字符，头像需以 `https://`、`http://` 或 `/uploads/` 开头，≤ 500 字符）；不能提交 `role / status`（DTO 白名单 400，数据库触发器 `trg_profiles_role_guard` 双重保护）。昵称修改后，新发布的帖子 / 评论 / 评分 / 评价使用新昵称。
+- 普通用户只能查看与修改自己的资料；`role` 不在可修改字段内（DTO 白名单 + 数据库列权限 + 触发器 + RLS 多重约束）。
 
 ### POST `/api/auth/change-password`
 
@@ -1108,15 +1109,16 @@
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
 | GET | `/api/shops/:id/ratings?page=&pageSize=` | 公开 | 店铺评分与评价列表（分页）；仅返回 `status = active` 的评分；响应含 `list / total / page / pageSize / totalPages / averageScore / ratingCount / distribution`；单条含 `id / shopId / userId / user { id, nickname, avatarUrl } / userNickname / score / review / status / createdAt / updatedAt` |
-| GET | `/api/shops/:id/rating-summary` | 公开（携带 Token 返回本人评分） | 实时汇总：`averageScore`（保留 2 位小数，别名 `averageRating`）、`ratingCount`（别名 `count`）、`distribution`（键 `"1","1.5",…,"5"` 的计数对象）、`starDistribution`（`[{ score, count }]`）、`currentUserRating`（别名 `myRating`，无则为 `null`）；仅统计 `status = active` |
-| GET | `/api/shops/:id/admin-rating` | 公开 | 平台测评汇总：`score`（无测评时 `null`）、`averageScore`、`count`、`adminRatingCount`、`comment`、`ratings`（管理员测评列表）、`currentAdminRating`（携带管理员 Token 时返回本人测评） |
-| POST | `/api/shops/:id/ratings` | 登录 | 提交评分与评价，body：`{ score(1–5，0.5 步进), review?(≤1000 字) }`；同一用户对同一店铺仅一条有效评分，重复提交 `409`；`score` 非 0.5 步进或超出范围 `400`；`profiles.can_rate = false` 时 `403`；返回评分记录与最新 `summary` |
+| GET | `/api/shops/:id/rating-summary` | 公开（携带 Token 返回本人评分） | 实时汇总：`averageScore`（保留 2 位小数，别名 `averageRating`，**无有效评分时为 `null`**）、`ratingCount`（别名 `count`，无评分为 `0`）、`distribution`（键 `"1","1.5",…,"5"` 的计数对象）、`starDistribution`（`[{ score, count }]`）、`user_rating`（别名 `currentUserRating / userRating / myRating`，无则为 `null`）；仅统计 `status = active`；无有效评分时不得显示 `0.0`，前端显示「暂无评分」 |
+| GET | `/api/shops/:id/admin-rating` | 公开 | 平台测评汇总：`score` / `averageScore`（无测评时 `null`）、`count`、`adminRatingCount`、`comment`、`ratings`（管理员测评列表）、`currentAdminRating`（携带管理员 Token 时返回本人测评）；平台测评单独展示，不代替学生评分 |
+| POST | `/api/shops/:id/ratings` | 登录 | 提交评分与评价，body：`{ score(1–5，0.5 步进), review?(≤1000 字) }`；同一用户对同一店铺仅一条有效评分，重复提交 `409`；`score` 非 0.5 步进或超出范围 `400`；账号被禁止评分（`profiles.can_rate = false` 或 `user_admin_status.rating_allowed = false`）时 `403`；未设置昵称返回 `400「请先在个人资料中完善昵称」`；返回评分记录与最新 `summary` |
 | PATCH | `/api/shops/:id/ratings` | 登录（本人） | 修改自己的评分 / 评价，body：`{ score?, review? }`（至少一项）；仅能修改当前登录用户的评分；未见记录 `404`；评分被管理员隐藏或删除后返回 `403`；返回评分记录与最新 `summary` |
 | DELETE | `/api/shops/:id/ratings` | 登录（本人） | 删除自己的评分与评价（物理删除），删除后实时重算平均分 / 人数 / 分布；未见记录 `404`，被管理员处理 `403`；返回 `{ deleted: true, shopId, summary }` |
 
 - `shop_ratings.status`：`active`（正常，计入公开统计与榜单）/ `hidden`（管理员隐藏）/ `deleted`（管理员软删除，可恢复）；`hidden_reason / handled_by / handled_at` 记录处理原因、处理管理员与处理时间。
-- 公开响应不返回 `hidden_reason / handled_by / handled_at`；前端评分只接受 `score / review`，不得提交 `rating / ranking / author_name` 或伪造 `userId`。
+- 公开响应不返回 `hidden_reason / handled_by / handled_at`；前端评分只接受 `score / review`，不得提交 `rating / ranking / author_name` 或伪造 `userId`；昵称由后端按当前登录账号 `profiles.nickname` 写入并展示（未设置显示「未设置昵称」），不显示「匿名用户 / 匿名同学」。
 - 评分变化（提交 / 修改 / 删除 / 隐藏 / 恢复）后，`/rating-summary` 与自动榜单读取时实时重算，无需手动刷新缓存。
+- 店铺列表 / 详情 / 榜单中的 `rating`、`ratingSummary { averageScore, ratingCount }` 同样只取 `active` 用户评分；无有效评分时 `rating = null`、`averageScore = null`、`ratingCount = 0`（不使用旧 `shops.rating` 列或默认 / 模拟评分）。
 
 ### 2. 管理员平台测评（与用户评分分开存储）
 
@@ -1142,8 +1144,8 @@
 | PATCH | `/api/admin/ratings/:id/restore` | 管理员 | 恢复 `hidden / deleted` 评分为 `active`，body：`{ reason(必填) }`；写入审计（`restore`）并发送站内通知；恢复后重新计入平均分与榜单 |
 | GET | `/api/admin/ratings/:id/audit` | 管理员 | 单条评分审计记录数组（`action / oldScore / newScore / reason / operatorId / operatorRole / createdAt`） |
 | GET | `/api/admin/shops/:id/rating-audit?page=&pageSize=` | 管理员 | 店铺维度评分审计分页列表（含用户评分与平台测评操作） |
-| PATCH | `/api/admin/users/:id/rating-permission` | 管理员 | 限制 / 恢复用户评分权限，body：`{ canRate: boolean, reason?(≤500) }`；写入 `profiles.can_rate` 与操作日志；被限制用户提交 / 修改 / 删除评分返回 `403` |
-| GET | `/api/admin/operation-logs?action=&entityType=&keyword=&page=&pageSize=` | 管理员 | 操作日志（合并 `shop_rating_audit` 与 `admin_operation_logs`，含评分审核、平台测评、榜单、帖子置顶 / 加精 / 隐藏 / 恢复等操作）；别名 `GET /api/admin/logs` |
+| PATCH | `/api/admin/users/:id/rating-permission` | 管理员 | 限制 / 恢复用户评分权限，body：`{ ratingAllowed? / canRate? / allowed?: boolean, reason(必填, ≤500) }`（`?reason=` 亦可）；写入 `user_admin_status.rating_allowed`、`profiles.can_rate` 与 `admin_operation_logs`；被限制用户提交 / 修改 / 删除评分返回 `403` |
+| GET | `/api/admin/operation-logs?action=&entityType=&keyword=&page=&pageSize=` | 管理员 | 操作日志（合并 `shop_rating_audit` 与 `admin_operation_logs` 新列 `admin_id / action / target_type / target_id / reason / created_at`，含评分审核、平台测评、榜单、帖子、用户禁言 / 封禁等操作）；别名 `GET /api/admin/logs` |
 
 - `shop_rating_audit` 记录：`operatorId / operatorRole / shopId / ratingId（平台测评为空）/ action / oldScore / newScore / reason / createdAt`；用户自身提交 / 修改 / 删除评分也会记录（`operatorRole=user`、`action=create|update|user_delete`）。
 - 管理员不能直接修改用户评分分值；普通用户不能删除他人评分（仅可操作自己的评分记录）。
@@ -1168,7 +1170,7 @@
 
 - 榜单类型 `type`：`high_score` 高分榜 / `popular` 人气榜 / `recent_good` 好评榜 / `editor_pick` 编辑推荐榜；历史 `manual` 仅存量保留，禁止新建。
 - `ruleConfig` 字段：`categoryId`（分类）、`minRatingCount`（最少评分人数）、`limit`（榜单数量 1–50）、`timeRangeDays`（时间范围，好评榜默认 30）、`includeAdminRating`（高分榜是否计入平台测评，默认 `false`；编辑推荐榜固定 `true`）、`userWeight / adminWeight`（综合分权重，默认 0.7 / 0.3）、`favoriteWeight / viewWeight / ratingWeight`（人气榜权重，默认 3 / 1 / 2）、`calculationNote`（公开计算说明）。
-- 高分榜默认仅统计普通用户评分（`status = active`）；`includeAdminRating = true` 时按公开公式 `学生有效评分均分 × userWeight% + 平台测评均分 × adminWeight%` 计算并返回 `calculationNote`；评分人数不足 `minRatingCount` 的店铺不能进入高分榜；编辑推荐榜仅按管理员的平台测评均分排序，与高分榜区分。
+- 高分榜默认仅统计普通用户评分（`status = active`）；`includeAdminRating = true` 时按公开公式 `学生有效评分均分 × userWeight% + 平台测评均分 × adminWeight%` 计算并返回 `calculationNote`；**无有效用户评分或评分人数不足 `minRatingCount` 的店铺不能进入高分榜**；编辑推荐榜仅按管理员的平台测评均分排序，与高分榜区分；自动榜单返回的店铺 `rating / ratingSummary` 只取用户 `active` 评分实时结果（无有效评分为 `null` / `0` 人）。
 - 公开榜单只返回 `published` 店铺；店铺下架后下一次读取实时移除；评分隐藏 / 删除 / 恢复或变化后实时重算。完整规则见 [`docs/ranking.md`](./ranking.md)。
 
 ### 5. 帖子管理（置顶有效期与加精）
@@ -1192,7 +1194,30 @@
 
 ### 6. 权限与统一响应（v0.9.0 补充）
 
-- 游客：可访问 `GET /api/shops/:id/ratings`、`/rating-summary`、`/admin-rating`、`/api/rankings`、`/api/rankings/:id`、`/api/rankings/:id/items`；调用评分写接口或管理接口返回 `401`。
-- 普通用户：仅可提交 / 修改 / 删除自己的评分；访问 `/api/admin/**` 返回 `403`；不能设置平台测评、不能删除他人评分、不能置顶 / 加精帖子。
-- 管理员：可隐藏 / 删除 / 恢复评分、设置平台测评、限制用户评分权限、管理榜单与帖子；所有写操作校验 `admin / super_admin` 并记录审计 / 操作日志。
-- 公开接口不得返回 `pending / rejected / offline` 店铺；公开评分不得返回已被隐藏 / 删除的评分。
+- 游客：可访问 `GET /api/shops/:id/ratings`、`/rating-summary`、`/admin-rating`、`/api/rankings`、`/api/rankings/:id`、`/api/rankings/:id/items` 以及公开帖子 / 评论 / 店铺；不能发帖、评论、评分、投票、关注或发送私信（写接口均返回 `401`）。
+- 普通用户：仅可提交 / 修改 / 删除自己的评分；访问 `/api/admin/**` 返回 `403`；不能设置平台测评、不能删除他人评分、不能置顶 / 加精帖子、不能访问用户管理接口。
+- 管理员：可隐藏 / 删除 / 恢复评分、设置平台测评、限制用户评分权限、管理榜单 / 帖子 / 评价 / 用户；所有写操作校验 `admin / super_admin` 并记录审计 / 操作日志；管理操作必须填写原因（缺失返回 `400`）。
+- 公开接口不得返回 `pending / rejected / offline` 店铺；公开评分不得返回已被隐藏 / 删除的评分；所有响应不含手机号、邮箱（仅本人资料接口返回本人邮箱）、密码、登录凭证、私信正文。
+
+### 7. 后台用户管理接口（v0.9.0 修订）
+
+所有接口要求管理员（`admin / super_admin`）；**未登录返回 `401`，普通用户返回 `403`**。写操作必须填写 `reason`（≤500 字，缺失返回 `400`），并写入 `admin_operation_logs`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/users?keyword=&status=&createdFrom=&createdTo=&page=&pageSize=` | 用户列表：`id / userId / nickname / avatarUrl / role / createdAt / lastLoginAt / status / accountStatus / ratingAllowed / canRate / mutedUntil / postCount / commentCount / ratingCount / reportCount / violationCount / stats`；`keyword` 支持昵称或用户 ID；`status` 支持 `active / muted / banned`；不返回手机号、邮箱、密码、登录凭证 |
+| GET | `/api/admin/users/:id` | 用户详情（同上字段 + 状态原因 / 更新时间 / 最近操作管理员） |
+| GET | `/api/admin/users/:id/posts` | 该用户发布的帖子（分页，含状态 / 置顶 / 加精等） |
+| GET | `/api/admin/users/:id/comments` | 该用户发表的评论（分页） |
+| GET | `/api/admin/users/:id/ratings` | 该用户的评分记录（分页，含状态 / 隐藏原因 / 处理人 / 处理时间） |
+| GET | `/api/admin/users/:id/reports` | 该用户的举报记录（其提交的举报与被举报内容；`message` 类型内容脱敏为「私信内容仅双方可见，管理员不可查看」） |
+| GET | `/api/admin/users/:id/audit` | 该用户的违规记录与操作日志（禁言 / 封禁 / 评分权限 / 评分审核 / 帖子处理记录） |
+| PATCH | `/api/admin/users/:id/rating-permission` | 禁止 / 恢复评分权限：`{ ratingAllowed? / canRate? / allowed?: boolean, reason(必填) }`；同步 `user_admin_status.rating_allowed` 与 `profiles.can_rate` |
+| PATCH | `/api/admin/users/:id/mute` | 禁言：`{ reason(必填), mutedUntil? / expiresAt? / durationHours? / durationDays? }`；无截止时间表示手动永久禁言；`status = muted`；被禁言用户不能发帖 / 评论 / 评分 / 投票 / 发私信，仍可登录浏览 |
+| PATCH | `/api/admin/users/:id/unmute` | 解除禁言：`{ reason(必填) }`；`status = active`、`muted_until = NULL` |
+| PATCH | `/api/admin/users/:id/ban` | 封禁：`{ reason(必填) }`；`status = banned`；被封禁用户不能登录，已有 Token 调用非公开接口返回 `403` |
+| PATCH | `/api/admin/users/:id/unban` | 解除封禁：`{ reason(必填) }`；`status = active` |
+
+- 管理员不能修改用户密码、不能查看私信正文、不能导出用户敏感数据；历史帖子 / 评论 / 评分默认保留，如需处理违规内容需单独调用帖子 / 评论 / 评分管理接口。
+- 禁言 / 封禁状态为 `muted` 且 `muted_until` 已过期时自动按 `active` 处理（无需手工解除）；封禁 / 禁言校验在服务层、JWT 守卫与 RLS `is_account_write_allowed / is_account_rating_allowed` 同时生效。
+- 管理员角色只能由数据库配置（`UPDATE profiles SET role='super_admin' WHERE id='...'`），`profiles.role` 受数据库触发器 `trg_profiles_role_guard` 与列权限保护，前端不能提交 `role / status`。

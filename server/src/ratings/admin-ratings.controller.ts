@@ -22,7 +22,6 @@ import {
   DeleteAdminRatingDto,
   OperationLogsQueryDto,
   ReasonDto,
-  RestrictRatingDto,
   UpdateAdminRatingDto,
 } from './dto/ratings.dto';
 import { RatingsService } from './ratings.service';
@@ -164,19 +163,6 @@ export class AdminRatingsController {
     if (!reason) throw new BadRequestException('必须填写操作原因');
     if (reason.length > 500) throw new BadRequestException('原因最多 500 个字符');
     return this.ratingsService.adminDeleteAdminRating(id, admin.id, admin.role, reason);
-  }
-
-  @Patch('users/:id/rating-permission')
-  @ApiOperation({
-    summary: '限制 / 恢复用户评分权限（需管理员）',
-    description: '严重违规账号可限制评分权限（profiles.can_rate=false），记录操作日志。',
-  })
-  restrictUser(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: RestrictRatingDto,
-    @CurrentUser() admin: AuthUser,
-  ) {
-    return this.ratingsService.restrictUserRating(id, dto.canRate, admin.id, admin.role, dto.reason);
   }
 
   @Get('operation-logs')

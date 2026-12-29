@@ -108,11 +108,11 @@
               </template>
             </el-table-column>
 
-            <el-table-column label="评分" width="78">
+            <el-table-column label="学生评分" width="92">
               <template #default="{ row }">
                 <span class="rating num">
                   <AppIcon name="star" :size="13" />
-                  {{ Number(row.rating).toFixed(1) }}
+                  {{ shopRatingText(row) }}
                 </span>
               </template>
             </el-table-column>
@@ -302,18 +302,6 @@
               :max="999999.99"
               :precision="2"
               :step="1"
-              controls-position="right"
-              style="width: 100%"
-            />
-          </el-form-item>
-
-          <el-form-item label="评分（0–5）" prop="rating">
-            <el-input-number
-              v-model="form.rating"
-              :min="0"
-              :max="5"
-              :precision="1"
-              :step="0.1"
               controls-position="right"
               style="width: 100%"
             />
@@ -518,7 +506,6 @@ const emptyForm = () => ({
   location: '',
   businessHours: '',
   price: 0,
-  rating: 4,
   tagsText: '',
   description: '',
   imageUrl: '',
@@ -529,8 +516,17 @@ const form = reactive(emptyForm())
 const rules = {
   name: [{ required: true, message: '请输入店铺名称', trigger: 'blur' }],
   categoryId: [{ required: true, message: '请选择所属分类', trigger: 'change' }],
-  price: [{ required: true, message: '请输入人均价格', trigger: 'change' }],
-  rating: [{ required: true, message: '请输入评分', trigger: 'change' }]
+  price: [{ required: true, message: '请输入人均价格', trigger: 'change' }]
+}
+
+function shopRatingText(row) {
+  const summary = row && row.ratingSummary ? row.ratingSummary : null
+  const count = summary ? Number(summary.ratingCount || 0) : 0
+  const avg = summary && summary.averageScore !== null && summary.averageScore !== undefined
+    ? Number(summary.averageScore)
+    : NaN
+  if (count <= 0 || !Number.isFinite(avg) || avg <= 0) return '暂无评分'
+  return avg.toFixed(1)
 }
 
 function statusLabel(status) {
@@ -611,7 +607,6 @@ async function openEdit(row) {
     location: row.location || '',
     businessHours: row.businessHours || '',
     price: Number(row.price) || 0,
-    rating: Number(row.rating) || 0,
     tagsText: (row.tags || []).join(', '),
     description: row.description || '',
     imageUrl: row.imageUrl || '',
@@ -634,7 +629,6 @@ async function openEdit(row) {
       location: detail.location || '',
       businessHours: detail.businessHours || '',
       price: Number(detail.price) || 0,
-      rating: Number(detail.rating) || 0,
       tagsText: (detail.tags || []).join(', '),
       description: detail.description || '',
       imageUrl: detail.imageUrl || '',
@@ -696,7 +690,6 @@ function buildPayload() {
     categoryId: form.categoryId,
     location: form.location.trim(),
     price: Number(form.price) || 0,
-    rating: Number(form.rating) || 0,
     businessHours: form.businessHours.trim(),
     tags: form.tagsText
       .split(/[,，]/)

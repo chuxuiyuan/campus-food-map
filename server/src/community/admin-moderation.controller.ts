@@ -197,7 +197,7 @@ export class AdminModerationController {
   @Get('reports')
   @ApiOperation({
     summary: '举报管理列表（需管理员）',
-    description: '支持 status（pending / resolved / rejected）、targetType（post / comment / message / rating）与分页，返回举报原因、举报人与被举报内容摘要；私信举报仅返回被举报消息内容，不开放普通用户会话；评分举报返回评分、评价、店铺与评分用户信息。',
+    description: '支持 status（pending / resolved / rejected）、targetType（post / comment / message / rating）与分页，返回举报原因、举报人与被举报内容摘要；私信举报不返回私信正文（管理员不能查看私信内容）；评分举报返回评分、评价、店铺与评分用户信息。',
   })
   listReports(@Query() query: QueryReportsDto) {
     return this.postsService.adminListReports(query);

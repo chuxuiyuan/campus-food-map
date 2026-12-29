@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { AccountStatusService } from '../accounts/account-status.service';
 import { AuditService } from '../audit/audit.service';
 import {
   AdminRatingDto,
@@ -23,6 +24,7 @@ export class RatingsService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly auditService: AuditService,
+    private readonly accountStatus: AccountStatusService,
   ) {}
 
   /* ───────────────────────── 公开 / 用户评分 ───────────────────────── */
@@ -34,7 +36,7 @@ export class RatingsService {
     const rows = await this.dataSource.query(
       `SELECT r.id, r.shop_id AS "shopId", r.user_id AS "userId", r.score, r.review,
               r.status, r.created_at AS "createdAt", r.updated_at AS "updatedAt",
-              COALESCE(NULLIF(btrim(p.nickname), ''), '同学') AS "userNickname",
+              COALESCE(NULLIF(btrim(p.nickname), ''), '未设置昵称') AS "userNickname",
               COALESCE(p.avatar_url, '') AS "userAvatarUrl"
        FROM shop_ratings r
        LEFT JOIN profiles p ON p.id = r.user_id
@@ -70,6 +72,7 @@ export class RatingsService {
     await this.assertPublicShop(shopId);
     this.assertHalfStar(dto.score);
     await this.assertCanRate(userId);
+    await this.accountStatus.requireNickname(userId, '评分');
 
     const existingRows = await this.dataSource.query(
       `SELECT id, status FROM shop_ratings WHERE shop_id = $1 AND user_id = $2 LIMIT 1`,
@@ -120,6 +123,7 @@ export class RatingsService {
     }
     if (dto.score !== undefined) this.assertHalfStar(dto.score);
     await this.assertCanRate(userId);
+    await this.accountStatus.requireNickname(userId, '评分');
 
     const rows = await this.dataSource.query(
       `SELECT id, score, review, status FROM shop_ratings WHERE shop_id = $1 AND user_id = $2 LIMIT 1`,
@@ -228,7 +232,7 @@ export class RatingsService {
       `SELECT r.id, r.shop_id AS "shopId", r.user_id AS "userId", r.score, r.review,
               r.status, r.hidden_reason AS "hiddenReason", r.handled_by AS "handledBy",
               r.handled_at AS "handledAt", r.created_at AS "createdAt", r.updated_at AS "updatedAt",
-              COALESCE(NULLIF(btrim(p.nickname), ''), '同学') AS "userNickname",
+              COALESCE(NULLIF(btrim(p.nickname), ''), '未设置昵称') AS "userNickname",
               COALESCE(p.avatar_url, '') AS "userAvatarUrl",
               COALESCE(s.name, '') AS "shopName",
               COALESCE(NULLIF(btrim(hp.nickname), ''), '') AS "handlerName",
@@ -268,7 +272,7 @@ export class RatingsService {
       `SELECT r.id, r.shop_id AS "shopId", r.user_id AS "userId", r.score, r.review,
               r.status, r.hidden_reason AS "hiddenReason", r.handled_by AS "handledBy",
               r.handled_at AS "handledAt", r.created_at AS "createdAt", r.updated_at AS "updatedAt",
-              COALESCE(NULLIF(btrim(p.nickname), ''), '同学') AS "userNickname",
+              COALESCE(NULLIF(btrim(p.nickname), ''), '未设置昵称') AS "userNickname",
               COALESCE(p.avatar_url, '') AS "userAvatarUrl",
               COALESCE(s.name, '') AS "shopName",
               COALESCE(NULLIF(btrim(hp.nickname), ''), '') AS "handlerName",
@@ -286,7 +290,7 @@ export class RatingsService {
     const audit = await this.auditService.listRatingAudit(id);
     const reports = await this.dataSource.query(
       `SELECT rp.id, rp.reporter_id AS "reporterId",
-              COALESCE(NULLIF(btrim(rp2.nickname), ''), '匿名同学') AS "reporterNickname",
+              COALESCE(NULLIF(btrim(rp2.nickname), ''), '未设置昵称') AS "reporterNickname",
               rp.reason, rp.status, rp.created_at AS "createdAt",
               rp.handled_at AS "handledAt", rp.handled_by AS "handledBy",
               COALESCE(NULLIF(btrim(hp2.nickname), ''), '') AS "handlerNickname"
@@ -524,7 +528,7 @@ export class RatingsService {
          (SELECT COUNT(*)::int FROM shop_ratings WHERE status = 'active') AS active,
          (SELECT COUNT(*)::int FROM shop_ratings WHERE status = 'hidden') AS hidden,
          (SELECT COUNT(*)::int FROM shop_ratings WHERE status = 'deleted') AS deleted,
-         (SELECT COALESCE(ROUND(AVG(score)::numeric, 2), 0) FROM shop_ratings WHERE status = 'active') AS "averageScore",
+         (SELECT ROUND(AVG(score)::numeric, 2) FROM shop_ratings WHERE status = 'active') AS "averageScore",
          (SELECT COUNT(*)::int FROM admin_shop_ratings) AS "platformRatingTotal",
          (SELECT COUNT(DISTINCT shop_id)::int FROM admin_shop_ratings) AS "platformShopTotal",
          (SELECT COUNT(*)::int FROM profiles WHERE can_rate = FALSE) AS "restrictedUserTotal"`,
@@ -535,7 +539,7 @@ export class RatingsService {
       active: Number(row.active || 0),
       hidden: Number(row.hidden || 0),
       deleted: Number(row.deleted || 0),
-      averageScore: Number(row.averageScore || 0),
+      averageScore: row.averageScore === null || row.averageScore === undefined ? null : Number(row.averageScore),
       platformRatingTotal: Number(row.platformRatingTotal || 0),
       platformShopTotal: Number(row.platformShopTotal || 0),
       restrictedUserTotal: Number(row.restrictedUserTotal || 0),
@@ -581,14 +585,7 @@ export class RatingsService {
   }
 
   private async assertCanRate(userId: string) {
-    const rows = await this.dataSource.query(
-      `SELECT can_rate FROM profiles WHERE id = $1 LIMIT 1`,
-      [userId],
-    );
-    if (!rows.length) throw new NotFoundException('用户不存在');
-    if (rows[0].can_rate === false) {
-      throw new ForbiddenException('账号评分权限已被限制，暂不能评分或修改评分');
-    }
+    await this.accountStatus.assertCanRate(userId);
   }
 
   private assertHalfStar(score: number) {
@@ -624,7 +621,7 @@ export class RatingsService {
       const key = String(score);
       distribution[key] = (distribution[key] || 0) + count;
     }
-    const averageScore = ratingCount ? Math.round((totalScore / ratingCount) * 100) / 100 : 0;
+    const averageScore = ratingCount ? Math.round((totalScore / ratingCount) * 100) / 100 : null;
     let currentUserRating: any = null;
     if (viewerId) {
       const ownRows = await this.dataSource.query(
@@ -661,6 +658,8 @@ export class RatingsService {
       starDistribution,
       currentUserRating,
       myRating: currentUserRating,
+      user_rating: currentUserRating,
+      userRating: currentUserRating,
     };
   }
 
@@ -688,11 +687,11 @@ export class RatingsService {
     const count = ratings.length;
     const average = count
       ? Math.round((ratings.reduce((sum: number, item: any) => sum + item.score, 0) / count) * 100) / 100
-      : 0;
+      : null;
     const myRating = viewerAdminId ? ratings.find((item: any) => item.adminId === viewerAdminId) || null : null;
     return {
       shopId,
-      score: count ? average : null,
+      score: average,
       averageScore: average,
       count,
       adminRatingCount: count,
@@ -707,7 +706,7 @@ export class RatingsService {
     const rows = await this.dataSource.query(
       `SELECT r.id, r.shop_id AS "shopId", r.user_id AS "userId", r.score, r.review,
               r.status, r.created_at AS "createdAt", r.updated_at AS "updatedAt",
-              COALESCE(NULLIF(btrim(p.nickname), ''), '同学') AS "userNickname",
+              COALESCE(NULLIF(btrim(p.nickname), ''), '未设置昵称') AS "userNickname",
               COALESCE(p.avatar_url, '') AS "userAvatarUrl"
        FROM shop_ratings r
        LEFT JOIN profiles p ON p.id = r.user_id
@@ -782,10 +781,10 @@ export class RatingsService {
       userId: row.userId,
       user: {
         id: row.userId,
-        nickname: row.userNickname || '同学',
+        nickname: row.userNickname || '未设置昵称',
         avatarUrl: row.userAvatarUrl || '',
       },
-      userNickname: row.userNickname || '同学',
+      userNickname: row.userNickname || '未设置昵称',
       score: Number(row.score),
       review: row.review || '',
       status: row.status || 'active',

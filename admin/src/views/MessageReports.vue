@@ -4,7 +4,7 @@
       <div>
         <div class="eyebrow">MESSAGE REPORTS</div>
         <h1>私信举报管理</h1>
-        <p>仅展示通过举报流程进入后台的单条私信内容，不开放普通用户的会话和其他私信；管理员可处理举报或删除违规私信。</p>
+        <p>管理员不能查看私信正文；此处仅展示举报记录、会话元信息与处理状态，管理员可处理举报或删除违规私信。</p>
       </div>
       <div class="page-head__actions">
         <CfButton label="刷新列表" icon="refresh" variant="ghost" :loading="loading" @click="load" />
@@ -49,16 +49,16 @@
                 <div class="message-cell">
                   <span class="message-cell__meta">
                     会话 #{{ row.target?.conversationId || '—' }} ·
-                    {{ row.target?.senderNickname || '匿名同学' }} → {{ row.target?.recipientNickname || '匿名同学' }}
+                    {{ row.target?.senderNickname || '未设置昵称' }} → {{ row.target?.recipientNickname || '未设置昵称' }}
                     <span v-if="row.target?.status === 'deleted'" class="num muted">（已删除）</span>
                   </span>
-                  <strong>{{ row.target?.content || '消息已删除或不可见' }}</strong>
+                  <strong>{{ row.target?.content || '（私信内容仅双方可见，管理员不可查看）' }}</strong>
                   <span class="num muted">{{ formatTime(row.target?.createdAt) }}</span>
                 </div>
               </template>
             </el-table-column>
             <el-table-column label="举报人" width="120">
-              <template #default="{ row }">{{ row.reporterNickname || '匿名同学' }}</template>
+              <template #default="{ row }">{{ row.reporterNickname || '未设置昵称' }}</template>
             </el-table-column>
             <el-table-column label="状态" width="96">
               <template #default="{ row }">

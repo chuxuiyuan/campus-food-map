@@ -1,8 +1,18 @@
 # 版本更新说明
 
-## v0.9.0 用户评分 / 平台测评 / 自动榜单 / 帖子管理增强（2026-12-29）
+## v0.9.0 用户评分 / 平台测评 / 自动榜单 / 帖子管理与后台用户管理（2026-12-29）
 
 > 当前版本：`v0.9.0`（`versionName v0.9.0` / `versionCode 900`）；在保留 v0.8.0 全部能力与既有数据的前提下新增以下内容。
+
+### 修订版补充（关闭匿名展示、暂无评分语义、后台用户管理）
+
+- **关闭匿名展示**：帖子 / 评论 / 评分 / 评价统一显示当前登录账号 `profiles.nickname`，未设置时显示「未设置昵称」；全部移除「匿名用户 / 匿名同学」文案与匿名发布选项；昵称由后端写入，前端传入 `author_name / author_id` 被忽略或白名单拒绝；未设置昵称时客户端与后端均引导先完善资料；昵称修改后新内容使用新昵称；游客可浏览公开内容但不能发帖、评论、评分、投票、关注或发送私信；不公开手机号 / 邮箱
+- **暂无评分语义**：`GET /api/shops/:id/rating-summary` 无有效评分时 `averageScore / averageRating / user_rating` 返回 `null`、`ratingCount = 0`；店铺公开列表 / 详情 / 榜单的 `rating` 为 `null`、`ratingSummary.averageScore = null`，不再返回 `0` 或使用旧 `shops.rating` / 模拟评分；用户端与管理后台无评分显示「暂无评分」，不显示 `0.0`，评分人数为 0 时不显示星级分布与评价内容；清理 `sample-shops.json` 模拟评分；无有效评分店铺不进入高分榜
+- **账号状态与权限**：新增 `user_admin_status` 表（`user_id / status / rating_allowed / muted_until / reason / updated_by / updated_at`）与 `profiles.last_login_at`；`admin_operation_logs` 重构为 `id / admin_id / action / target_type / target_id / reason / created_at`；`AccountStatusService` 在发帖 / 评论 / 评分 / 投票 / 私信 / 登录与 JWT 守卫统一校验禁言 / 封禁 / 评分权限；被封禁用户不能登录，被禁言 / 封禁用户不能写入；RLS 新增 `is_account_write_allowed / is_account_rating_allowed` 与 `profiles.role` 数据库触发器 `trg_profiles_role_guard`；删除 `messages_admin_all` 策略，管理员无法读取私信正文
+- **后台用户管理**：新增 `server/src/admin-users/` 与接口 `GET /api/admin/users`、`/users/:id`、`/users/:id/posts|comments|ratings|reports|audit`、`PATCH /api/admin/users/:id/rating-permission|mute|unmute|ban|unban`，全部要求原因并写操作日志；列表显示 ID / 昵称 / 头像 / 注册时间 / 最近登录时间 / 状态与帖子 / 评论 / 评分 / 举报数量，支持昵称或用户 ID 搜索、注册时间与账号状态筛选；不返回邮箱 / 手机号 / 密码 / 登录凭证 / 私信内容；普通用户 403、未登录 401
+- **管理后台**：新增用户管理 `/users`（列表、详情、内容 Tabs、禁止 / 恢复评分、禁言 / 解除、封禁 / 解除，全部必填原因）；评分页面无评分显示「暂无评分」；店铺编辑移除评分字段；私信举报处理显示脱敏提示；操作日志兼容用户管理动作
+- **用户端**：移除匿名文案；店铺卡片 / 首页 / 榜单详情 / 店铺详情无评分显示「暂无评分」；店铺详情评分前检查昵称并引导完善资料；社区评论前检查昵称；移除商家管理页评分输入；存储归一化仅信任后端真实 `ratingSummary`
+- **测试与验收**：`server/scripts/acceptance-v0_9_0.py` 重写为 89 项（**89/89 通过**）；`server/scripts/rls-v0_9_0-test.py` 扩充为 57 项（**57/57 通过**）；三端构建与 `/health`、`/api/shops`、`/api/rankings`、红线扫描全部通过
 
 ### 用户评分与评价
 
@@ -56,8 +66,8 @@
 
 ### 测试、构建与部署
 
-- 新增 `server/scripts/acceptance-v0_9_0.py`：61 项验收检查全部通过（覆盖评分 / 评价 / 平台测评 / 恶意评分 / 审计 / 自动榜单 / 帖子置顶与加精 / 权限 / 现有数据 / RLS / 红线扫描 / 三端构建 / `/health` / `/api/shops` / `/api/rankings`）
-- 新增 `server/scripts/rls-v0_9_0-test.py`：43 项 RLS 断言全部通过（含评分举报 RLS 校验）；v0.8 RLS 回归 47 项通过
+- 新增 `server/scripts/acceptance-v0_9_0.py`：修订版共 89 项验收检查全部通过（覆盖关闭匿名 / 昵称 / 游客权限 / 暂无评分 / 半星评分与评价 / 平台测评 / 恶意评分审核与审计 / 自动榜单 / 帖子置顶与加精 / 后台用户管理 / 禁言封禁 / 敏感信息与私信脱敏 / 现有数据 / RLS / 红线扫描 / 三端构建 / `/health` / `/api/shops` / `/api/rankings`）
+- 新增 `server/scripts/rls-v0_9_0-test.py`：修订版共 57 项 RLS 断言全部通过（含评分举报、账号状态 / 禁言 / 封禁 / 评分权限 / 角色保护 / 管理员操作日志新结构）；v0.8 RLS 回归 47 项通过
 - 构建：server `npm run build`、admin `npm run build`、app `npm run build:h5`、app `npm run build:app` 全部通过；`/health` 版本 `0.9.0`
 - 部署：当前环境未提供 Railway / Cloudflare / Supabase 生产凭据与部署 CLI，且生产数据库升级前必须先备份并执行迁移，本次未执行生产部署；交付与升级步骤见 [`docs/deploy-status-v0.9.0.md`](deploy-status-v0.9.0.md)
 

@@ -32,7 +32,7 @@
             :class="{ 'is-mine': item.isMine }"
           >
             <view class="chat-bubble-wrap">
-              <text v-if="!item.isMine" class="chat-sender">{{ item.sender?.nickname || otherName || '匿名同学' }}</text>
+              <text v-if="!item.isMine" class="chat-sender">{{ item.sender?.nickname || otherName || '未设置昵称' }}</text>
               <view
                 class="chat-bubble"
                 :class="{ 'is-mine': item.isMine }"

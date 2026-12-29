@@ -41,10 +41,6 @@
             <text class="ce-field__label">人均价格（元）</text>
             <input v-model="form.price" class="ce-input" type="digit" placeholder="例如：12" />
           </view>
-          <view class="ce-field manage-row__col">
-            <text class="ce-field__label">评分（0–5）</text>
-            <input v-model="form.rating" class="ce-input" type="digit" placeholder="例如：4.5" />
-          </view>
         </view>
 
         <view class="ce-field">
@@ -95,7 +91,6 @@ const form = reactive({
   name: '',
   location: '',
   price: '',
-  rating: '',
   businessHours: '',
   tagsText: '',
   description: '',
@@ -123,7 +118,6 @@ async function load() {
     form.name = data.name || ''
     form.location = data.location || ''
     form.price = data.price !== undefined && data.price !== null ? String(data.price) : ''
-    form.rating = data.rating !== undefined && data.rating !== null ? String(data.rating) : ''
     form.businessHours = data.businessHours || ''
     form.tagsText = Array.isArray(data.tags) ? data.tags.join(', ') : ''
     form.description = data.description || ''
@@ -170,14 +164,6 @@ async function onSave() {
       return
     }
     payload.price = price
-  }
-  if (String(form.rating || '').trim() !== '') {
-    const rating = Number(form.rating)
-    if (!Number.isFinite(rating) || rating < 0 || rating > 5) {
-      uni.showToast({ title: '评分需在 0–5 之间', icon: 'none' })
-      return
-    }
-    payload.rating = rating
   }
   saving.value = true
   try {

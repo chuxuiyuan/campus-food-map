@@ -503,4 +503,19 @@ curl -s -X PATCH "$API/admin/posts/1/restore" -H "Authorization: Bearer $ADMIN_T
 curl -s -X DELETE "$API/admin/posts/1" -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
+# 7. 后台用户管理（全部管理员；未登录 401 / 普通用户 403；写操作 reason 必填）
+curl -s "$API/admin/users?keyword=同学&status=active&page=1&pageSize=20" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s "$API/admin/users/<user_id>" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s "$API/admin/users/<user_id>/posts" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s "$API/admin/users/<user_id>/comments" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s "$API/admin/users/<user_id>/ratings" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s "$API/admin/users/<user_id>/reports" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s "$API/admin/users/<user_id>/audit" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X PATCH "$API/admin/users/<user_id>/rating-permission" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"ratingAllowed":false,"reason":"严重违规"}'
+curl -s -X PATCH "$API/admin/users/<user_id>/mute" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"durationDays":3,"reason":"扰乱社区"}'
+curl -s -X PATCH "$API/admin/users/<user_id>/unmute" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"reason":"申诉通过"}'
+curl -s -X PATCH "$API/admin/users/<user_id>/ban" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"reason":"多次违规"}'
+curl -s -X PATCH "$API/admin/users/<user_id>/unban" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d '{"reason":"解除封禁"}'
+```
+
 自动化验收：`cd server && PATH=/usr/lib/postgresql/16/bin:$PATH DB_HOST=127.0.0.1 DB_PORT=5432 DB_USER=postgres DB_PASSWORD=postgres DB_NAME=campus_food_v090_test API_BASE=http://127.0.0.1:3100 python3 scripts/acceptance-v0_9_0.py`；v0.9 RLS：`cd server && PATH=/usr/lib/postgresql/16/bin:$PATH DB_HOST=127.0.0.1 DB_PASSWORD=postgres python3 scripts/rls-v0_9_0-test.py`。

@@ -569,6 +569,17 @@ async function onSubmitComment(skipGuard = false) {
     })
     return
   }
+  if (!String((currentUser.value && currentUser.value.nickname) || '').trim()) {
+    uni.showModal({
+      title: '请先完善资料',
+      content: '评论前请先在个人资料中设置昵称',
+      confirmText: '去完善',
+      success: (res) => {
+        if (res.confirm) uni.navigateTo({ url: '/pages/profile/index' })
+      }
+    })
+    return
+  }
   if (!content) {
     uni.showToast({ title: '请填写评论内容', icon: 'none' })
     return
@@ -749,7 +760,7 @@ function goCommunity() {
 }
 
 function authorNameOf(item) {
-  return item?.author?.nickname || item?.authorName || '匿名同学'
+  return item?.author?.nickname || item?.authorName || '未设置昵称'
 }
 
 function avatarUrlOf(item) {

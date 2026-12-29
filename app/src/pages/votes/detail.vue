@@ -20,7 +20,7 @@
         <text class="cf-eyebrow">POLL · 投票详情</text>
         <text class="cf-display vote-head__title">{{ poll.title }}</text>
         <view class="vote-head__meta">
-          <text>{{ poll.author?.nickname || '匿名同学' }}</text>
+          <text>{{ poll.author?.nickname || '未设置昵称' }}</text>
           <text class="cf-num">· 共 {{ poll.totalVotes }} 人参与</text>
           <text v-if="poll.postId" class="vote-head__link" @click="goPost">查看关联帖子</text>
         </view>

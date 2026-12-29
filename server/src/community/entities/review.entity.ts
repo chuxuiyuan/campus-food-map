@@ -27,7 +27,7 @@ export class Review {
   @Column({ name: 'device_id', type: 'varchar', length: 64 })
   deviceId: string;
 
-  @Column({ type: 'varchar', length: 20, default: '匿名同学' })
+  @Column({ type: 'varchar', length: 20, default: '未设置昵称' })
   nickname: string;
 
   @Column({ type: 'int' })

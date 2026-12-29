@@ -16,7 +16,7 @@ export class CreateReviewDto {
   @Matches(/^[A-Za-z0-9_-]{8,64}$/, { message: 'deviceId 格式不正确' })
   deviceId: string;
 
-  @ApiPropertyOptional({ example: '干饭小王', description: '昵称，可选（最多 20 个字），留空显示「匿名同学」' })
+  @ApiPropertyOptional({ example: '干饭小王', description: '昵称，可选（最多 20 个字），留空显示「未设置昵称」' })
   @IsOptional()
   @IsString({ message: '昵称必须为字符串' })
   @MaxLength(20, { message: '昵称最多 20 个字' })

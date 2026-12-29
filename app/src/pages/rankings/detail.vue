@@ -117,7 +117,7 @@
                     <text class="rank-item__price cf-num">¥{{ item.shop.price }}/人</text>
                     <view class="rank-item__rating">
                       <cf-icon name="star" :size="13" color="var(--cf-amber)" />
-                      <text class="cf-num">{{ Number(item.shop.rating).toFixed(1) }}</text>
+                      <text class="cf-num">{{ formatShopRating(item.shop) }}</text>
                     </view>
                     <text v-if="item.score !== null" class="rank-item__score cf-num">榜单得分 {{ Number(item.score).toFixed(2) }}</text>
                   </view>
@@ -152,7 +152,7 @@ import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
 import EmptyState from '../../components/empty-state/empty-state.vue'
 import { fetchRankingDetail } from '../../api/ranking.js'
-import { formatShortTime } from '../../utils/format.js'
+import { formatShortTime, formatShopRating } from '../../utils/format.js'
 import {
   getCachedRankingDetail,
   normalizeRankingDetail,

@@ -18,6 +18,7 @@ import {
   UpdateReportStatusDto,
 } from './dto/query-community.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
+import { AccountStatusService } from '../accounts/account-status.service';
 import { AuditService } from '../audit/audit.service';
 import { ProfilesService } from '../profiles/profiles.service';
 import { PostComment } from './entities/post-comment.entity';
@@ -41,6 +42,7 @@ export class PostsService {
     private readonly dataSource: DataSource,
     private readonly profilesService: ProfilesService,
     private readonly auditService: AuditService,
+    private readonly accountStatus: AccountStatusService,
   ) {}
 
   /* ───────────────────────── 帖子公开接口 ───────────────────────── */
@@ -211,7 +213,7 @@ export class PostsService {
       `SELECT c.id, c.post_id AS "postId", c.user_id AS "userId",
               c.author_id AS "authorId", c.author_name AS "authorName", c.content,
               c.parent_id AS "parentId", c.status, c.created_at AS "createdAt",
-              COALESCE(NULLIF(btrim(pr.nickname), ''), NULLIF(c.author_name, ''), '匿名同学') AS "authorNickname",
+              COALESCE(NULLIF(btrim(pr.nickname), ''), '未设置昵称') AS "authorNickname",
               COALESCE(pr.avatar_url, '') AS "authorAvatarUrl"
        FROM post_comments c
        LEFT JOIN profiles pr ON pr.id = c.user_id
@@ -237,6 +239,7 @@ export class PostsService {
   /* ───────────────────────── 帖子写操作（需登录） ───────────────────────── */
 
   async create(userId: string, dto: CreatePostDto) {
+    await this.accountStatus.assertCanWrite(userId, '发帖');
     if (dto.shopId !== undefined && dto.shopId !== null) {
       await this.assertPublishedShop(Number(dto.shopId));
     }
@@ -268,6 +271,7 @@ export class PostsService {
     if (post.userId !== userId) {
       throw new ForbiddenException('只能编辑自己的帖子');
     }
+    await this.accountStatus.assertCanWrite(userId, '编辑帖子');
     if (dto.shopId !== undefined && dto.shopId !== null) {
       await this.assertPublishedShop(Number(dto.shopId));
     }
@@ -317,6 +321,7 @@ export class PostsService {
   }
 
   async createComment(userId: string, postId: number, dto: CreateCommentDto) {
+    await this.accountStatus.assertCanWrite(userId, '评论');
     await this.assertPublishedPost(postId);
     if (dto.parentId !== undefined && dto.parentId !== null) {
       const parent = await this.commentRepository.findOne({ where: { id: Number(dto.parentId) } });
@@ -641,7 +646,7 @@ export class PostsService {
       `SELECT c.id, c.post_id AS "postId", c.user_id AS "userId",
               c.author_id AS "authorId", c.author_name AS "authorName", c.content,
               c.parent_id AS "parentId", c.status, c.created_at AS "createdAt",
-              COALESCE(NULLIF(btrim(pr.nickname), ''), NULLIF(c.author_name, ''), '匿名同学') AS "authorNickname",
+              COALESCE(NULLIF(btrim(pr.nickname), ''), '未设置昵称') AS "authorNickname",
               COALESCE(pr.avatar_url, '') AS "authorAvatarUrl",
               COALESCE(p.title, '') AS "postTitle",
               (SELECT COUNT(*)::int FROM reports r
@@ -706,7 +711,7 @@ export class PostsService {
       `SELECT r.id, r.reporter_id AS "reporterId", r.target_type AS "targetType",
               r.target_id AS "targetId", r.reason, r.status,
               r.created_at AS "createdAt", r.handled_at AS "handledAt", r.handled_by AS "handledBy",
-              COALESCE(pr.nickname, '匿名同学') AS "reporterNickname",
+              COALESCE(pr.nickname, '未设置昵称') AS "reporterNickname",
               COALESCE(pr2.nickname, '') AS "handlerNickname",
               (SELECT p.title FROM posts p WHERE r.target_type = 'post' AND p.id = r.target_id) AS "postTitle",
               (SELECT LEFT(p.content, 300) FROM posts p WHERE r.target_type = 'post' AND p.id = r.target_id) AS "postContent",
@@ -714,14 +719,13 @@ export class PostsService {
               (SELECT LEFT(c.content, 300) FROM post_comments c WHERE r.target_type = 'comment' AND c.id = r.target_id) AS "commentContent",
               (SELECT c.post_id FROM post_comments c WHERE r.target_type = 'comment' AND c.id = r.target_id) AS "commentPostId",
               (SELECT c.status FROM post_comments c WHERE r.target_type = 'comment' AND c.id = r.target_id) AS "commentStatus",
-              (SELECT LEFT(m.content, 1000) FROM messages m WHERE r.target_type = 'message' AND m.id = r.target_id) AS "messageContent",
               (SELECT m.sender_id FROM messages m WHERE r.target_type = 'message' AND m.id = r.target_id) AS "messageSenderId",
               (SELECT m.conversation_id FROM messages m WHERE r.target_type = 'message' AND m.id = r.target_id) AS "messageConversationId",
               (SELECT m.created_at FROM messages m WHERE r.target_type = 'message' AND m.id = r.target_id) AS "messageCreatedAt",
-              (SELECT COALESCE(NULLIF(btrim(p3.nickname), ''), '匿名同学')
+              (SELECT COALESCE(NULLIF(btrim(p3.nickname), ''), '未设置昵称')
                FROM messages m JOIN profiles p3 ON p3.id = m.sender_id
                WHERE r.target_type = 'message' AND m.id = r.target_id) AS "messageSenderNickname",
-              (SELECT COALESCE(NULLIF(btrim(p4.nickname), ''), '匿名同学')
+              (SELECT COALESCE(NULLIF(btrim(p4.nickname), ''), '未设置昵称')
                FROM messages m
                JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id
                JOIN profiles p4 ON p4.id = cp.user_id
@@ -733,7 +737,7 @@ export class PostsService {
               (SELECT sr.shop_id FROM shop_ratings sr WHERE r.target_type = 'rating' AND sr.id = r.target_id) AS "ratingShopId",
               (SELECT s.name FROM shop_ratings sr JOIN shops s ON s.id = sr.shop_id WHERE r.target_type = 'rating' AND sr.id = r.target_id) AS "ratingShopName",
               (SELECT sr.user_id FROM shop_ratings sr WHERE r.target_type = 'rating' AND sr.id = r.target_id) AS "ratingUserId",
-              (SELECT COALESCE(NULLIF(btrim(p5.nickname), ''), '同学')
+              (SELECT COALESCE(NULLIF(btrim(p5.nickname), ''), '未设置昵称')
                FROM shop_ratings sr JOIN profiles p5 ON p5.id = sr.user_id
                WHERE r.target_type = 'rating' AND sr.id = r.target_id) AS "ratingUserNickname"
        FROM reports r
@@ -782,7 +786,7 @@ export class PostsService {
              p.images, p.category, p.is_pinned AS "isPinned", p.is_featured AS "isFeatured",
              p.pin_expires_at AS "pinExpiresAt",
              p.status, p.created_at AS "createdAt", p.updated_at AS "updatedAt",
-             COALESCE(NULLIF(btrim(pr.nickname), ''), NULLIF(p.author_name, ''), '匿名同学') AS "authorNickname",
+             COALESCE(NULLIF(btrim(pr.nickname), ''), '未设置昵称') AS "authorNickname",
              COALESCE(pr.avatar_url, '') AS "authorAvatarUrl",
              (SELECT COUNT(*)::int FROM post_likes pl WHERE pl.post_id = p.id) AS "likeCount",
              (SELECT COUNT(*)::int FROM post_comments pc
@@ -801,7 +805,7 @@ export class PostsService {
 
   private serializePost(row: any) {
     const authorId = row.authorId || row.userId;
-    const authorName = row.authorNickname || row.authorName || '匿名同学';
+    const authorName = row.authorNickname || row.authorName || '未设置昵称';
     const pinExpiresAt = row.pinExpiresAt || null;
     const pinnedActive =
       Boolean(row.isPinned) &&
@@ -840,7 +844,7 @@ export class PostsService {
 
   private serializeComment(row: any) {
     const authorId = row.authorId || row.userId;
-    const authorName = row.authorNickname || row.authorName || '匿名同学';
+    const authorName = row.authorNickname || row.authorName || '未设置昵称';
     return {
       id: Number(row.id),
       postId: Number(row.postId),
@@ -908,26 +912,26 @@ export class PostsService {
         shopId: row.ratingShopId ? Number(row.ratingShopId) : null,
         shopName: row.ratingShopName || '',
         userId: row.ratingUserId || null,
-        userNickname: row.ratingUserNickname || '同学',
+        userNickname: row.ratingUserNickname || '未设置昵称',
       };
     } else {
       target = {
         type: 'message',
         id: Number(row.targetId),
         title: row.messageConversationId ? `会话 #${row.messageConversationId} 的私信` : '私信',
-        content: row.messageContent || '',
-        status: row.messageContent ? 'published' : 'deleted',
+        content: '（私信内容仅双方可见，管理员不可查看）',
+        status: row.messageConversationId ? 'published' : 'deleted',
         conversationId: row.messageConversationId ? Number(row.messageConversationId) : null,
         senderId: row.messageSenderId || null,
-        senderNickname: row.messageSenderNickname || '匿名同学',
-        recipientNickname: row.messageRecipientNickname || '匿名同学',
+        senderNickname: row.messageSenderNickname || '未设置昵称',
+        recipientNickname: row.messageRecipientNickname || '未设置昵称',
         createdAt: row.messageCreatedAt || null,
       };
     }
     return {
       id: Number(row.id),
       reporterId: row.reporterId,
-      reporterNickname: row.reporterNickname || '匿名同学',
+      reporterNickname: row.reporterNickname || '未设置昵称',
       targetType: row.targetType,
       targetId: Number(row.targetId),
       target,
@@ -945,7 +949,7 @@ export class PostsService {
       `SELECT c.id, c.post_id AS "postId", c.user_id AS "userId",
               c.author_id AS "authorId", c.author_name AS "authorName", c.content,
               c.parent_id AS "parentId", c.status, c.created_at AS "createdAt",
-              COALESCE(NULLIF(btrim(pr.nickname), ''), NULLIF(c.author_name, ''), '匿名同学') AS "authorNickname",
+              COALESCE(NULLIF(btrim(pr.nickname), ''), '未设置昵称') AS "authorNickname",
               COALESCE(pr.avatar_url, '') AS "authorAvatarUrl"
        FROM post_comments c
        LEFT JOIN profiles pr ON pr.id = c.user_id
@@ -957,11 +961,7 @@ export class PostsService {
   }
 
   private async requireProfileNickname(userId: string, action: string): Promise<string> {
-    const profile = await this.profilesService.findById(userId);
-    const nickname = String(profile?.nickname || '').trim();
-    if (!nickname) {
-      throw new BadRequestException(`请先在个人资料中完善昵称后再${action}`);
-    }
+    const nickname = await this.accountStatus.requireNickname(userId, action);
     return nickname.slice(0, 50);
   }
 

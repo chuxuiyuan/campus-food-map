@@ -39,7 +39,7 @@
 
         <view class="detail-head__stats">
           <view class="stat">
-            <text class="stat__value cf-num">{{ Number(shop.rating).toFixed(1) }}</text>
+            <text class="stat__value cf-num" :class="{ 'stat__value--text': !ratingCount }">{{ ratingStatText }}</text>
             <text class="stat__label">评分</text>
           </view>
           <view class="stat__divider" />
@@ -165,17 +165,23 @@
                 </view>
                 <view v-if="ratingCount" class="reviews-head__score">
                   <cf-icon name="star" :size="18" color="var(--cf-amber)" />
-                  <text class="cf-num">{{ ratingAvg.toFixed(2) }}</text>
+                  <text class="cf-num">{{ Number(ratingAvg).toFixed(2) }}</text>
                 </view>
               </view>
 
               <!-- 评分汇总与星级分布 -->
               <view class="rating-summary">
                 <view class="rating-summary__main">
-                  <text class="rating-summary__value cf-num">{{ ratingAvg.toFixed(2) }}</text>
-                  <text class="rating-summary__label">平均分 · {{ ratingCount }} 人评分</text>
+                  <template v-if="ratingCount">
+                    <text class="rating-summary__value cf-num">{{ Number(ratingAvg).toFixed(2) }}</text>
+                    <text class="rating-summary__label">平均分 · {{ ratingCount }} 人评分</text>
+                  </template>
+                  <template v-else>
+                    <text class="rating-summary__value rating-summary__value--empty">暂无评分</text>
+                    <text class="rating-summary__label">还没有有效评分</text>
+                  </template>
                   <view class="rating-summary__platform">
-                    <text class="rating-summary__platform-label">平台测评</text>
+                    <text class="rating-summary__platform-label">平台测评（独立展示，不代表学生评分）</text>
                     <text v-if="platformRating.score !== null" class="cf-num rating-summary__platform-value">
                       {{ Number(platformRating.score).toFixed(2) }} 分（{{ platformRating.count }} 位管理员）
                     </text>
@@ -185,7 +191,7 @@
                     </text>
                   </view>
                 </view>
-                <view class="rating-distribution">
+                <view v-if="ratingCount" class="rating-distribution">
                   <view v-for="level in halfStarLevels" :key="level" class="rating-distribution__row">
                     <text class="rating-distribution__level cf-num">{{ level }} 星</text>
                     <view class="rating-distribution__track">
@@ -207,12 +213,12 @@
                     <cf-icon
                       name="star"
                       :size="28"
-                      :color="form.score >= n - 0.5 ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
+                      :color="form.score > 0 && form.score >= n - 0.5 ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
                     />
                     <view class="star-slot__left" @click="setFormScore(n - 0.5)" />
                     <view class="star-slot__right" @click="setFormScore(n)" />
                   </view>
-                  <text class="review-form__score cf-num">{{ Number(form.score).toFixed(1) }} 分</text>
+                  <text class="review-form__score cf-num">{{ form.score > 0 ? Number(form.score).toFixed(1) + ' 分' : '请选择评分' }}</text>
                 </view>
                 <text class="review-form__hint">点击星星左半边为半星，右半边为整星（1–5 分，支持 0.5 半星）</text>
                 <textarea
@@ -247,7 +253,8 @@
                 <text v-if="!loggedIn" class="review-form__login-tip">登录后可以提交或修改评分，游客可查看全部评分与评价</text>
               </view>
 
-              <!-- 评价列表 -->
+              <!-- 评价列表：评分人数为 0 时不显示星级与评价内容 -->
+              <template v-if="ratingCount">
               <view v-if="reviewsLoading && !reviews.length" class="reviews-state">
                 <text>正在加载评价…</text>
               </view>
@@ -258,7 +265,7 @@
                 </view>
               </view>
               <view v-else-if="!reviews.length" class="reviews-state">
-                <text>还没有评价，来写第一条吧</text>
+                <text>暂无评价</text>
               </view>
               <view v-else class="review-list">
                 <view v-for="item in reviews" :key="item.id" class="review-item">
@@ -267,7 +274,7 @@
                       <text>{{ avatarText(item.userNickname) }}</text>
                     </view>
                     <view class="review-item__meta">
-                      <text class="review-item__name">{{ item.userNickname || '同学' }}</text>
+                      <text class="review-item__name">{{ item.userNickname || '未设置昵称' }}</text>
                       <view class="review-item__sub">
                         <view class="review-item__stars">
                           <view v-for="n in 5" :key="n" class="review-item__star">
@@ -302,6 +309,7 @@
                   />
                 </view>
               </view>
+              </template>
             </view>
           </view>
         </view>
@@ -397,7 +405,7 @@ const halfStarLevels = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1]
 const reviews = ref([])
 const reviewsPage = ref(1)
 const reviewTotal = ref(0)
-const ratingAvg = ref(0)
+const ratingAvg = ref(null)
 const ratingCount = ref(0)
 const distribution = ref({})
 const currentUserRating = ref(null)
@@ -408,7 +416,7 @@ const reviewsFailed = ref(false)
 const submittingReview = ref(false)
 const loggedIn = ref(hasSession())
 const currentUserId = ref((getCurrentUser() && getCurrentUser().id) || '')
-const form = reactive({ score: 5, review: '' })
+const form = reactive({ score: 0, review: '' })
 const reportVisible = ref(false)
 const reportRatingId = ref(null)
 const reportReason = ref('')
@@ -430,10 +438,33 @@ const hasVotedToday = computed(() => {
   if (shop.value && shop.value.hasVotedToday === true) return true
   return hasMyVoteToday(shopId.value)
 })
+const ratingStatText = computed(() => {
+  if (ratingCount.value > 0 && ratingAvg.value !== null && Number.isFinite(Number(ratingAvg.value))) {
+    return Number(ratingAvg.value).toFixed(1)
+  }
+  return '暂无评分'
+})
+
+function requireNicknameBeforeAction(contentText) {
+  const user = getCurrentUser()
+  if (user && String(user.nickname || '').trim()) return true
+  uni.showModal({
+    title: '请先完善资料',
+    content: contentText || '操作前请先在个人资料中设置昵称',
+    confirmText: '去完善',
+    success: (res) => {
+      if (res.confirm) uni.navigateTo({ url: '/pages/profile/index' })
+    }
+  })
+  return false
+}
 /** 评价区头部副标题：加载中 / 失败 / 空态不误显示「还没有评价」 */
 const reviewsHeadSub = computed(() => {
   if (ratingCount.value) {
-    return `平均 ${ratingAvg.value.toFixed(2)} 分 · 共 ${ratingCount.value} 人评分`
+    const avgText = ratingAvg.value !== null && Number.isFinite(Number(ratingAvg.value))
+      ? Number(ratingAvg.value).toFixed(2)
+      : '—'
+    return `平均 ${avgText} 分 · 共 ${ratingCount.value} 人评分`
   }
   if (reviewsLoading.value) return '正在加载评分与评价…'
   if (reviewsFailed.value) return '评分加载失败，请稍后重试'
@@ -480,7 +511,7 @@ onShow(() => {
   }
   const review = consumePendingAction('shop-review')
   if (review) {
-    if (review.score) form.score = Number(review.score) || 5
+    if (review.score) form.score = Number(review.score) || 0
     if (review.review) form.review = String(review.review)
     if (form.review) onSubmitRating()
   }
@@ -515,13 +546,18 @@ async function loadRemote() {
 async function loadRatingSummary() {
   const summary = await fetchRatingSummary(shopId.value)
   if (!summary) return
-  ratingAvg.value = Number(summary.averageScore) || 0
-  ratingCount.value = Number(summary.ratingCount) || 0
+  const count = Number(summary.ratingCount) || 0
+  ratingCount.value = count
+  const avg = summary.averageScore === null || summary.averageScore === undefined ? null : Number(summary.averageScore)
+  ratingAvg.value = count > 0 && Number.isFinite(avg) ? avg : null
   distribution.value = summary.distribution || {}
-  currentUserRating.value = summary.currentUserRating || null
+  currentUserRating.value = summary.user_rating ?? summary.currentUserRating ?? summary.myRating ?? null
   if (currentUserRating.value) {
-    form.score = Number(currentUserRating.value.score) || 5
+    form.score = Number(currentUserRating.value.score) || 0
     form.review = currentUserRating.value.review || ''
+  } else {
+    form.score = 0
+    form.review = ''
   }
 }
 
@@ -667,9 +703,10 @@ async function onSubmitRating() {
     })
     return
   }
+  if (!requireNicknameBeforeAction('评分前请先在个人资料中完善昵称')) return
   const score = Number(form.score)
   if (!Number.isFinite(score) || score < 1 || score > 5 || Math.abs(score * 2 - Math.round(score * 2)) > 1e-9) {
-    uni.showToast({ title: '评分范围 1–5，仅支持 0.5 半星', icon: 'none' })
+    uni.showToast({ title: '请选择 1–5 星评分（支持 0.5 半星）', icon: 'none' })
     return
   }
   const review = String(form.review || '').trim()
@@ -708,6 +745,7 @@ function onDeleteRating() {
       try {
         await deleteShopRating(shopId.value)
         form.review = ''
+        form.score = 0
         currentUserRating.value = null
         uni.showToast({ title: '评分已删除', icon: 'none' })
         await loadRatings(true)
@@ -1274,6 +1312,11 @@ function goShopClaim() {
     font-size: 34px;
     line-height: 1.1;
     color: var(--cf-clay);
+
+    &--empty {
+      font-size: 22px;
+      color: var(--cf-ink-3);
+    }
   }
 
   &__label {

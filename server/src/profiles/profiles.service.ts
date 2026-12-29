@@ -57,6 +57,14 @@ export class ProfilesService {
     return this.profileRepository.save(profile);
   }
 
+  async touchLastLogin(id: string): Promise<void> {
+    if (!id) return;
+    await this.profileRepository.query(
+      `UPDATE profiles SET last_login_at = NOW() WHERE id = $1`,
+      [id],
+    );
+  }
+
   async findByIds(ids: string[]): Promise<Map<string, Profile>> {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     const map = new Map<string, Profile>();

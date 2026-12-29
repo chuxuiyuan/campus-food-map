@@ -290,7 +290,7 @@ def main():
     out = as_role('authenticated', admin, 'SELECT count(*) FROM conversations')
     check('RLS：管理员可管理全部会话', out == '2', out)
     out = as_role('authenticated', admin, 'SELECT count(*) FROM messages')
-    check('RLS：管理员可管理全部消息', out == '4', out)
+    check('RLS：管理员仅能读取自己参与的会话消息（v0.9.0 起无 messages_admin_all，不能读取他人私信）', out == '1', out)
     out = as_role('authenticated', admin, 'SELECT count(*) FROM shop_claims')
     check('RLS：管理员可查看全部认领申请', out == '3', out)
     out = as_role('authenticated', admin, "UPDATE shop_claims SET status = 'approved', reviewed_by = '%s', reviewed_at = NOW() WHERE id = 1 RETURNING status" % admin)

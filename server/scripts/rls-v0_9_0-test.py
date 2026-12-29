@@ -127,8 +127,8 @@ def main():
           (1, 101, '{admin}', 4.5, '平台测评');
         INSERT INTO shop_rating_audit (id, shop_id, rating_id, operator_id, operator_role, action, old_score, new_score, reason) VALUES
           (1, 101, 2, '{admin}', 'admin', 'hide', 1.0, 1.0, '疑似刷分');
-        INSERT INTO admin_operation_logs (id, operator_id, operator_role, entity_type, entity_id, action, reason) VALUES
-          (1, '{admin}', 'admin', 'post', 1, 'pin', '置顶测试');
+        INSERT INTO admin_operation_logs (id, admin_id, action, target_type, target_id, reason) VALUES
+          (1, '{admin}', 'pin', 'post', '1', '置顶测试');
         INSERT INTO posts (id, user_id, author_id, author_name, title, content, status, is_pinned) VALUES
           (1, '{u1}', '{u1}', '评分同学一', '帖子一', '内容', 'published', FALSE);
         SELECT setval('shop_ratings_id_seq', 10);
@@ -257,7 +257,7 @@ def main():
     check('RLS：管理员可查看操作日志', out == '1', out)
     err, _ = as_role(
         'authenticated', u1,
-        "INSERT INTO admin_operation_logs (operator_id, operator_role, entity_type, entity_id, action) VALUES ('%s', 'user', 'post', 1, 'pin')" % u1,
+        "INSERT INTO admin_operation_logs (admin_id, action, target_type, target_id) VALUES ('%s', 'pin', 'post', '1')" % u1,
         expect_error=True,
     )
     check('RLS：普通用户不能写入操作日志', err)
@@ -294,6 +294,62 @@ def main():
         expect_error=True,
     )
     check('RLS：不能举报已隐藏 / 非公开店铺的评分', err)
+
+    # ── 账号状态（user_admin_status）与禁言 / 封禁 / 评分权限 RLS ──
+    err, _ = as_role('anon', '', 'SELECT count(*) FROM user_admin_status', expect_error=True)
+    check('RLS：游客无权读取账号状态表', err)
+    out = as_role('authenticated', u1, 'SELECT count(*) FROM user_admin_status')
+    check('RLS：普通用户只能看到自己的账号状态（初始 0 行）', out == '0', out)
+    out = as_role(
+        'authenticated', admin,
+        "INSERT INTO user_admin_status (user_id, status, rating_allowed, muted_until, reason, updated_by) "
+        "VALUES ('%s', 'muted', TRUE, NOW() + INTERVAL '1 day', '刷屏禁言', '%s') RETURNING status" % (u2, admin),
+    )
+    check('RLS：管理员可写入账号状态', out == 'muted', out)
+    out = as_role('authenticated', u2, 'SELECT status FROM user_admin_status')
+    check('RLS：被处理用户可查看自己的账号状态', out == 'muted', out)
+    out = as_role('authenticated', u1, 'SELECT count(*) FROM user_admin_status')
+    check('RLS：普通用户看不到他人的账号状态', out == '0', out)
+    out = as_role(
+        'authenticated', u2,
+        "UPDATE user_admin_status SET status = 'active' WHERE user_id = '%s' RETURNING status" % u2,
+    )
+    check('RLS：普通用户不能自行解除禁言', out == '', out)
+    err, _ = as_role(
+        'authenticated', u2,
+        "INSERT INTO shop_ratings (shop_id, user_id, score, review) VALUES (102, '%s', 4.0, '禁言期间评分')" % u2,
+        expect_error=True,
+    )
+    check('RLS：被禁言用户不能提交评分', err)
+    err, _ = as_role(
+        'authenticated', u2,
+        "INSERT INTO posts (user_id, author_id, author_name, title, content, category) "
+        "VALUES ('%s', '%s', '评分同学二', '禁言发帖', '禁言期间发帖', 'food')" % (u2, u2),
+        expect_error=True,
+    )
+    check('RLS：被禁言用户不能发帖', err)
+    out = as_role(
+        'authenticated', admin,
+        "UPDATE user_admin_status SET status = 'active', muted_until = NULL, rating_allowed = FALSE WHERE user_id = '%s' RETURNING rating_allowed" % u2,
+    )
+    check('RLS：管理员可解除禁言并限制评分权限', out == 'f', out)
+    out = as_role(
+        'authenticated', u2,
+        "UPDATE shop_ratings SET score = 5.0 WHERE id = 3 RETURNING score",
+    )
+    check('RLS：被禁止评分的用户不能修改自己的评分', out == '', out)
+    out = as_role('authenticated', admin, "SELECT count(*) FROM user_admin_status")
+    check('RLS：管理员可查看全部账号状态', out == '1', out)
+    out = as_role(
+        'authenticated', admin,
+        "INSERT INTO admin_operation_logs (admin_id, action, target_type, target_id, reason) "
+        "VALUES ('%s', 'user_mute', 'user', '%s', '违规禁言') RETURNING target_id" % (admin, u2),
+    )
+    check('RLS：管理员可写入用户管理操作日志', out == u2, out)
+    err, _ = as_role('authenticated', admin, "UPDATE profiles SET role = 'super_admin' WHERE id = '%s'" % u1, expect_error=True)
+    check('RLS：管理员角色只能由数据库配置（authenticated 不能修改 profiles.role）', err)
+    out = as_role('authenticated', u1, "UPDATE profiles SET nickname = '评分同学一' WHERE id = '%s' RETURNING nickname" % u1)
+    check('RLS：普通用户仍可修改自己的昵称', out == '评分同学一', out)
 
     # ── 公开可见性 ──
     out = as_role('anon', '', 'SELECT count(*) FROM shop_ratings WHERE status = \'hidden\'')

@@ -69,14 +69,15 @@ campus-food-map/
 │  ├─ src/
 │  │  ├─ api/
 │  │  │  ├─ request.js               # axios、Bearer Token、refresh 自动续期、统一解包、401 事件
-│  │  │  └─ auth.js / shops.js / categories.js / rankings.js / community.js / data.js / moderation.js / social.js / ratings.js（v0.9.0 评分审核 / 平台测评 / 操作日志）
+│  │  │  └─ auth.js / shops.js / categories.js / rankings.js / community.js / data.js / moderation.js / social.js / ratings.js（v0.9.0 评分审核 / 平台测评 / 操作日志）/ users.js（v0.9.0 修订：用户管理）
 │  │  ├─ views/
 │  │  │  ├─ Login.vue                # Supabase Auth 邮箱密码登录 + 管理员角色校验（不开放注册）
 │  │  │  ├─ Dashboard.vue            # 已上架大卡 + 状态统计 + 社区/关注/商家统计 + 最近新增店铺
 │  │  │  ├─ Moderation.vue           # 社区管理（帖子 / 评论 / 举报，v0.8.0 置顶 / 加精，v0.9.0 隐藏 / 置顶有效期）
-│  │  │  ├─ Ratings.vue              # v0.9.0 评分统计 / 评分审核 / 评价管理 / 隐藏 / 删除（二次确认）/ 恢复 / 限制评分权限
+│  │  │  ├─ Ratings.vue              # v0.9.0 评分统计 / 评分审核 / 评价管理 / 隐藏 / 删除（二次确认）/ 恢复 / 限制评分权限；无评分显示「暂无评分」
 │  │  │  ├─ PlatformRatings.vue      # v0.9.0 管理员平台测评设置 / 修改 / 删除（必填原因）
-│  │  │  ├─ OperationLogs.vue        # v0.9.0 操作日志（评分审计 + 管理操作日志）
+│  │  │  ├─ Users.vue                # v0.9.0 修订：用户列表 / 搜索筛选 / 详情 / 帖子评论评分举报违规 Tabs / 禁止评分 / 禁言 / 封禁（原因必填）
+│  │  │  ├─ OperationLogs.vue        # v0.9.0 操作日志（评分审计 + 管理操作日志，含用户管理动作）
 │  │  │  ├─ MessageReports.vue       # v0.8.0 私信举报管理
 │  │  │  ├─ ShopClaims.vue           # v0.8.0 商家认领审核 / 已认证商家 / 解除认领
 │  │  │  ├─ Follows.vue              # v0.8.0 关注关系查看
@@ -110,7 +111,9 @@ campus-food-map/
 │  │  ├─ rankings/                   # 榜单公开与管理接口、实体
 │  │  ├─ community/                  # 社区帖子 / 评论 / 点赞 / 投票 / 举报（v0.8.0 图片 / 分类 / 置顶 / 加精；v0.9.0 隐藏 / 恢复 / 置顶有效期 / 操作日志）
 │  │  ├─ social/                     # v0.8.0 私信、关注与个人主页、站内通知、商家认领、管理端社交接口
-│  │  ├─ ratings/                    # v0.9.0 用户评分与评价、平台测评、恶意评分审核、评分统计与限制评分权限
+│  │  ├─ ratings/                    # v0.9.0 用户评分与评价、平台测评、恶意评分审核、评分统计；无评分返回 null / 0 人
+│  │  ├─ accounts/                   # v0.9.0 修订：全局账号状态服务（禁言 / 封禁 / 评分权限 / 昵称校验）
+│  │  ├─ admin-users/                # v0.9.0 修订：后台用户管理接口（列表 / 详情 / 内容 / 举报 / 审计 / 禁言 / 封禁 / 评分权限）
 │  │  ├─ audit/                      # v0.9.0 全局审计模块（shop_rating_audit 与 admin_operation_logs 写入 / 查询）
 │  │  ├─ common/                     # 守卫（Supabase JWT / Roles）、装饰器（Public / RequireAuth / CurrentUser / Roles）、拦截器、过滤器、numeric 转换器
 │  │  └─ database/                   # data-source、migrations、seeds
@@ -122,10 +125,10 @@ campus-food-map/
 │  │  ├─ community-test.py           # v0.7 社区 / 投票 / 举报回归（65 项）
 │  │  ├─ acceptance-v0_7_0.py        # v0.7 验收（35 项）
 │  │  ├─ acceptance-v0_8_0.py        # v0.8.0 验收（39 项 / 40 条检查，含构建与红线扫描）
-│  │  ├─ acceptance-v0_9_0.py        # v0.9.0 验收（61 项，含构建与红线扫描）
+│  │  ├─ acceptance-v0_9_0.py        # v0.9.0 验收（89 项，含关闭匿名 / 暂无评分 / 用户管理 / 构建与红线扫描）
 │  │  ├─ rls-test.py                 # v0.7 RLS 回归（79 项）
 │  │  ├─ rls-v0_8_0-test.py          # v0.8.0 RLS 专项（47 项）
-│  │  ├─ rls-v0_9_0-test.py          # v0.9.0 RLS 专项（43 项，含评分举报 RLS）
+│  │  ├─ rls-v0_9_0-test.py          # v0.9.0 RLS 专项（57 项，含评分举报 / 账号状态 / 角色保护）
 │  │  ├─ backup-db.sh                # 迁移前数据库备份脚本（输出 server/backups/，已 gitignore）
 │  │  └─ mock-supabase-auth.mjs      # 本地 Supabase Auth REST 模拟服务（仅开发测试）
 │  ├─ uploads/                       # 上传图片（gitignore）
@@ -174,7 +177,7 @@ Supabase Auth（云端）── 密码 / 会话管理；JWT 由后端校验（HS
 | `v0.6.0` | 已完成 | Supabase Auth 账号系统、云端收藏、RLS |
 | `v0.7.0` | 已完成 | 登录优先、社区帖子 / 投票 / 举报、发帖昵称、管理员信息 |
 | `v0.8.0` | 已完成 | 私信、关注、站内通知、商家认领、帖子图片 / 分类 / 置顶 / 加精、个人主页、管理后台统计（原 v0.9 功能并入） |
-| `v0.9.0` | 当前 | 用户评分与评价、平台测评、恶意评分处理与审计、自动榜单、帖子置顶有效期、管理后台评分审核 / 平台测评 / 操作日志 |
+| `v0.9.0` | 当前 | 关闭匿名展示与昵称规范、暂无评分语义、用户评分与评价、平台测评、恶意评分处理与审计、自动榜单、帖子置顶有效期、后台用户管理（禁言 / 封禁 / 评分权限）、管理后台评分审核 / 平台测评 / 用户管理 / 操作日志 |
 
 ## 4. 关键约定
 

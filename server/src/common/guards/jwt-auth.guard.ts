@@ -1,10 +1,12 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { AccountStatusService } from '../../accounts/account-status.service';
 import { SupabaseTokenService } from '../../auth/supabase-token.service';
 import { ProfilesService } from '../../profiles/profiles.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
@@ -19,6 +21,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly tokenService: SupabaseTokenService,
     private readonly profilesService: ProfilesService,
+    private readonly accountStatus: AccountStatusService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -48,6 +51,9 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     await this.attachUser(request, token);
+    if (await this.accountStatus.isBanned(request.user.id)) {
+      throw new ForbiddenException('账号已被封禁，请联系管理员');
+    }
     return true;
   }
 

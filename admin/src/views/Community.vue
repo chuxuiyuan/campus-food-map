@@ -113,7 +113,7 @@
             <el-table-column label="用户" width="98">
               <template #default="{ row }">
                 <div class="user-cell">
-                  <strong>{{ row.nickname || '匿名同学' }}</strong>
+                  <strong>{{ row.nickname || '未设置昵称' }}</strong>
                   <span class="num" :title="row.deviceId">{{ row.deviceId }}</span>
                 </div>
               </template>
@@ -291,7 +291,7 @@
         <div class="reply-dialog__quote">
           <div class="reply-dialog__meta">
             <strong>{{ replyTarget.shop?.name || '店铺' }}</strong>
-            <span>· {{ replyTarget.nickname || '匿名同学' }} · {{ Number(replyTarget.rating).toFixed(1) }} 星</span>
+            <span>· {{ replyTarget.nickname || '未设置昵称' }} · {{ Number(replyTarget.rating).toFixed(1) }} 星</span>
           </div>
           <p>{{ replyTarget.content }}</p>
         </div>
@@ -471,7 +471,7 @@ async function toggleReviewStatus(row) {
 async function removeReview(row) {
   try {
     await ElMessageBox.confirm(
-      `删除「${row.nickname || '匿名同学'}」的这条评价后不可恢复，确定删除吗？`,
+      `删除「${row.nickname || '未设置昵称'}」的这条评价后不可恢复，确定删除吗？`,
       '删除评价',
       {
         confirmButtonText: '确认删除',

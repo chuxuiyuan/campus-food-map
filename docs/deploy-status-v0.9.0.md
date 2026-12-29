@@ -17,6 +17,21 @@
 
 ## 二、v0.9 新增功能
 
+### 0. 关闭匿名展示与账号昵称（修订版）
+
+- 帖子、评论、评价与评分记录统一显示 `profiles.nickname`（未设置显示「未设置昵称」）；不再展示「匿名用户 / 匿名同学」，不提供匿名发布选项
+- 昵称由后端按当前登录账号写入，前端传入 `author_name / author_id` 被忽略或 DTO 白名单拒绝；修改昵称后新发布内容使用新昵称；未设置昵称时客户端与后端均引导先完善资料；不公开手机号、邮箱等敏感信息
+- 游客可浏览公开内容，但不能发帖、评论、评分、投票、关注或发送私信（未登录返回 401）
+- 无有效评分时 `rating-summary` 返回 `averageScore / averageRating / user_rating = null`、`ratingCount = 0`；店铺公开列表 / 详情 / 榜单 `rating = null`、`ratingSummary.averageScore = null`；前端显示「暂无评分」，不显示 `0.0`，不使用默认 / 模拟评分或平台测评代替；评分人数为 0 不显示星级分布与评价内容
+
+### 0.1 后台用户管理与账号状态（修订版）
+
+- 新增表 `user_admin_status`（`user_id / status / rating_allowed / muted_until / reason / updated_by / updated_at`）与 `profiles.last_login_at`；`admin_operation_logs` 新列（`id / admin_id / action / target_type / target_id / reason / created_at`）
+- 新增接口：`GET /api/admin/users`、`GET /api/admin/users/:id`、`GET /api/admin/users/:id/posts|comments|ratings|reports|audit`、`PATCH /api/admin/users/:id/rating-permission|mute|unmute|ban|unban`（原因必填；普通用户 403、未登录 401）
+- 用户列表显示 ID / 昵称 / 头像 / 注册时间 / 最近登录时间 / 账号状态与帖子 / 评论 / 评分 / 举报数量；支持按昵称或用户 ID 搜索、按注册时间与状态筛选；不显示手机号、邮箱、密码、登录凭证与私信内容；不支持导出用户敏感数据；管理员不能修改用户密码
+- 禁止 / 恢复评分权限、禁言 / 解除禁言、封禁 / 解除封禁均写入账号状态与操作日志；被禁言 / 封禁用户不能发帖、评论、评分、投票、发私信；被封禁用户不能登录；历史内容默认保留，可单独隐藏 / 删除违规内容
+- 管理后台新增用户管理 `/users`；私信举报处理不再展示私信正文（`messages_admin_all` 策略已删除，接口返回脱敏说明）
+
 ### 1. 用户评分与评价
 
 - 新增表 `shop_ratings`：`id / shop_id / user_id / score / review / status / hidden_reason / handled_by / handled_at / created_at / updated_at`，`UNIQUE (shop_id, user_id)`，`score` 1–5 且仅支持 0.5 半星，`review` ≤1000 字，`status` 为 `active / hidden / deleted`
@@ -66,7 +81,7 @@
 - 迁移文件：[`server/sql/migrations/20261229_v0_9_0_ratings_rankings.sql`](../server/sql/migrations/20261229_v0_9_0_ratings_rankings.sql)（单事务 `BEGIN … COMMIT`，可重复执行；仅新增表 / 列 / 索引 / 约束 / RLS，不删除、不覆盖现有店铺、榜单、账号、帖子、评论与评价数据）
 - 同步文件：`server/sql/schema.sql`（全新环境直接执行，已含 v0.9.0 全部结构）
 - 备份脚本：`server/scripts/backup-db.sh`（支持 `DATABASE_URL` 或 `PGHOST / PGPORT / PGUSER / PGDATABASE / PGPASSWORD`，输出 `server/backups/campus-food-before-migration-<时间>.dump`，`server/backups/` 已在 `.gitignore`）
-- 新增表：`shop_ratings`、`admin_shop_ratings`、`shop_rating_audit`、`admin_operation_logs`；增强列：`profiles.can_rate`、`shops.view_count`、`posts.pin_expires_at`、`rankings.type / rule_config / calculation_note`
+- 新增表：`shop_ratings`、`admin_shop_ratings`、`shop_rating_audit`、`user_admin_status`、`admin_operation_logs`（新列 `admin_id / action / target_type / target_id / reason / created_at`）；增强列：`profiles.can_rate`、`profiles.last_login_at`、`shops.view_count`、`posts.pin_expires_at`、`rankings.type / rule_config / calculation_note`、`reviews.nickname DEFAULT ''`；新增触发器 `trg_profiles_role_guard` 保护 `profiles.role`
 - **`shop_reviews` 冲突处理**：需求列出的 `shop_reviews` 与 v0.6 已有的店铺审核记录表同名；为不覆盖既有审核记录与数据，v0.9.0 不修改、不重建 `shop_reviews`，文字评价存放在 `shop_ratings.review`
 - 本地验证：
   - `campus_food_v090_test`：旧版 schema + seed + 既有 profile / 店铺 / 旧榜单 / 帖子 / 评论 / 旧评价 / favorites 数据 → 先备份生成 dump（`server/backups/campus-food-before-migration-20261229-140211.dump`）→ 连续执行迁移两次成功 → 旧数据行数保持不变
@@ -81,6 +96,7 @@
 - 管理端评分审核：`GET /api/admin/ratings`、`GET /api/admin/ratings/stats`、`GET /api/admin/ratings/:id`、`GET /api/admin/ratings/:id/audit`、`PATCH /api/admin/ratings/:id/hide`、`DELETE /api/admin/ratings/:id`、`PATCH /api/admin/ratings/:id/restore`、`PATCH /api/admin/users/:id/rating-permission`、`GET /api/admin/operation-logs`（别名 `/api/admin/logs`）
 - 管理端榜单：`POST /api/admin/rankings`、`PATCH/PUT /api/admin/rankings/:id`、`GET /api/admin/rankings/:id/preview`、`POST /api/admin/rankings/:id/publish`、`POST /api/admin/rankings/:id/offline`
 - 管理端帖子：`GET /api/admin/posts`、`PATCH /api/admin/posts/:id/hide`、`PATCH /api/admin/posts/:id/restore`、`DELETE /api/admin/posts/:id`、`POST/DELETE /api/admin/posts/:id/pin`、`POST/DELETE /api/admin/posts/:id/feature`
+- 管理端用户管理：`GET /api/admin/users`、`GET /api/admin/users/:id`、`GET /api/admin/users/:id/posts|comments|ratings|reports|audit`、`PATCH /api/admin/users/:id/rating-permission|mute|unmute|ban|unban`
 - 统一响应：`{ "code": 0, "message": "ok", "data": {} }`
 
 ## 五、榜单规则
@@ -89,34 +105,37 @@
 
 ## 六、管理后台更新
 
-- 新增：评分审核与评价管理（`/ratings`：评分统计卡、状态 / 关键词 / 店铺筛选、隐藏 / 删除二次确认 / 恢复、详情与审计抽屉、限制 / 恢复用户评分权限）、平台测评（`/platform-ratings`：店铺列表、平台测评增改删 + 必填原因、全部测评列表）、操作日志（`/operation-logs`：合并评分审计与管理操作日志）
-- 更新：榜单管理（`/rankings`、`/rankings/:id`）：类型列、创建 / 编辑规则（分类 ID / 数量 / 最少评分人数 / 时间范围 / 计入平台测评 / 权重 / 公开计算说明）、自动榜单预览与发布 / 下架；社区管理（`/moderation`）：隐藏、置顶有效期、取消置顶、加精；数据概览新增评分与平台测评统计
+- 新增：评分审核与评价管理（`/ratings`：评分统计卡、状态 / 关键词 / 店铺筛选、隐藏 / 删除二次确认 / 恢复、详情与审计抽屉、限制 / 恢复用户评分权限；无评分显示「暂无评分」）、平台测评（`/platform-ratings`：店铺列表、平台测评增改删 + 必填原因、全部测评列表）、用户管理（`/users`：列表搜索 / 状态与注册时间筛选、详情抽屉、帖子 / 评论 / 评分 / 举报 / 违规与操作日志 Tabs、禁止 / 恢复评分、禁言 / 解除、封禁 / 解除，全部必填原因）、操作日志（`/operation-logs`：合并评分审计与管理操作日志，兼容用户管理动作）
+- 更新：榜单管理（`/rankings`、`/rankings/:id`）：类型列、创建 / 编辑规则（分类 ID / 数量 / 最少评分人数 / 时间范围 / 计入平台测评 / 权重 / 公开计算说明）、自动榜单预览与发布 / 下架；社区管理（`/moderation`）：隐藏、置顶有效期、取消置顶、加精；店铺管理移除评分输入并以「学生评分 / 暂无评分」展示；私信举报处理仅显示脱敏说明；数据概览新增评分与平台测评统计
 - 保留：店铺审核、店铺管理、分类管理、社区统计、商家认领审核、管理员信息、退出登录、举报处理
 - 普通用户不能进入管理后台；管理接口未登录 401、普通用户 403、管理员校验 `admin / super_admin`
 
 ## 七、RLS 配置
 
 - 迁移与 `schema.sql` 均包含 v0.9.0 RLS 块（仅在 `anon / authenticated` 与 `auth.uid()` 存在时执行）：
-  - `shop_ratings`：`anon` 仅可读 `status = 'active'` 且店铺 `published`、分类 `active` 的评分；`authenticated` 可读公开 active / 自己 / 管理员读全部；`INSERT` 强制 `user_id = auth.uid()`、`status = 'active'`、`hidden_reason = ''`、`handled_by / handled_at IS NULL`、`profiles.can_rate = TRUE` 且店铺公开；列级 `UPDATE(score, review, status, hidden_reason, handled_by, handled_at, updated_at)` + 自有 `UPDATE` 策略（`USING user_id = auth.uid() AND status = 'active'`，`WITH CHECK` 保持 active 且无处理字段）阻止普通用户改状态 / 原因；`DELETE` 仅本人 active；管理员 `is_admin()` 拥有 `ALL` 策略
+  - `shop_ratings`：`anon` 仅可读 `status = 'active'` 且店铺 `published`、分类 `active` 的评分；`authenticated` 可读公开 active / 自己 / 管理员读全部；`INSERT` 强制 `user_id = auth.uid()`、`status = 'active'`、`hidden_reason = ''`、`handled_by / handled_at IS NULL`、`is_account_rating_allowed(auth.uid())` 且店铺公开；列级 `UPDATE(score, review, status, hidden_reason, handled_by, handled_at, updated_at)` + 自有 `UPDATE` 策略（`USING user_id = auth.uid() AND status = 'active'`，`WITH CHECK` 保持 active 且无处理字段）阻止普通用户改状态 / 原因；`DELETE` 仅本人 active；管理员 `is_admin()` 拥有 `ALL` 策略
   - `admin_shop_ratings`：公开可读公开店铺的平台测评；写操作仅管理员 `is_admin()` 策略
   - `shop_rating_audit` / `admin_operation_logs`：`anon` 无权限；`authenticated` 仅管理员 `is_admin()` 可读、可写
-  - `profiles`：撤销 `UPDATE (can_rate)`，普通用户不能修改评分权限
+  - `user_admin_status`：本人或管理员可读；仅管理员 `is_admin()` 可写（普通用户无法自行解除禁言 / 封禁 / 恢复评分权限）
+  - `profiles`：撤销 `UPDATE (can_rate)`、`UPDATE (role)`；触发器 `trg_profiles_role_guard` 阻止客户端修改角色，管理员角色只能由数据库配置
+  - 写入策略：`posts / post_comments / post_likes / votes / vote_records / messages` 重建写入策略并要求 `is_account_write_allowed(auth.uid())`；`shop_ratings` 要求 `is_account_rating_allowed(auth.uid())`
+  - `messages`：删除 `messages_admin_all` 策略，管理员无法通过 PostgREST 读取私信正文
   - `posts`：触发器 `trg_posts_moderation_guard`（`enforce_post_moderation_fields`）阻止非管理员通过 PostgREST 篡改 `is_pinned / is_featured / pin_expires_at / status`
-- 验证：`server/scripts/rls-v0_9_0-test.py` 43 项断言通过；v0.8 RLS 回归 `server/scripts/rls-v0_8_0-test.py` 47 项通过
+- 验证：`server/scripts/rls-v0_9_0-test.py` 57 项断言通过；v0.8 RLS 回归 `server/scripts/rls-v0_8_0-test.py` 47 项通过
 
 ## 八、审计记录
 
 - `shop_rating_audit`：用户提交 / 修改 / 删除评分（`operator_role = user`，`action = create / update / user_delete`）；管理员隐藏 / 删除 / 恢复评分（`action = hide / delete / restore`）；平台测评增改删（`action = admin_rating_create / update / delete`，`rating_id = NULL`）；均记录 `operator_id / operator_role / shop_id / rating_id / action / old_score / new_score / reason / created_at`
-- `admin_operation_logs`：榜单创建 / 编辑 / 发布 / 下架、帖子删除 / 隐藏 / 恢复 / 置顶 / 取消置顶 / 加精 / 取消加精、用户评分权限限制 / 恢复，记录操作人、对象类型与 ID、动作、原因、补充信息与时间
-- 管理后台「操作日志」页面合并展示两表，支持按动作 / 对象类型 / 关键词筛选与分页
+- `admin_operation_logs`（新列 `admin_id / action / target_type / target_id / reason / created_at`）：榜单创建 / 编辑 / 发布 / 下架、帖子删除 / 隐藏 / 恢复 / 置顶 / 取消置顶 / 加精 / 取消加精、用户评分权限限制 / 恢复、用户禁言 / 解除 / 封禁 / 解除封禁，记录操作管理员、对象类型与 ID、动作、原因与时间
+- 管理后台「操作日志」页面合并展示两表（`GET /api/admin/operation-logs`），支持按动作 / 对象类型 / 关键词筛选与分页
 
 ## 九、测试与构建结果
 
-- 验收脚本 `server/scripts/acceptance-v0_9_0.py`（61 项）：**61 项通过，0 失败**
-  - 覆盖：游客查看店铺 / 评分 / 评价 / 平台测评与榜单；游客不能评分；登录评分；重复评分被拒；修改 / 删除自己的评分；不能修改他人评分；评分范围与半星校验；提交 / 修改 / 删除文字评价；管理员隐藏 / 恢复 / 删除评价；平均分 / 评分人数 / 星级分布更新；管理员平台测评设置 / 修改 / 删除；管理员不能修改用户评分；普通用户不能设置平台测评 / 删除他人评分；审计记录保存；高分榜自动生成与评分人数不足过滤；编辑推荐使用平台测评；平台测评计入时显示计算规则；店铺下架后从榜单移除；管理员创建 / 设置规则 / 发布 / 下架榜单；管理员不能指定第一名；帖子置顶 / 取消置顶 / 优先显示 / 置顶过期 / 隐藏帖子不能置顶 / 加精 / 隐藏 / 恢复 / 删除；权限 47–49；现有数据检查；RLS；`web-view` / `127.0.0.1` / `localhost` / `41485` 扫描；三端构建；`/health`；`/api/shops`；`/api/rankings`
-- RLS 专项 `server/scripts/rls-v0_9_0-test.py`：**43 项通过，0 失败**；v0.8 RLS 回归 **47 项通过**
+- 验收脚本 `server/scripts/acceptance-v0_9_0.py`（89 项）：**89 项通过，0 失败**
+  - 覆盖：游客浏览公开内容与游客写操作 401；登录显示账号昵称；发帖页无昵称输入框；前端 `author_name` 被忽略；不显示匿名用户；未设置昵称提示完善资料；修改昵称后新内容使用新昵称；无有效评分显示「暂无评分」且不显示 `0.0`；平台测评单独显示且不能代替用户评分；登录评分 / 重复评分被拒 / 修改自己的评分 / 不能修改他人评分 / 评分范围校验 / 提交修改隐藏恢复删除评价与统计更新；管理员平台测评设置 / 修改 / 删除且不能修改用户评分；普通用户不能设置平台测评 / 删除他人评分；管理员隐藏 / 删除 / 恢复恶意评分与审计；自动榜单生成 / 无评分与人数不足过滤 / 编辑推荐使用平台测评 / 计入综合分显示规则 / 店铺下架移除 / 管理员创建设置规则发布下架 / 不能指定第一名；帖子置顶 / 取消置顶 / 优先显示 / 过期 / 隐藏不能置顶 / 加精 / 隐藏 / 恢复 / 删除；管理员查看用户列表 / 搜索 / 用户帖子 / 评论 / 评分 / 举报；禁止与恢复评分、禁言 / 解除、封禁 / 解除；被禁言用户不能发帖 / 评论 / 评分；被封禁用户不能登录；普通用户不能访问用户管理 403、未登录 401；不显示手机号邮箱、不显示私信内容；现有数据保留；RLS；`web-view` / `127.0.0.1` / `localhost` / `41485` 扫描；后端 / 管理后台 / UniApp 构建；`/health`；`/api/shops`；`/api/rankings`
+- RLS 专项 `server/scripts/rls-v0_9_0-test.py`：**57 项通过，0 失败**（含账号状态 / 禁言 / 评分权限 / 角色保护 / 管理员操作日志新结构）；v0.8 RLS 回归 **47 项通过**
 - 构建：`server npm run build`、`admin npm run build`、`app npm run build:h5`、`app npm run build:app` 全部通过
-- 本地 `GET /health` 返回 `{"status":"ok","version":"0.9.0",...}`；`/api/shops`、`/api/rankings` 统一响应正常
+- 本地 `GET /health` 返回 `{"status":"ok","service":"campus-food-map-server","version":"0.9.0",...}`；`/api/shops`、`/api/rankings` 统一响应正常
 
 ## 十、是否影响现有店铺和榜单
 
@@ -131,14 +150,15 @@
 | 是否发现 127.0.0.1 | 未发现：扫描 `app/src`、`admin/src`、`app/dist/build/{h5,app}`、`admin/dist` 无 `127.0.0.1` |
 | 是否发现 localhost | 未作为接口地址：应用源码与构建产物无正式接口配置；`admin/dist` 第三方库（URL 校验正则 / 库默认值）字符串除外 |
 | 是否发现 41485 | 未发现 |
-| 是否可以部署 | **已部署**：通过 Trae 托管部署 3 个站点（API / 管理后台 / H5），均在线且可公开访问，详见「十二、v0.9.0 部署记录」。原 Railway / Cloudflare 生产（v0.7.0）未改动；如需升级该生产环境，仍须先备份生产库 → 执行 `20261229_v0_9_0_ratings_rankings.sql` → 重新部署后端与前端 |
+| 是否可以部署 | **可以部署**：三端构建与 89 项验收、57 项 RLS 全部通过。说明：`十二、v0.9.0 部署记录` 中的 3 个 Trae 预览站点为上一轮 v0.9.0 构建，**不包含本轮修订版（关闭匿名 / 暂无评分 / 后台用户管理）最新改动**，需在重新构建后按同样流程重新部署；原 Railway / Cloudflare 生产（v0.7.0）未改动，升级前仍须先备份生产库 → 执行 `20261229_v0_9_0_ratings_rankings.sql`（含 `user_admin_status` / `admin_operation_logs` 新结构）→ 重新部署后端与前端 |
 | 是否可以进行 APK 打包 | 可以按 v0.9.0 资源打包：`manifest.json` 已为 `versionName v0.9.0` / `versionCode 900`，`app build:app` 通过；需在 HBuilderX 使用已部署 v0.9.0 的线上后端完成云打包（本环境未生成 APK） |
-| 尚未完成的功能 | 第一版明确不做：评分评论回复、评价图片、榜单手动指定名次；生产部署与 APK 云打包未在本环境执行（缺少生产凭据与 HBuilderX 登录） |
+| 尚未完成的功能 | 第一版明确不做：评分评论回复、评价图片、榜单手动指定名次；APK 云打包未在本环境执行（缺少 HBuilderX 登录）；最新修订版尚未重新部署到 Trae 预览站点 |
 | 当前版本 | **v0.9.0** |
 
-## 十二、v0.9.0 部署记录
+## 十二、v0.9.0 部署记录（上一轮预览构建，待按修订版重新部署）
 
 - 部署平台：Trae 托管部署（FunctionWeb，Node.js 20），3 个站点均为「所有人可见（public）」，部署状态 `succeeded`
+- **注意**：以下 3 个站点为修订版代码合入前的 v0.9.0 构建；本轮修订版（关闭匿名展示、暂无评分语义、`user_admin_status` 与后台用户管理、RLS 57 项）已通过本地验收与构建，但尚未重新上传部署，线上访问仍为旧版
 - 访问地址：
   - 后端 API：<https://37snojigy2wjity9dao.traesite.cn>（`/health` 返回 `version: "0.9.0"`，`/api/shops`、`/api/rankings` 正常）
   - 管理后台：<https://37snojk2tiz4kjy6lwk.traesite.cn>（`/assets/*` 静态资源独立挂载）

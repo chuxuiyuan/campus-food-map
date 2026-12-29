@@ -4,6 +4,8 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
+import { AccountsModule } from './accounts/accounts.module';
+import { AdminUsersModule } from './admin-users/admin-users.module';
 import { AuthModule } from './auth/auth.module';
 import { CategoriesModule } from './categories/categories.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -28,7 +30,10 @@ import { UploadModule } from './upload/upload.module';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     TypeOrmModule.forRoot(dataSourceOptions),
-    ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
+    ThrottlerModule.forRoot([
+      { ttl: 60000, limit: Number(process.env.THROTTLE_LIMIT || 120) },
+    ]),
+    AccountsModule,
     AuthModule,
     ProfilesModule,
     FavoritesModule,
@@ -40,6 +45,7 @@ import { UploadModule } from './upload/upload.module';
     AuditModule,
     RankingsModule,
     RatingsModule,
+    AdminUsersModule,
     CommunityModule,
     CommunityPostsModule,
     SocialModule,

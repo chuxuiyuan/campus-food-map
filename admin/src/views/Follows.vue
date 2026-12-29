@@ -48,7 +48,7 @@
                 <div class="user-cell">
                   <span class="user-avatar">{{ (row.follower?.nickname || '同').slice(0, 1) }}</span>
                   <div class="user-cell__text">
-                    <strong>{{ row.follower?.nickname || '匿名同学' }}</strong>
+                    <strong>{{ row.follower?.nickname || '未设置昵称' }}</strong>
                     <span class="num uuid-cell">{{ shortId(row.follower?.id) }}</span>
                   </div>
                 </div>
@@ -59,7 +59,7 @@
                 <div class="user-cell">
                   <span class="user-avatar user-avatar--following">{{ (row.following?.nickname || '同').slice(0, 1) }}</span>
                   <div class="user-cell__text">
-                    <strong>{{ row.following?.nickname || '匿名同学' }}</strong>
+                    <strong>{{ row.following?.nickname || '未设置昵称' }}</strong>
                     <span class="num uuid-cell">{{ shortId(row.following?.id) }}</span>
                   </div>
                 </div>

@@ -40,13 +40,6 @@ export function validateImportData(raw) {
     } else if (Number(item.price) < 0) {
       errors.push(`${at}：price 不能小于 0`)
     }
-    if (item.rating !== undefined && item.rating !== null && item.rating !== '') {
-      if (!isNumber(Number(item.rating))) {
-        errors.push(`${at}：rating 必须是数字`)
-      } else if (Number(item.rating) < 0 || Number(item.rating) > 5) {
-        errors.push(`${at}：rating 必须在 0～5 之间`)
-      }
-    }
     if (item.tags !== undefined && !Array.isArray(item.tags)) {
       errors.push(`${at}：tags 必须是数组`)
     }
@@ -58,7 +51,8 @@ export function validateImportData(raw) {
       ...item,
       id: item.id.trim(),
       price: Number(item.price),
-      rating: item.rating === undefined || item.rating === null || item.rating === '' ? 0 : Number(item.rating),
+      rating: null,
+      ratingSummary: { averageScore: null, ratingCount: 0 },
       tags: Array.isArray(item.tags) ? item.tags.map(String) : [],
       recommendedDishes: Array.isArray(item.recommendedDishes) ? item.recommendedDishes.map(String) : []
     })

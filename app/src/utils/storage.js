@@ -90,14 +90,27 @@ export function normalizeShop(raw, now = formatNow()) {
   const source = raw || {}
   const rawId = source.id === undefined || source.id === null ? '' : String(source.id).trim()
   const price = Number(source.price)
-  const rating = Number(source.rating)
+  const rawSummary = source.ratingSummary && typeof source.ratingSummary === 'object' ? source.ratingSummary : null
+  const summaryCountRaw = rawSummary && rawSummary.ratingCount !== undefined && rawSummary.ratingCount !== null
+    ? Number(rawSummary.ratingCount)
+    : NaN
+  const summaryAvgRaw = rawSummary && rawSummary.averageScore !== null && rawSummary.averageScore !== undefined
+    ? Number(rawSummary.averageScore)
+    : NaN
+  const ratingCount = Number.isFinite(summaryCountRaw) ? Math.max(0, summaryCountRaw) : 0
+  // 只信任后端由 active 用户评分实时计算并带 ratingSummary 的评分；不使用默认或模拟评分
+  const hasValidRating = ratingCount > 0 && Number.isFinite(summaryAvgRaw) && summaryAvgRaw > 0
+  const ratingValue = hasValidRating ? Math.round(summaryAvgRaw * 100) / 100 : null
+  const reviewCount = Number.isFinite(Number(source.reviewCount)) ? Number(source.reviewCount) : 0
+  const reviewAvgRaw = Number(source.reviewAvg)
   return {
     id: rawId || generateShopId(),
     name: String(source.name || '').trim(),
     category: resolveCategoryName(source.category) || CATEGORIES[CATEGORIES.length - 1],
     location: String(source.location || '').trim(),
     price: Number.isFinite(price) ? price : 0,
-    rating: Number.isFinite(rating) ? rating : 0,
+    rating: ratingValue,
+    ratingSummary: { averageScore: ratingValue, ratingCount: hasValidRating ? ratingCount : 0 },
     businessHours: source.businessHours || '',
     tags: Array.isArray(source.tags) ? source.tags.map((t) => String(t).trim()).filter(Boolean) : [],
     recommendedDishes: resolveDishNames(source),
@@ -107,8 +120,8 @@ export function normalizeShop(raw, now = formatNow()) {
     status: source.status === 'offline' ? 'offline' : 'published',
     voteCount: Number.isFinite(Number(source.voteCount)) ? Number(source.voteCount) : 0,
     todayVoteCount: Number.isFinite(Number(source.todayVoteCount)) ? Number(source.todayVoteCount) : 0,
-    reviewCount: Number.isFinite(Number(source.reviewCount)) ? Number(source.reviewCount) : 0,
-    reviewAvg: Number.isFinite(Number(source.reviewAvg)) ? Number(source.reviewAvg) : 0,
+    reviewCount,
+    reviewAvg: reviewCount > 0 && Number.isFinite(reviewAvgRaw) ? reviewAvgRaw : null,
     createdAt: source.createdAt || now,
     updatedAt: source.updatedAt || now
   }

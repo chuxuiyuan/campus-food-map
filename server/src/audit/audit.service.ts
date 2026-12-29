@@ -13,12 +13,16 @@ export interface RatingAuditInput {
 }
 
 export interface OperationLogInput {
+  adminId?: string | null;
+  action: string;
+  targetType?: string;
+  targetId?: string | number | null;
+  reason?: string;
+  /** 兼容旧调用签名 */
   operatorId?: string | null;
   operatorRole?: string;
-  entityType: string;
-  entityId?: number | null;
-  action: string;
-  reason?: string;
+  entityType?: string;
+  entityId?: number | string | null;
   detail?: Record<string, any>;
 }
 
@@ -45,19 +49,13 @@ export class AuditService {
   }
 
   async logOperation(input: OperationLogInput): Promise<void> {
+    const adminId = input.adminId ?? input.operatorId ?? null;
+    const targetType = input.targetType || input.entityType || 'unknown';
+    const targetId = input.targetId ?? input.entityId ?? null;
     await this.dataSource.query(
-      `INSERT INTO admin_operation_logs
-         (operator_id, operator_role, entity_type, entity_id, action, reason, detail)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
-      [
-        input.operatorId ?? null,
-        input.operatorRole || 'admin',
-        input.entityType,
-        input.entityId ?? null,
-        input.action,
-        input.reason || '',
-        JSON.stringify(input.detail || {}),
-      ],
+      `INSERT INTO admin_operation_logs (admin_id, action, target_type, target_id, reason)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [adminId, input.action, targetType, targetId === null ? null : String(targetId), input.reason || ''],
     );
   }
 
@@ -113,6 +111,7 @@ export class AuditService {
     pageSize?: number;
     action?: string;
     entityType?: string;
+    targetType?: string;
     keyword?: string;
   }) {
     const page = Math.max(1, Number(query.page) || 1);
@@ -124,32 +123,35 @@ export class AuditService {
       params.push(query.action.trim());
       conditions.push(`action = $${params.length}`);
     }
-    if (query.entityType && query.entityType.trim()) {
-      params.push(query.entityType.trim());
+    const entityType = (query.entityType || query.targetType || '').trim();
+    if (entityType) {
+      params.push(entityType);
       conditions.push(`entity_type = $${params.length}`);
     }
     if (query.keyword && query.keyword.trim()) {
       params.push(`%${query.keyword.trim()}%`);
       const idx = params.length;
-      conditions.push(`(reason ILIKE $${idx} OR COALESCE(operator_name, '') ILIKE $${idx} OR action ILIKE $${idx})`);
+      conditions.push(
+        `(reason ILIKE $${idx} OR COALESCE(operator_name, '') ILIKE $${idx} OR action ILIKE $${idx} OR COALESCE(entity_id, '') ILIKE $${idx})`,
+      );
     }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const unionSql = `
-      SELECT 'rating_audit' AS source, a.id, a.operator_id AS "operatorId", a.operator_role AS "operatorRole",
+      SELECT 'rating_audit' AS source, a.id, a.operator_id AS operator_id, a.operator_role AS operator_role,
              COALESCE(NULLIF(btrim(p.nickname), ''), '管理员') AS operator_name,
-             'shop_rating' AS entity_type, a.rating_id AS entity_id, a.shop_id AS shop_id,
+             'shop_rating' AS entity_type, a.rating_id::text AS entity_id, a.shop_id AS shop_id,
              COALESCE(s.name, '') AS shop_name, a.action,
              a.old_score AS old_score, a.new_score AS new_score, a.reason, a.created_at
       FROM shop_rating_audit a
       LEFT JOIN profiles p ON p.id = a.operator_id
       LEFT JOIN shops s ON s.id = a.shop_id
       UNION ALL
-      SELECT 'operation_log' AS source, o.id, o.operator_id AS "operatorId", o.operator_role AS "operatorRole",
+      SELECT 'operation_log' AS source, o.id, o.admin_id AS operator_id, 'admin' AS operator_role,
              COALESCE(NULLIF(btrim(p.nickname), ''), '管理员') AS operator_name,
-             o.entity_type, o.entity_id, NULL AS shop_id, '' AS shop_name, o.action,
+             o.target_type AS entity_type, o.target_id AS entity_id, NULL AS shop_id, '' AS shop_name, o.action,
              NULL::numeric AS old_score, NULL::numeric AS new_score, o.reason, o.created_at
       FROM admin_operation_logs o
-      LEFT JOIN profiles p ON p.id = o.operator_id
+      LEFT JOIN profiles p ON p.id = o.admin_id
     `;
     const rows = await this.dataSource.query(
       `SELECT * FROM (${unionSql}) logs ${where}
@@ -166,11 +168,14 @@ export class AuditService {
       list: rows.map((row: any) => ({
         id: Number(row.id),
         source: row.source,
-        operatorId: row.operatorId,
-        operatorRole: row.operatorRole,
+        operatorId: row.operator_id || null,
+        adminId: row.operator_id || null,
+        operatorRole: row.operator_role || 'admin',
         operatorName: row.operator_name || '管理员',
         entityType: row.entity_type,
-        entityId: row.entity_id === null ? null : Number(row.entity_id),
+        entityId: row.entity_id ?? null,
+        targetType: row.entity_type,
+        targetId: row.entity_id ?? null,
         shopId: row.shop_id === null ? null : Number(row.shop_id),
         shopName: row.shop_name || '',
         action: row.action,

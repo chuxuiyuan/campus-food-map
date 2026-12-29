@@ -4,6 +4,7 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
+import { AccountStatusInfo, AccountStatusService } from '../accounts/account-status.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { Profile, serializeProfile } from '../profiles/entities/profile.entity';
 import { ProfilesService } from '../profiles/profiles.service';
@@ -20,9 +21,15 @@ export class AuthService {
   constructor(
     private readonly supabaseAuth: SupabaseAuthService,
     private readonly profilesService: ProfilesService,
+    private readonly accountStatus: AccountStatusService,
   ) {}
 
-  private serializeSession(session: SupabaseSessionResult, profile: Profile, email: string) {
+  private serializeSession(
+    session: SupabaseSessionResult,
+    profile: Profile,
+    email: string,
+    status?: AccountStatusInfo,
+  ) {
     return {
       session: {
         accessToken: session.accessToken,
@@ -31,12 +38,20 @@ export class AuthService {
         expiresAt: session.expiresAt,
         tokenType: session.tokenType,
       },
-      user: { ...serializeProfile(profile), email: email || '' },
+      user: this.serializeUser(profile, email, status),
     };
   }
 
-  private serializeUser(profile: Profile, email: string) {
-    return { ...serializeProfile(profile), email: email || '' };
+  private serializeUser(profile: Profile, email: string, status?: AccountStatusInfo) {
+    return {
+      ...serializeProfile(profile),
+      email: email || '',
+      status: status?.status || 'active',
+      accountStatus: status?.status || 'active',
+      ratingAllowed: status?.ratingAllowed ?? true,
+      canRate: status?.ratingAllowed ?? true,
+      mutedUntil: status?.mutedUntil || null,
+    };
   }
 
   async register(dto: RegisterDto) {
@@ -59,9 +74,16 @@ export class AuthService {
       email: result.user.email || dto.email,
       nickname: dto.nickname || result.user.nickname || defaultNickname,
     });
+    await this.profilesService.touchLastLogin(profile.id);
+    const status = await this.accountStatus.getStatus(profile.id);
     return {
       requiresEmailConfirmation: false,
-      ...this.serializeSession(result as SupabaseSessionResult, profile, result.user.email || dto.email),
+      ...this.serializeSession(
+        result as SupabaseSessionResult,
+        profile,
+        result.user.email || dto.email,
+        status,
+      ),
     };
   }
 
@@ -76,7 +98,10 @@ export class AuthService {
       nickname: session.user.nickname,
       avatarUrl: session.user.avatarUrl,
     });
-    return this.serializeSession(session, profile, session.user.email || dto.email);
+    await this.accountStatus.assertCanLogin(profile.id);
+    await this.profilesService.touchLastLogin(profile.id);
+    const status = await this.accountStatus.getStatus(profile.id);
+    return this.serializeSession(session, profile, session.user.email || dto.email, status);
   }
 
   async refresh(refreshToken: string) {
@@ -90,7 +115,9 @@ export class AuthService {
       nickname: session.user.nickname,
       avatarUrl: session.user.avatarUrl,
     });
-    return this.serializeSession(session, profile, session.user.email);
+    await this.accountStatus.assertCanLogin(profile.id);
+    const status = await this.accountStatus.getStatus(profile.id);
+    return this.serializeSession(session, profile, session.user.email, status);
   }
 
   async logout(accessToken: string) {
@@ -112,7 +139,8 @@ export class AuthService {
       nickname: user.nickname,
       avatarUrl: user.avatarUrl,
     });
-    return this.serializeUser(profile, user.email);
+    const status = await this.accountStatus.getStatus(profile.id);
+    return this.serializeUser(profile, user.email, status);
   }
 
   async updateProfile(user: AuthUser, dto: UpdateProfileDto) {
@@ -125,7 +153,8 @@ export class AuthService {
       avatarUrl: dto.avatarUrl,
     });
     if (!updated) throw new UnauthorizedException('账号不存在或已失效');
-    return this.serializeUser(updated, user.email);
+    const status = await this.accountStatus.getStatus(updated.id);
+    return this.serializeUser(updated, user.email, status);
   }
 
   async changePassword(user: AuthUser, accessToken: string, dto: ChangePasswordDto) {

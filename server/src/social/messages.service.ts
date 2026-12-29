@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { AccountStatusService } from '../accounts/account-status.service';
 import {
   CreateConversationDto,
   PageQueryDto,
@@ -13,14 +14,17 @@ import {
 
 @Injectable()
 export class MessagesService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly accountStatus: AccountStatusService,
+  ) {}
 
   /** 会话列表：只返回当前登录用户参与的会话 */
   async listConversations(userId: string) {
     const rows = await this.dataSource.query(
       `SELECT c.id, c.created_at AS "createdAt", c.updated_at AS "updatedAt",
               other_p.user_id AS "otherUserId",
-              COALESCE(NULLIF(btrim(pr.nickname), ''), '匿名同学') AS "otherNickname",
+              COALESCE(NULLIF(btrim(pr.nickname), ''), '未设置昵称') AS "otherNickname",
               COALESCE(pr.avatar_url, '') AS "otherAvatarUrl",
               lm.id AS "lastMessageId", lm.content AS "lastMessageContent",
               lm.created_at AS "lastMessageCreatedAt",
@@ -47,12 +51,14 @@ export class MessagesService {
 
   /** 创建或获取与目标用户的单聊会话（一个会话最多 2 人） */
   async createConversation(userId: string, dto: CreateConversationDto) {
+    await this.accountStatus.assertCanWrite(userId, '发送私信');
+    await this.accountStatus.requireNickname(userId, '发送私信');
     const targetId = dto.recipientId || dto.userId;
     if (!targetId) throw new BadRequestException('请选择私信对象');
     if (targetId === userId) throw new BadRequestException('不能向自己发送私信');
 
     const target = await this.dataSource.query(
-      `SELECT id, COALESCE(NULLIF(btrim(nickname), ''), '匿名同学') AS nickname, COALESCE(avatar_url, '') AS "avatarUrl"
+      `SELECT id, COALESCE(NULLIF(btrim(nickname), ''), '未设置昵称') AS nickname, COALESCE(avatar_url, '') AS "avatarUrl"
        FROM profiles WHERE id = $1 LIMIT 1`,
       [targetId],
     );
@@ -90,7 +96,7 @@ export class MessagesService {
     const rows = await this.dataSource.query(
       `SELECT c.id, c.created_at AS "createdAt", c.updated_at AS "updatedAt",
               other_p.user_id AS "otherUserId",
-              COALESCE(NULLIF(btrim(pr.nickname), ''), '匿名同学') AS "otherNickname",
+              COALESCE(NULLIF(btrim(pr.nickname), ''), '未设置昵称') AS "otherNickname",
               COALESCE(pr.avatar_url, '') AS "otherAvatarUrl",
               lm.id AS "lastMessageId", lm.content AS "lastMessageContent",
               lm.created_at AS "lastMessageCreatedAt",
@@ -119,7 +125,7 @@ export class MessagesService {
     const rows = await this.dataSource.query(
       `SELECT m.id, m.conversation_id AS "conversationId", m.sender_id AS "senderId",
               m.content, m.created_at AS "createdAt", m.is_read AS "isRead",
-              COALESCE(NULLIF(btrim(pr.nickname), ''), '匿名同学') AS "senderNickname",
+              COALESCE(NULLIF(btrim(pr.nickname), ''), '未设置昵称') AS "senderNickname",
               COALESCE(pr.avatar_url, '') AS "senderAvatarUrl"
        FROM messages m
        LEFT JOIN profiles pr ON pr.id = m.sender_id
@@ -149,6 +155,8 @@ export class MessagesService {
   }
 
   async sendMessage(userId: string, conversationId: number, dto: SendMessageDto) {
+    await this.accountStatus.assertCanWrite(userId, '发送私信');
+    await this.accountStatus.requireNickname(userId, '发送私信');
     await this.assertParticipant(conversationId, userId);
     const content = typeof dto.content === 'string' ? dto.content.trim() : '';
     if (!content) throw new BadRequestException('消息内容不能为空');
@@ -168,7 +176,7 @@ export class MessagesService {
     const rows = await this.dataSource.query(
       `SELECT m.id, m.conversation_id AS "conversationId", m.sender_id AS "senderId",
               m.content, m.created_at AS "createdAt", m.is_read AS "isRead",
-              COALESCE(NULLIF(btrim(pr.nickname), ''), '匿名同学') AS "senderNickname",
+              COALESCE(NULLIF(btrim(pr.nickname), ''), '未设置昵称') AS "senderNickname",
               COALESCE(pr.avatar_url, '') AS "senderAvatarUrl"
        FROM messages m
        LEFT JOIN profiles pr ON pr.id = m.sender_id
@@ -224,7 +232,7 @@ export class MessagesService {
       id: Number(row.id),
       otherUser: {
         id: row.otherUserId,
-        nickname: row.otherNickname || '匿名同学',
+        nickname: row.otherNickname || '未设置昵称',
         avatarUrl: row.otherAvatarUrl || '',
       },
       lastMessage: hasLast
@@ -255,7 +263,7 @@ export class MessagesService {
       isMine: senderId === viewerId,
       sender: {
         id: senderId,
-        nickname: row.senderNickname || '匿名同学',
+        nickname: row.senderNickname || '未设置昵称',
         avatarUrl: row.senderAvatarUrl || '',
       },
     };

@@ -32,7 +32,7 @@
           </view>
           <view class="shop-card__meta-item">
             <cf-icon name="star" :size="15" color="var(--cf-amber)" />
-            <text class="shop-card__rating cf-num">{{ Number(shop.rating).toFixed(1) }}</text>
+            <text class="shop-card__rating cf-num">{{ ratingText }}</text>
           </view>
           <view class="shop-card__meta-item">
             <text class="shop-card__price cf-num">¥{{ shop.price }}</text>
@@ -68,6 +68,7 @@
 <script setup>
 import { computed } from 'vue'
 import CfIcon from '../cf-icon/cf-icon.vue'
+import { formatShopRating } from '../../utils/format.js'
 
 const props = defineProps({
   shop: { type: Object, required: true },
@@ -76,6 +77,7 @@ const props = defineProps({
 
 const emit = defineEmits(['select', 'favorite-change'])
 
+const ratingText = computed(() => formatShopRating(props.shop))
 const maxDishes = computed(() => (props.variant === 'feature' ? 4 : 2))
 const dishes = computed(() => (props.shop.recommendedDishes || []).slice(0, maxDishes.value))
 const overflow = computed(() =>

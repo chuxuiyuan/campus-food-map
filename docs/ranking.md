@@ -17,8 +17,8 @@
 1. **店铺状态**：只统计 `shops.status = 'published'` 且所属分类 `categories.status = 'active'` 的店铺；店铺被下架 / 隐藏 / 重新变为 `pending` 后**实时从公开榜单移除**。
 2. **分类 `categoryId`**：可选，限定某个启用分类；为空表示全部分类。
 3. **最少评分人数 `minRatingCount`**：
-   - 高分榜 / 好评榜默认 1；评分人数不足该值的店铺**不能进入榜单**；
-   - 编辑推荐榜按平台测评条数判断（至少 1 位管理员测评）；
+   - 高分榜 / 好评榜默认 1（且强制有效评分人数 > 0）；评分人数不足该值或**无有效用户评分**的店铺**不能进入高分榜 / 好评榜**；
+   - 编辑推荐榜按平台测评条数判断（至少 1 位管理员测评）；无平台测评的店铺不能进入编辑推荐榜；
    - 人气榜默认 0（可选限制）。
 4. **榜单数量 `limit`**：默认 10，范围 1–50，超出部分截断。
 5. **时间范围 `timeRangeDays`**：好评榜默认 30 天，范围 1–3650；人气榜保留该配置但当前按累计收藏 / 浏览 / 评价计算。
@@ -30,7 +30,9 @@
 
 - 默认（`includeAdminRating = false`）：
   - `score = AVG(shop_ratings.score)`，仅 `status = 'active'`；
-  - 至少 `minRatingCount` 人评分。
+  - 至少有 `minRatingCount` 人评分（且有效评分人数 > 0）；**无有效用户评分的店铺不得进入高分榜**；评分人数为 0 的评分汇总返回 `null`，前端显示「暂无评分」；
+  - 榜单返回的店铺 `rating / ratingSummary` 只取用户 `active` 评分实时结果（无有效评分时为 `null` / `ratingCount: 0`），不使用旧 `shops.rating` 列或模拟评分；
+  - 账号评分权限（`user_admin_status.rating_allowed / profiles.can_rate`）只阻止后续新增 / 修改评分，不改变其既有 `active` 评分的历史统计；管理员隐藏 / 删除评分后才从统计与榜单中剔除。
 - 计入平台测评（`includeAdminRating = true`）：
   - 公开计算方式（必须展示给用户）：  
     `综合分 = 学生有效评分均分 × userWeight% + 平台测评均分 × adminWeight%`

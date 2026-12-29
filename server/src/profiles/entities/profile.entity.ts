@@ -22,6 +22,12 @@ export class Profile {
   @Column({ type: 'varchar', length: 20, default: 'user' })
   role: UserRole;
 
+  @Column({ name: 'can_rate', type: 'boolean', default: true })
+  canRate: boolean;
+
+  @Column({ name: 'last_login_at', type: 'timestamptz', nullable: true })
+  lastLoginAt: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { AccountStatusService } from '../accounts/account-status.service';
 import { CreatePollDto } from './dto/create-poll.dto';
 import { QueryPollsDto } from './dto/query-community.dto';
 import { Poll } from './entities/poll.entity';
@@ -25,6 +26,7 @@ export class PollsService {
     @InjectRepository(VoteRecord)
     private readonly recordRepository: Repository<VoteRecord>,
     private readonly dataSource: DataSource,
+    private readonly accountStatus: AccountStatusService,
   ) {}
 
   async listPublic(query: QueryPollsDto, viewer?: Viewer) {
@@ -74,6 +76,8 @@ export class PollsService {
 
   async create(user: Viewer, dto: CreatePollDto) {
     if (!user) throw new ForbiddenException('请先登录');
+    await this.accountStatus.assertCanWrite(user.id, '创建投票');
+    await this.accountStatus.requireNickname(user.id, '创建投票');
     const options = this.normalizeOptions(dto.options);
     const saved = await this.dataSource.transaction(async (manager) => {
       let postId: number | null = dto.postId ?? null;
@@ -112,6 +116,7 @@ export class PollsService {
 
   async vote(user: Viewer, voteId: number, optionId: number) {
     if (!user) throw new ForbiddenException('请先登录');
+    await this.accountStatus.assertCanWrite(user.id, '投票');
     const poll = await this.pollRepository.findOne({ where: { id: voteId } });
     if (!poll || poll.status !== 'published') {
       throw new NotFoundException('投票不存在或已结束');
@@ -148,7 +153,7 @@ export class PollsService {
     return `
       SELECT v.id, v.post_id AS "postId", v.user_id AS "userId", v.title, v.status,
              v.created_at AS "createdAt", v.updated_at AS "updatedAt",
-             COALESCE(pr.nickname, '匿名同学') AS "authorNickname",
+             COALESCE(pr.nickname, '未设置昵称') AS "authorNickname",
              COALESCE(pr.avatar_url, '') AS "authorAvatarUrl",
              (SELECT COUNT(*)::int FROM vote_records vr WHERE vr.vote_id = v.id) AS "totalVotes",
              (SELECT vr.option_id FROM vote_records vr
@@ -201,7 +206,7 @@ export class PollsService {
         updatedAt: row.updatedAt,
         author: {
           id: row.userId,
-          nickname: row.authorNickname || '匿名同学',
+          nickname: row.authorNickname || '未设置昵称',
           avatarUrl: row.authorAvatarUrl || '',
         },
         totalVotes,

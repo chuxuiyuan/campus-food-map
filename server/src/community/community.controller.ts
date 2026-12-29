@@ -10,6 +10,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { CommunityService } from './community.service';
 import { CreateReviewDto } from './dto/create-review.dto';
@@ -41,13 +42,14 @@ export class CommunityController {
   @ApiOperation({
     summary: '提交店铺评价（需登录）',
     description:
-      '需登录后提交；仅已上架店铺可评价（否则 404）；rating 为 1–5 整数，content 1–300 字，nickname 可选；同一设备对同一店铺每天只能评价 1 次（重复返回 400）。提交后默认展示。',
+      '需登录后提交；仅已上架店铺可评价（否则 404）；rating 为 1–5 整数，content 1–300 字，昵称由后端读取 profiles.nickname（忽略前端 nickname / deviceId）；同一账号对同一店铺每天只能评价 1 次（重复返回 400）。',
   })
   createReview(
     @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthUser,
     @Body() dto: CreateReviewDto,
   ) {
-    return this.communityService.createReview(id, dto);
+    return this.communityService.createReview(id, user.id, dto);
   }
 
   @Post(':id/vote')
@@ -58,8 +60,12 @@ export class CommunityController {
     description:
       '需登录后投票；仅已上架店铺可投票（否则 404）；同一设备每天对同一店铺只能投 1 票（重复返回 400）；返回店铺累计票数、今日票数与当前设备今日是否已投。',
   })
-  vote(@Param('id', ParseIntPipe) id: number, @Body() dto: VoteShopDto) {
-    return this.communityService.vote(id, dto);
+  vote(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: VoteShopDto,
+  ) {
+    return this.communityService.vote(id, user.id, dto);
   }
 
   @Delete(':id/vote')
@@ -69,7 +75,11 @@ export class CommunityController {
     description:
       '需登录；通过 query 参数 deviceId 指定设备；只取消当天对该店铺的投票，未投票返回 404；取消后可重新投票。',
   })
-  cancelVote(@Param('id', ParseIntPipe) id: number, @Query() dto: VoteShopDto) {
-    return this.communityService.cancelVote(id, dto);
+  cancelVote(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthUser,
+    @Query() dto: VoteShopDto,
+  ) {
+    return this.communityService.cancelVote(id, user.id, dto);
   }
 }

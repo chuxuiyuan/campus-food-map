@@ -160,7 +160,7 @@
             <text class="modal__shop">{{ pickedShop.name }}</text>
             <view class="modal__stats">
               <view class="modal__stat">
-                <text class="modal__stat-value cf-num">{{ Number(pickedShop.rating).toFixed(1) }}</text>
+                <text class="modal__stat-value cf-num">{{ formatShopRating(pickedShop) }}</text>
                 <text class="modal__stat-label">评分</text>
               </view>
               <view class="modal__stat">
@@ -214,7 +214,7 @@ import { getShops, getMeta, getCategories } from '../../utils/storage.js'
 import { toggleFavoriteSynced } from '../../utils/favorites.js'
 import { hasSession } from '../../utils/session.js'
 import { syncShops } from '../../utils/sync.js'
-import { formatShortTime } from '../../utils/format.js'
+import { formatShortTime, formatShopRating } from '../../utils/format.js'
 import { filterAndSortShops } from '../../utils/filter.js'
 import { pickRandomShop } from '../../utils/random.js'
 import { rhythmClass } from '../../utils/rhythm.js'

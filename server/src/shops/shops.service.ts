@@ -93,8 +93,13 @@ export class ShopsService {
 
     const sort = query.sort || 'default';
     const direction = query.order === 'asc' ? 'ASC' : 'DESC';
-    if (sort === 'rating') qb.orderBy('shop.rating', direction);
-    else if (sort === 'price') qb.orderBy('shop.price', direction);
+    if (sort === 'rating') {
+      qb.addSelect(
+        "COALESCE((SELECT AVG(sr.score) FROM shop_ratings sr WHERE sr.shop_id = shop.id AND sr.status = 'active'), 0)",
+        'rating_sort',
+      );
+      qb.orderBy('rating_sort', direction);
+    } else if (sort === 'price') qb.orderBy('shop.price', direction);
     else if (!options.onlyPublished && options.status === 'pending' && !query.sort) {
       // 待审核列表：用户端提交的店铺优先展示，其余按提交时间倒序
       // 注意：TypeORM 会把含 "." 的排序表达式当作 alias.property 解析并抛错，
@@ -108,10 +113,11 @@ export class ShopsService {
     qb.skip((page - 1) * pageSize).take(pageSize);
     const [shops, total] = await qb.getManyAndCount();
     const shopIds = shops.map((s) => s.id);
-    const [dishMap, statsMap, verifiedIds] = await Promise.all([
+    const [dishMap, statsMap, verifiedIds, ratingMap] = await Promise.all([
       this.loadDishes(shopIds),
       this.communityService.getShopStatsMap(shopIds),
       this.loadVerifiedShopIds(shopIds),
+      this.loadRatingSummaryMap(shopIds),
     ]);
 
     return {
@@ -122,6 +128,7 @@ export class ShopsService {
           !options.onlyPublished,
           statsMap.get(shop.id),
           verifiedIds.has(shop.id),
+          ratingMap.get(shop.id),
         ),
       ),
       total,
@@ -158,12 +165,12 @@ export class ShopsService {
     await this.dataSource.query(`UPDATE shops SET view_count = view_count + 1 WHERE id = $1`, [id]);
     const [ratingSummaryRows, platformRatingRows] = await Promise.all([
       this.dataSource.query(
-        `SELECT COUNT(*)::int AS count, COALESCE(ROUND(AVG(score)::numeric, 2), 0) AS avg
+        `SELECT COUNT(*)::int AS count, ROUND(AVG(score)::numeric, 2) AS avg
          FROM shop_ratings WHERE shop_id = $1 AND status = 'active'`,
         [id],
       ),
       this.dataSource.query(
-        `SELECT COUNT(*)::int AS count, COALESCE(ROUND(AVG(score)::numeric, 2), 0) AS avg
+        `SELECT COUNT(*)::int AS count, ROUND(AVG(score)::numeric, 2) AS avg
          FROM admin_shop_ratings WHERE shop_id = $1`,
         [id],
       ),
@@ -174,16 +181,27 @@ export class ShopsService {
       extra.hasVotedToday = voteStats.hasVotedToday;
     }
     const ratingCount = Number(ratingSummaryRows[0]?.count || 0);
+    const ratingSummary = {
+      averageScore: ratingCount ? Number(ratingSummaryRows[0].avg) : null,
+      averageRating: ratingCount ? Number(ratingSummaryRows[0].avg) : null,
+      ratingCount,
+    };
     const platformCount = Number(platformRatingRows[0]?.count || 0);
     return {
-      ...this.serialize(shop, dishes.get(id) || [], false, statsMap.get(id), verifiedIds.has(id)),
+      ...this.serialize(
+        shop,
+        dishes.get(id) || [],
+        false,
+        statsMap.get(id),
+        verifiedIds.has(id),
+        ratingSummary,
+      ),
       viewCount: Number((shop as any).viewCount || 0) + 1,
-      ratingSummary: {
-        averageScore: ratingCount ? Number(ratingSummaryRows[0].avg) : 0,
-        ratingCount,
-      },
+      rating: ratingSummary.averageScore,
+      ratingSummary,
       platformRating: {
         score: platformCount ? Number(platformRatingRows[0].avg) : null,
+        averageScore: platformCount ? Number(platformRatingRows[0].avg) : null,
         count: platformCount,
       },
       ...extra,
@@ -213,13 +231,21 @@ export class ShopsService {
       .map((id) => map.get(id))
       .filter((shop): shop is Shop => Boolean(shop));
     const shopIds = ordered.map((shop) => shop.id);
-    const [dishMap, statsMap, verifiedIds] = await Promise.all([
+    const [dishMap, statsMap, verifiedIds, ratingMap] = await Promise.all([
       this.loadDishes(shopIds),
       this.communityService.getShopStatsMap(shopIds),
       this.loadVerifiedShopIds(shopIds),
+      this.loadRatingSummaryMap(shopIds),
     ]);
     return ordered.map((shop) =>
-      this.serialize(shop, dishMap.get(shop.id) || [], false, statsMap.get(shop.id), verifiedIds.has(shop.id)),
+      this.serialize(
+        shop,
+        dishMap.get(shop.id) || [],
+        false,
+        statsMap.get(shop.id),
+        verifiedIds.has(shop.id),
+        ratingMap.get(shop.id),
+      ),
     );
   }
 
@@ -237,7 +263,7 @@ export class ShopsService {
       categoryId: dto.categoryId,
       location: dto.location ?? '',
       price: dto.price ?? 0,
-      rating: dto.rating ?? 0,
+      rating: 0,
       businessHours: dto.businessHours ?? '',
       tags: dto.tags ?? [],
       description: dto.description ?? '',
@@ -332,6 +358,7 @@ export class ShopsService {
     }
     return {
       list: rows.map((shop) => this.serializeSubmission(shop, reviewMap.get(shop.id) || [])),
+
       total,
       page,
       pageSize,
@@ -372,7 +399,8 @@ export class ShopsService {
         : null,
       location: shop.location,
       price: Number(shop.price),
-      rating: Number(shop.rating),
+      rating: null,
+      ratingSummary: { averageScore: null, ratingCount: 0 },
       businessHours: shop.businessHours,
       description: shop.description,
       imageUrl: shop.imageUrl,
@@ -415,7 +443,6 @@ export class ShopsService {
         categoryId: dto.categoryId ?? shop.categoryId,
         location: dto.location ?? shop.location,
         price: dto.price ?? shop.price,
-        rating: dto.rating ?? shop.rating,
         businessHours: dto.businessHours ?? shop.businessHours,
         tags: dto.tags ?? shop.tags,
         description: dto.description ?? shop.description,
@@ -672,7 +699,7 @@ export class ShopsService {
       relations: ['category', 'reviewedByProfile', 'submitter'],
     });
     if (!shop) throw new NotFoundException('店铺不存在');
-    const [dishes, statsMap, history, verifiedIds] = await Promise.all([
+    const [dishes, statsMap, history, verifiedIds, ratingMap] = await Promise.all([
       this.loadDishes([id]),
       this.communityService.getShopStatsMap([id]),
       this.shopReviewRepository.find({
@@ -680,12 +707,20 @@ export class ShopsService {
         order: { createdAt: 'DESC', id: 'DESC' },
       }),
       this.loadVerifiedShopIds([id]),
+      this.loadRatingSummaryMap([id]),
     ]);
     const reviewerIds = history
       .map((item) => item.reviewerId)
       .filter((item): item is string => Boolean(item));
     const profileMap = await this.profilesService.findByIds(reviewerIds);
-    const base = this.serialize(shop, dishes.get(id) || [], true, statsMap.get(id), verifiedIds.has(id));
+    const base = this.serialize(
+      shop,
+      dishes.get(id) || [],
+      true,
+      statsMap.get(id),
+      verifiedIds.has(id),
+      ratingMap.get(id),
+    );
     return {
       ...base,
       reviewHistory: history.map((item) => ({
@@ -748,7 +783,6 @@ export class ShopsService {
         name: dto.name ?? shop.name,
         location: dto.location ?? shop.location,
         price: dto.price ?? shop.price,
-        rating: dto.rating ?? shop.rating,
         businessHours: dto.businessHours ?? shop.businessHours,
         tags: dto.tags ?? shop.tags,
         description: dto.description ?? shop.description,
@@ -775,13 +809,36 @@ export class ShopsService {
     return this.findOnePublic(shopId).catch(() => this.loadAdminShop(shopId));
   }
 
+  private async loadRatingSummaryMap(shopIds: number[]) {
+    const map = new Map<number, { averageScore: number | null; ratingCount: number }>();
+    const ids = Array.from(new Set(shopIds.filter((id) => Number.isInteger(id) && id > 0)));
+    if (!ids.length) return map;
+    const rows = await this.dataSource.query(
+      `SELECT shop_id AS "shopId", COUNT(*)::int AS count, ROUND(AVG(score)::numeric, 2) AS avg
+       FROM shop_ratings
+       WHERE shop_id = ANY($1::int[]) AND status = 'active'
+       GROUP BY shop_id`,
+      [ids],
+    );
+    for (const row of rows) {
+      const count = Number(row.count || 0);
+      map.set(Number(row.shopId), {
+        averageScore: count ? Number(row.avg) : null,
+        ratingCount: count,
+      });
+    }
+    return map;
+  }
+
   private serialize(
     shop: Shop,
     dishes: Dish[],
     includeReview = false,
     stats?: ShopInteractionStats,
     isVerifiedMerchant = false,
+    ratingSummary?: { averageScore: number | null; ratingCount: number },
   ) {
+    const summary = ratingSummary || { averageScore: null, ratingCount: 0 };
     const base: Record<string, any> = {
       id: shop.id,
       name: shop.name,
@@ -791,7 +848,8 @@ export class ShopsService {
         : null,
       location: shop.location,
       price: Number(shop.price),
-      rating: Number(shop.rating),
+      rating: summary.ratingCount > 0 ? summary.averageScore : null,
+      ratingSummary: summary,
       businessHours: shop.businessHours,
       tags: shop.tags || [],
       description: shop.description,
@@ -809,7 +867,7 @@ export class ShopsService {
       voteCount: stats?.voteCount ?? 0,
       todayVoteCount: stats?.todayVoteCount ?? 0,
       reviewCount: stats?.reviewCount ?? 0,
-      reviewAvg: stats?.reviewAvg ?? 0,
+      reviewAvg: stats?.reviewCount ? stats.reviewAvg : null,
       createdAt: shop.createdAt,
       updatedAt: shop.updatedAt,
     };

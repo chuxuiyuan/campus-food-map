@@ -13,7 +13,7 @@ export class FollowsService {
   /** 公开个人主页信息（不暴露邮箱） */
   async getPublicProfile(targetId: string, viewerId?: string | null) {
     const rows = await this.dataSource.query(
-      `SELECT id, COALESCE(NULLIF(btrim(nickname), ''), '匿名同学') AS nickname,
+      `SELECT id, COALESCE(NULLIF(btrim(nickname), ''), '未设置昵称') AS nickname,
               COALESCE(avatar_url, '') AS "avatarUrl", created_at AS "createdAt"
        FROM profiles WHERE id = $1 LIMIT 1`,
       [targetId],
@@ -77,7 +77,7 @@ export class FollowsService {
     const pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20));
     const viewer = viewerId || null;
     const rows = await this.dataSource.query(
-      `SELECT p.id, COALESCE(NULLIF(btrim(p.nickname), ''), '匿名同学') AS nickname,
+      `SELECT p.id, COALESCE(NULLIF(btrim(p.nickname), ''), '未设置昵称') AS nickname,
               COALESCE(p.avatar_url, '') AS "avatarUrl", uf.created_at AS "followedAt",
               CASE WHEN $2::uuid IS NULL OR $2::uuid = p.id THEN FALSE ELSE EXISTS (
                 SELECT 1 FROM user_follows vf
@@ -118,7 +118,7 @@ export class FollowsService {
     const pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20));
     const viewer = viewerId || null;
     const rows = await this.dataSource.query(
-      `SELECT p.id, COALESCE(NULLIF(btrim(p.nickname), ''), '匿名同学') AS nickname,
+      `SELECT p.id, COALESCE(NULLIF(btrim(p.nickname), ''), '未设置昵称') AS nickname,
               COALESCE(p.avatar_url, '') AS "avatarUrl", uf.created_at AS "followedAt",
               CASE WHEN $2::uuid IS NULL OR $2::uuid = p.id THEN FALSE ELSE EXISTS (
                 SELECT 1 FROM user_follows vf
@@ -165,9 +165,9 @@ export class FollowsService {
     }
     const rows = await this.dataSource.query(
       `SELECT uf.id, uf.created_at AS "createdAt",
-              pf.id AS "followerId", COALESCE(NULLIF(btrim(pf.nickname), ''), '匿名同学') AS "followerNickname",
+              pf.id AS "followerId", COALESCE(NULLIF(btrim(pf.nickname), ''), '未设置昵称') AS "followerNickname",
               COALESCE(pf.avatar_url, '') AS "followerAvatarUrl",
-              pg.id AS "followingId", COALESCE(NULLIF(btrim(pg.nickname), ''), '匿名同学') AS "followingNickname",
+              pg.id AS "followingId", COALESCE(NULLIF(btrim(pg.nickname), ''), '未设置昵称') AS "followingNickname",
               COALESCE(pg.avatar_url, '') AS "followingAvatarUrl"
        FROM user_follows uf
        LEFT JOIN profiles pf ON pf.id = uf.follower_id
@@ -190,12 +190,12 @@ export class FollowsService {
         id: Number(row.id),
         follower: {
           id: row.followerId,
-          nickname: row.followerNickname || '匿名同学',
+          nickname: row.followerNickname || '未设置昵称',
           avatarUrl: row.followerAvatarUrl || '',
         },
         following: {
           id: row.followingId,
-          nickname: row.followingNickname || '匿名同学',
+          nickname: row.followingNickname || '未设置昵称',
           avatarUrl: row.followingAvatarUrl || '',
         },
         createdAt: row.createdAt,

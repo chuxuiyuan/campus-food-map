@@ -5,10 +5,16 @@
     "category": "快餐",
     "location": "一食堂一楼",
     "price": 12,
-    "rating": 4.5,
+    "rating": null,
     "businessHours": "10:00-20:00",
-    "tags": ["下饭", "鸡肉"],
-    "recommendedDishes": ["黄焖鸡", "米饭"],
+    "tags": [
+      "下饭",
+      "鸡肉"
+    ],
+    "recommendedDishes": [
+      "黄焖鸡",
+      "米饭"
+    ],
     "description": "分量比较足",
     "imageUrl": "",
     "isFavorite": false,
@@ -22,10 +28,14 @@
     "category": "小吃",
     "location": "东门小吃街",
     "price": 8,
-    "rating": 4.2,
+    "rating": null,
     "businessHours": "17:00-22:00",
-    "tags": ["夜宵"],
-    "recommendedDishes": ["烤冷面加蛋"],
+    "tags": [
+      "夜宵"
+    ],
+    "recommendedDishes": [
+      "烤冷面加蛋"
+    ],
     "description": "可以加肠",
     "imageUrl": "",
     "isFavorite": false,
@@ -39,10 +49,16 @@
     "category": "面食",
     "location": "二食堂二楼",
     "price": 13,
-    "rating": 4.4,
+    "rating": null,
     "businessHours": "07:30-21:00",
-    "tags": ["汤面", "清淡"],
-    "recommendedDishes": ["牛肉拉面", "加蛋"],
+    "tags": [
+      "汤面",
+      "清淡"
+    ],
+    "recommendedDishes": [
+      "牛肉拉面",
+      "加蛋"
+    ],
     "description": "汤头清爽，可免费加面",
     "imageUrl": "",
     "isFavorite": false,
@@ -56,10 +72,16 @@
     "category": "奶茶饮品",
     "location": "第三教学楼一层",
     "price": 10,
-    "rating": 4.6,
+    "rating": null,
     "businessHours": "09:00-21:30",
-    "tags": ["奶茶", "自习"],
-    "recommendedDishes": ["茉莉奶绿", "芋泥波波"],
+    "tags": [
+      "奶茶",
+      "自习"
+    ],
+    "recommendedDishes": [
+      "茉莉奶绿",
+      "芋泥波波"
+    ],
     "description": "支持少糖去冰，课间出杯快",
     "imageUrl": "",
     "isFavorite": false,
@@ -73,10 +95,17 @@
     "category": "烧烤",
     "location": "南门外商业街",
     "price": 35,
-    "rating": 4.3,
+    "rating": null,
     "businessHours": "18:00-01:00",
-    "tags": ["夜宵", "聚餐"],
-    "recommendedDishes": ["烤五花", "烤茄子", "冰镇啤酒"],
+    "tags": [
+      "夜宵",
+      "聚餐"
+    ],
+    "recommendedDishes": [
+      "烤五花",
+      "烤茄子",
+      "冰镇啤酒"
+    ],
     "description": "适合宿舍聚餐，支持打包",
     "imageUrl": "",
     "isFavorite": false,
@@ -90,10 +119,17 @@
     "category": "早餐",
     "location": "七号宿舍楼东侧",
     "price": 6,
-    "rating": 4.1,
+    "rating": null,
     "businessHours": "06:00-10:30",
-    "tags": ["早餐", "便宜"],
-    "recommendedDishes": ["现磨豆浆", "油条", "茶叶蛋"],
+    "tags": [
+      "早餐",
+      "便宜"
+    ],
+    "recommendedDishes": [
+      "现磨豆浆",
+      "油条",
+      "茶叶蛋"
+    ],
     "description": "早起第一站，排队快",
     "imageUrl": "",
     "isFavorite": false,
@@ -107,10 +143,16 @@
     "category": "夜宵",
     "location": "操场西侧夜市",
     "price": 11,
-    "rating": 4.0,
+    "rating": null,
     "businessHours": "20:00-23:30",
-    "tags": ["夜宵", "锅气"],
-    "recommendedDishes": ["鸡蛋炒粉", "加辣"],
+    "tags": [
+      "夜宵",
+      "锅气"
+    ],
+    "recommendedDishes": [
+      "鸡蛋炒粉",
+      "加辣"
+    ],
     "description": "现炒锅气足，夜跑后补给",
     "imageUrl": "",
     "isFavorite": false,
@@ -124,10 +166,16 @@
     "category": "其他",
     "location": "图书馆负一层",
     "price": 22,
-    "rating": 4.7,
+    "rating": null,
     "businessHours": "10:00-21:00",
-    "tags": ["轻食", "减脂"],
-    "recommendedDishes": ["鸡胸藜麦碗", "牛油果沙拉"],
+    "tags": [
+      "轻食",
+      "减脂"
+    ],
+    "recommendedDishes": [
+      "鸡胸藜麦碗",
+      "牛油果沙拉"
+    ],
     "description": "标注热量，适合减脂期",
     "imageUrl": "",
     "isFavorite": false,
@@ -141,10 +189,16 @@
     "category": "快餐",
     "location": "三食堂一楼",
     "price": 18,
-    "rating": 4.4,
+    "rating": null,
     "businessHours": "10:30-20:30",
-    "tags": ["下饭", "辣"],
-    "recommendedDishes": ["自选香锅", "米饭"],
+    "tags": [
+      "下饭",
+      "辣"
+    ],
+    "recommendedDishes": [
+      "自选香锅",
+      "米饭"
+    ],
     "description": "荤素自选，微辣也够味",
     "imageUrl": "",
     "isFavorite": false,
@@ -158,10 +212,16 @@
     "category": "小吃",
     "location": "西门学生街",
     "price": 9,
-    "rating": 4.5,
+    "rating": null,
     "businessHours": "07:00-20:00",
-    "tags": ["煎饼", "加薄脆"],
-    "recommendedDishes": ["双蛋煎饼", "烤肠"],
+    "tags": [
+      "煎饼",
+      "加薄脆"
+    ],
+    "recommendedDishes": [
+      "双蛋煎饼",
+      "烤肠"
+    ],
     "description": "现摊现做，薄脆很香",
     "imageUrl": "",
     "isFavorite": false,

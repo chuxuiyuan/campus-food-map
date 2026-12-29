@@ -16,7 +16,7 @@
       <div class="stat-card"><span>正常展示</span><strong class="num">{{ stats.active }}</strong></div>
       <div class="stat-card"><span>已隐藏</span><strong class="num">{{ stats.hidden }}</strong></div>
       <div class="stat-card"><span>已删除</span><strong class="num">{{ stats.deleted }}</strong></div>
-      <div class="stat-card"><span>平均分</span><strong class="num">{{ Number(stats.averageScore || 0).toFixed(2) }}</strong></div>
+      <div class="stat-card"><span>平均分</span><strong class="num">{{ stats.averageScore === null || stats.averageScore === undefined ? '暂无评分' : Number(stats.averageScore).toFixed(2) }}</strong></div>
       <div class="stat-card"><span>平台测评</span><strong class="num">{{ stats.platformRatingTotal }}</strong></div>
       <div class="stat-card"><span>受限账号</span><strong class="num">{{ stats.restrictedUserTotal }}</strong></div>
     </div>
@@ -175,7 +175,7 @@ const page = ref(1)
 const pageSize = ref(10)
 const stats = reactive({
   total: 0, active: 0, hidden: 0, deleted: 0,
-  averageScore: 0, platformRatingTotal: 0, platformShopTotal: 0, restrictedUserTotal: 0
+  averageScore: null, platformRatingTotal: 0, platformShopTotal: 0, restrictedUserTotal: 0
 })
 const filters = reactive({ keyword: '', status: '', shopId: '' })
 const drawerVisible = ref(false)
@@ -221,13 +221,15 @@ function search() {
 }
 
 async function promptReason(title, label = '操作原因（必填）') {
-  const { value } = await ElMessageBox.prompt(label, title, {
+  const res = await ElMessageBox.prompt(label, title, {
     confirmButtonText: '确认',
     cancelButtonText: '取消',
     inputValidator: (v) => (v && v.trim() ? true : '必须填写操作原因'),
     inputErrorMessage: '必须填写操作原因'
-  }).catch(() => ({ value: '' }))
-  return (value || '').trim()
+  }).catch(() => null)
+  if (!res || res.value === null || res.value === undefined) return null
+  const value = String(res.value).trim()
+  return value || null
 }
 
 async function hideRating(row) {
@@ -271,9 +273,10 @@ async function openDetail(row) {
 async function restrictUser(row, canRate) {
   const reason = await promptReason(
     canRate ? '恢复评分权限' : '限制评分权限',
-    canRate ? '恢复原因（可选）' : '限制原因（如多次恶意刷分）'
+    canRate ? '恢复原因（必填）' : '限制原因（必填，如多次恶意刷分）'
   )
-  await updateUserRatingPermission(row.userId, { canRate, reason: reason || (canRate ? '恢复评分权限' : '限制评分权限') })
+  if (!reason) return
+  await updateUserRatingPermission(row.userId, { canRate, reason })
   ElMessage.success(canRate ? '已恢复该用户评分权限' : '已限制该用户评分权限')
   detail.value = await getAdminRating(row.id)
   await load()

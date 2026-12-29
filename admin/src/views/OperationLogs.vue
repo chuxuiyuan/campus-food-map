@@ -72,7 +72,7 @@ import { onMounted, reactive, ref } from 'vue'
 import CfButton from '../components/CfButton.vue'
 import { listOperationLogs } from '../api/ratings.js'
 
-const actions = ['create', 'update', 'hide', 'delete', 'restore', 'pin', 'unpin', 'feature', 'unfeature', 'publish', 'offline', 'admin_rating_create', 'admin_rating_update', 'admin_rating_delete', 'restrict_rating', 'unrestrict_rating']
+const actions = ['create', 'update', 'hide', 'delete', 'restore', 'pin', 'unpin', 'feature', 'unfeature', 'publish', 'offline', 'admin_rating_create', 'admin_rating_update', 'admin_rating_delete', 'restrict_rating', 'unrestrict_rating', 'user_mute', 'user_unmute', 'user_ban', 'user_unban']
 const loading = ref(false)
 const list = ref([])
 const total = ref(0)
@@ -84,6 +84,7 @@ function entityLabel(row) {
   if (row.shopName) return `店铺：${row.shopName}${row.entityId ? `（评分 #${row.entityId}）` : ''}`
   if (row.entityType === 'ranking') return `榜单 #${row.entityId ?? '—'}`
   if (row.entityType === 'post') return `帖子 #${row.entityId ?? '—'}`
+  if (row.entityType === 'user') return `用户 #${row.entityId ? String(row.entityId).slice(0, 8) : '—'}`
   return `${row.entityType || '对象'} #${row.entityId ?? '—'}`
 }
 

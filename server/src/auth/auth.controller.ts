@@ -37,7 +37,7 @@ export class AuthController {
   @Public()
   @Post('register')
   @HttpCode(200)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: Number(process.env.AUTH_THROTTLE_LIMIT || 10), ttl: 60000 } })
   @ApiOperation({
     summary: '邮箱密码注册普通用户',
     description:
@@ -53,7 +53,7 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(200)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: Number(process.env.AUTH_THROTTLE_LIMIT || 10), ttl: 60000 } })
   @ApiOperation({
     summary: '邮箱密码登录（用户与管理员共用）',
     description:
@@ -68,7 +68,7 @@ export class AuthController {
   @Public()
   @Post('refresh')
   @HttpCode(200)
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Throttle({ default: { limit: Number(process.env.AUTH_THROTTLE_LIMIT || 10) * 3, ttl: 60000 } })
   @ApiOperation({
     summary: '刷新登录会话',
     description: '使用 Supabase Auth 的 refreshToken 换取新的 accessToken 与 refreshToken。',
@@ -116,7 +116,7 @@ export class AuthController {
 
   @Post('change-password')
   @HttpCode(200)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: Number(process.env.AUTH_THROTTLE_LIMIT || 10), ttl: 60000 } })
   @ApiBearerAuth()
   @ApiOperation({
     summary: '修改密码（需 Supabase JWT）',

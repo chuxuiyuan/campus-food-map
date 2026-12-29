@@ -241,7 +241,7 @@ export class ShopClaimsService {
              s.tags AS "shopTags", s.description AS "shopDescription",
              s.image_url AS "shopImageUrl", s.status AS "shopStatus",
              s.category_id AS "shopCategoryId", c.name AS "shopCategoryName",
-             COALESCE(NULLIF(btrim(pa.nickname), ''), '匿名同学') AS "applicantNickname",
+             COALESCE(NULLIF(btrim(pa.nickname), ''), '未设置昵称') AS "applicantNickname",
              COALESCE(pa.avatar_url, '') AS "applicantAvatarUrl",
              COALESCE(NULLIF(btrim(pr.nickname), ''), '') AS "reviewerNickname",
              (sc.status = 'approved') AS "isVerifiedMerchant"
@@ -292,7 +292,7 @@ export class ShopClaimsService {
       isVerifiedMerchant: row.status === 'approved',
       applicant: {
         id: row.applicantId,
-        nickname: row.applicantNickname || '匿名同学',
+        nickname: row.applicantNickname || '未设置昵称',
         avatarUrl: row.applicantAvatarUrl || '',
       },
       shop: {

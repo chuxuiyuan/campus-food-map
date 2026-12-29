@@ -8,16 +8,18 @@
 | 管理后台              | Vue 3 + Element Plus + Vite + Pinia     | `admin/`  | 开发 `http://localhost:5173`                   |
 | 后端 API            | NestJS 11 + TypeORM 0.3 + PostgreSQL 16 | `server/` | `http://localhost:3000/api`（Swagger `/docs`） |
 
-**v0.9 范围**（当前版本）：在 v0.8.0 基础上新增**用户半星评分与评价、管理员平台测评、评分审核与审计记录、自动榜单（高分榜 / 人气榜 / 好评榜 / 编辑推荐榜）、榜单规则与发布管理、帖子置顶有效期与管理后台操作日志**：
+**v0.9 范围**（当前版本）：在 v0.8.0 基础上新增**关闭匿名展示与账号昵称规范、暂无评分语义、用户半星评分与评价、管理员平台测评、评分审核与审计记录、自动榜单（高分榜 / 人气榜 / 好评榜 / 编辑推荐榜）、榜单规则与发布管理、帖子置顶有效期、后台用户管理（禁言 / 封禁 / 评分权限）与管理后台操作日志**：
 
-- **用户评分**：登录用户对同一店铺仅一条有效评分（`shop_ratings`，`(shop_id, user_id)` 唯一），评分为 1–5 支持 0.5 半星，可填写 / 修改 / 删除自己的文字评价；游客可查看评分、评价与汇总；后端校验分值，前端只提交 `score / review`（禁止 `rating / ranking / author_name`，白名单拒绝）；平均分、评分人数、星级分布与当前用户评分由后端实时按 `status=active` 计算，隐藏 / 删除 / 恢复后立即重算
-- **管理员平台测评**：`admin_shop_ratings` 与用户评分分开存储，`(shop_id, admin_id)` 唯一；管理员可设置 / 修改 / 删除平台测评（必须填写原因并写入审计表），不能修改普通用户评分分值与内容；店铺详情同时展示学生评分与平台测评；高分榜默认只统计用户评分，编辑推荐榜使用平台测评，是否计入综合分由榜单规则 `includeAdminRating` 决定且必须公开计算方式
-- **恶意评分处理**：管理员可隐藏 / 删除 / 恢复疑似恶意评分（必须填写原因，删除由管理后台二次确认），不能直接修改用户分值；普通用户不能删除 / 修改他人评分；`shop_rating_audit` 记录操作人、店铺、评分、操作类型、旧 / 新分值、原因与时间；处理结果可发送站内通知；严重违规账号可限制评分权限（`profiles.can_rate = false`）
-- **自动榜单**：`rankings` 增加 `type / rule_config / calculation_note`，支持高分榜（用户有效评分）、人气榜（收藏 + 浏览 + 评价）、好评榜（近期评分）、编辑推荐榜（平台测评）；管理员可创建 / 编辑规则（分类、时间范围、最少评分人数、榜单数量、权重）/ 发布 / 下架；评分人数不足不进高分榜；评分变化、隐藏 / 删除与店铺下架后实时重算并从公开榜单移除；管理员不能直接指定第一名；公开榜单只返回 `published` 店铺且带后端计算的 `rank` / `score`；规则详见 [`docs/ranking.md`](docs/ranking.md)
-- **帖子管理与置顶有效期**：管理员可查看全部帖子、隐藏 / 恢复 / 删除、置顶 / 取消置顶（支持有效期 `pinExpiresAt`，过期自动取消）、加精 / 取消加精；隐藏或删除帖子自动取消置顶且不能再置顶；置顶帖在社区首页优先显示；操作写入操作日志
-- **管理后台新增**：评分审核与评价管理（`/ratings`）、平台测评（`/platform-ratings`）、榜单规则与发布管理（`/rankings` 增强）、操作日志（`/operation-logs`）；帖子管理新增隐藏与置顶有效期；保留店铺审核、店铺管理、分类管理、社区统计、商家认领审核、管理员信息、退出登录
-- **数据库与 RLS**：新增迁移 `server/sql/migrations/20261229_v0_9_0_ratings_rankings.sql`（单事务、可重复执行，执行前必须先备份），新增 `shop_ratings / admin_shop_ratings / shop_rating_audit / admin_operation_logs`，`posts.pin_expires_at`、`shops.view_count`、`profiles.can_rate`；既有 `shop_reviews`（v0.6 店铺审核记录）保持不覆盖，v0.9 文字评价存于 `shop_ratings.review`；不覆盖现有店铺、榜单、账号、帖子、评论与评价数据
-- **版本号统一 `0.9.0`**（`versionName v0.9.0` / `versionCode 900`）；交付、迁移、测试与部署说明见 [`docs/deploy-status-v0.9.0.md`](docs/deploy-status-v0.9.0.md)
+- **关闭匿名展示**：帖子、评论、评价与评分记录统一显示 `profiles.nickname`（未设置显示「未设置昵称」）；不再展示「匿名用户 / 匿名同学」，不提供匿名发布选项；昵称由后端按当前登录账号写入，前端传入 `author_name / author_id` 被忽略或白名单拒绝；修改昵称后新内容使用新昵称；未设置昵称时客户端与后端均先引导完善资料；不公开手机号、邮箱等敏感信息；游客可浏览公开内容但不能发帖、评论、评分、投票、关注或发送私信
+- **用户评分**：登录用户对同一店铺仅一条有效评分（`shop_ratings`，`(shop_id, user_id)` 唯一），评分为 1–5 支持 0.5 半星，可填写 / 修改 / 删除自己的文字评价；游客可查看评分、评价与汇总；后端校验分值，前端只提交 `score / review`（禁止 `rating / ranking / author_name`，白名单拒绝）；平均分、评分人数、星级分布与当前用户评分由后端实时按 `status=active` 计算，隐藏 / 删除 / 恢复后立即重算；**无有效评分时 `averageScore / averageRating / user_rating` 为 `null`、人数为 0，前端显示「暂无评分」且不显示 `0.0`，不使用默认 / 模拟评分或平台测评代替；评分人数 0 不显示星级分布与评价内容；无有效评分店铺不进入高分榜**
+- **管理员平台测评**：`admin_shop_ratings` 与用户评分分开存储，`(shop_id, admin_id)` 唯一；管理员可设置 / 修改 / 删除平台测评（必须填写原因并写入审计表），不能修改普通用户评分分值与内容；店铺详情同时展示学生评分与平台测评（平台测评独立标注）；高分榜默认只统计用户评分，编辑推荐榜使用平台测评，是否计入综合分由榜单规则 `includeAdminRating` 决定且必须公开计算方式
+- **恶意评分处理**：管理员可隐藏 / 删除 / 恢复疑似恶意评分（必须填写原因，删除由管理后台二次确认），不能直接修改用户分值；普通用户不能删除 / 修改他人评分；`shop_rating_audit` 记录操作人、店铺、评分、操作类型、旧 / 新分值、原因与时间；处理结果可发送站内通知；严重违规账号可限制评分权限（`user_admin_status.rating_allowed / profiles.can_rate = false`）
+- **自动榜单**：`rankings` 增加 `type / rule_config / calculation_note`，支持高分榜（用户有效评分，无评分或人数不足不进榜）、人气榜（收藏 + 浏览 + 评价）、好评榜（近期评分）、编辑推荐榜（平台测评）；管理员可创建 / 编辑规则（分类、时间范围、最少评分人数、榜单数量、权重）/ 发布 / 下架；评分变化、隐藏 / 删除与店铺下架后实时重算并从公开榜单移除；管理员不能改用户评分、不能直接指定第一名；公开榜单只返回 `published` 店铺且带后端计算的 `rank` / `score`；规则详见 [`docs/ranking.md`](docs/ranking.md)
+- **帖子管理与置顶有效期**：管理员可查看全部帖子、隐藏 / 恢复 / 删除、置顶 / 取消置顶（支持有效期 `pinExpiresAt`，过期自动取消）、加精 / 取消加精；隐藏或删除帖子自动取消置顶且不能再置顶；置顶帖在社区首页优先显示；普通用户不能置顶 / 加精；操作写入操作日志
+- **后台用户管理**：`GET /api/admin/users` 列表（ID / 昵称 / 头像 / 注册时间 / 最近登录时间 / 账号状态 / 帖子 / 评论 / 评分 / 举报数量），支持昵称或用户 ID 搜索、注册时间与状态筛选；查看用户帖子 / 评论 / 评分 / 举报 / 违规记录 / 操作日志；可禁止 / 恢复评分、禁言 / 解除禁言、封禁 / 解除封禁（原因必填并写操作日志）；被禁言 / 封禁用户不能发帖、评论、评分、投票、发私信，被封禁用户不能登录；不显示手机号、邮箱、密码、登录凭证与私信内容；管理员不能修改用户密码或导出敏感数据；普通用户 403、未登录 401
+- **管理后台新增**：评分审核与评价管理（`/ratings`）、平台测评（`/platform-ratings`）、榜单规则与发布管理（`/rankings` 增强）、用户管理（`/users`）、操作日志（`/operation-logs`）；帖子管理新增隐藏与置顶有效期；保留店铺审核、店铺管理、分类管理、社区统计、商家认领审核、管理员信息、退出登录、举报处理
+- **数据库与 RLS**：新增迁移 `server/sql/migrations/20261229_v0_9_0_ratings_rankings.sql`（单事务、可重复执行，执行前必须先备份），新增 `shop_ratings / admin_shop_ratings / shop_rating_audit / user_admin_status / admin_operation_logs`，`posts.pin_expires_at`、`shops.view_count`、`profiles.can_rate`、`profiles.last_login_at`；触发器保护 `profiles.role`（管理员角色只能由数据库配置）；RLS 增加账号写权限 / 评分权限校验并移除管理员读私信策略；既有 `shop_reviews`（v0.6 店铺审核记录）保持不覆盖，v0.9 文字评价存于 `shop_ratings.review`；不覆盖现有店铺、榜单、账号、帖子、评论与评价数据
+- **版本号统一 `0.9.0`**（`versionName v0.9.0` / `versionCode 900`）；交付、迁移、测试与部署说明见 [`docs/deploy-status-v0.9.0.md`](docs/deploy-status-v0.9.0.md)（验收 89 项、RLS 57 项全部通过；Trae 预览站点为上一轮构建，修订版需重新构建部署）
 
 **v0.8 范围**：原计划 v0.8 功能与 v0.9 功能统一合并发布为 **v0.8.0**（不再单独标记 v0.9），在 v0.7 基础上完成社区增强、**私信、关注、站内通知、商家认领与管理后台扩展**：
 
@@ -68,7 +70,7 @@
 
 > **v0.2.0-test 打包基线说明（含 v0.2.1 修复）**：移除了 v0.1/v0.2 初版中基于 WebView + 本地 HTTP 服务的 Android 壳工程（它会加载 `http://127.0.0.1:<随机端口>/index.html`，导致 `net::ERR_HTTP_RESPONSE_CODE_FAILURE`）。当前 `app/` 是纯 UniApp 原生工程：v0.7.0 起 `pages.json` 第一个页面为登录页 `pages/login/index`（已登录自动进入首页 `pages/index/index`，游客可点击「游客登录」进入首页），没有 `<web-view>`，数据通过 `uni.request` 访问 NestJS API；接口地址全部由环境变量配置。Android 安装包请使用 HBuilderX 真机运行或云打包生成（见下文与 `docs/deploy.md`）。
 >
-> **v0.9.0 部署（Trae 托管，2026-12-29）**：3 个站点均为所有人可见，后端内嵌 PGlite 预览库（重启 / 重新部署后数据可能重置），不触碰原生产数据。访问地址：
+> **v0.9.0 部署（Trae 托管，2026-12-29，上一轮预览构建；修订版待重新部署）**：3 个站点均为所有人可见，后端内嵌 PGlite 预览库（重启 / 重新部署后数据可能重置），不触碰原生产数据。访问地址：
 > - 管理后台 <https://37snojk2tiz4kjy6lwk.traesite.cn>
 > - 用户端 H5 <https://37snojmhswo7wu1tal3.traesite.cn>
 > - 后端 API <https://37snojigy2wjity9dao.traesite.cn>（健康检查 `/health`，`version: "0.9.0"`）

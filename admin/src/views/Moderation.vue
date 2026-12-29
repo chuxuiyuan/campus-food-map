@@ -73,7 +73,7 @@
             </el-table-column>
             <el-table-column label="作者" width="130">
               <template #default="{ row }">
-                <span>{{ row.author?.nickname || '匿名同学' }}</span>
+                <span>{{ row.author?.nickname || '未设置昵称' }}</span>
               </template>
             </el-table-column>
             <el-table-column label="互动" width="120">
@@ -207,7 +207,7 @@
               </template>
             </el-table-column>
             <el-table-column label="作者" width="120">
-              <template #default="{ row }">{{ row.author?.nickname || '匿名同学' }}</template>
+              <template #default="{ row }">{{ row.author?.nickname || '未设置昵称' }}</template>
             </el-table-column>
             <el-table-column label="待处理举报" width="104" align="center">
               <template #default="{ row }">
@@ -304,10 +304,10 @@
                   </span>
                   <strong>{{ row.target?.title || '—' }}</strong>
                   <span v-if="row.targetType === 'message'">
-                    {{ row.target?.senderNickname || '匿名同学' }} → {{ row.target?.recipientNickname || '匿名同学' }}：{{ row.target?.content || '消息已删除' }}
+                    {{ row.target?.senderNickname || '未设置昵称' }} → {{ row.target?.recipientNickname || '未设置昵称' }}：（私信内容仅双方可见，管理员不可查看）
                   </span>
                   <span v-else-if="row.targetType === 'rating'">
-                    {{ row.target?.userNickname || '同学' }} · {{ row.target?.shopName || '店铺' }} ·
+                    {{ row.target?.userNickname || '未设置昵称' }} · {{ row.target?.shopName || '店铺' }} ·
                     {{ row.target?.score !== null && row.target?.score !== undefined ? Number(row.target.score).toFixed(1) + ' 星' : '—' }}
                     <template v-if="row.target?.review">：{{ row.target.review }}</template>
                   </span>
@@ -316,7 +316,7 @@
               </template>
             </el-table-column>
             <el-table-column label="举报人" width="120">
-              <template #default="{ row }">{{ row.reporterNickname || '匿名同学' }}</template>
+              <template #default="{ row }">{{ row.reporterNickname || '未设置昵称' }}</template>
             </el-table-column>
             <el-table-column label="状态" width="96">
               <template #default="{ row }">

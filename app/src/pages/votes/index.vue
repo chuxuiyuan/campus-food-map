@@ -89,7 +89,7 @@
               </view>
               <text class="poll-card__title">{{ poll.title }}</text>
               <text class="poll-card__meta cf-num">
-                {{ poll.author?.nickname || '匿名同学' }} · 共 {{ poll.totalVotes }} 票
+                {{ poll.author?.nickname || '未设置昵称' }} · 共 {{ poll.totalVotes }} 票
               </text>
               <view class="poll-card__options">
                 <view

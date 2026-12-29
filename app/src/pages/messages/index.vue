@@ -43,7 +43,7 @@
           </view>
           <view class="conversation-item__main">
             <view class="conversation-item__top">
-              <text class="conversation-item__name">{{ item.otherUser?.nickname || '匿名同学' }}</text>
+              <text class="conversation-item__name">{{ item.otherUser?.nickname || '未设置昵称' }}</text>
               <text class="conversation-item__time cf-num">{{ formatTime(item.lastMessageAt) }}</text>
             </view>
             <view class="conversation-item__bottom">

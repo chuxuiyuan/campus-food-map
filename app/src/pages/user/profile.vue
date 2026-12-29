@@ -28,7 +28,7 @@
               <text>{{ initialOf(profile.nickname) }}</text>
             </view>
             <view class="user-card__info">
-              <text class="user-card__name">{{ profile.nickname || '匿名同学' }}</text>
+              <text class="user-card__name">{{ profile.nickname || '未设置昵称' }}</text>
               <text class="user-card__meta cf-num">加入于 {{ formatDate(profile.createdAt) || '—' }}</text>
             </view>
           </view>

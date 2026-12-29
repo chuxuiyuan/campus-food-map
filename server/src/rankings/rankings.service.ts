@@ -696,7 +696,11 @@ export class RankingsService {
           },
           location: row.location || '',
           price: Number(row.price),
-          rating: Number(row.rating),
+          rating: candidate.metrics.userRatingCount > 0 ? candidate.metrics.userAverage : null,
+          ratingSummary: {
+            averageScore: candidate.metrics.userRatingCount > 0 ? candidate.metrics.userAverage : null,
+            ratingCount: candidate.metrics.userRatingCount,
+          },
           businessHours: row.business_hours || '',
           tags: row.tags || [],
           description: row.description || '',
@@ -721,10 +725,31 @@ export class RankingsService {
       return this.computeAutoItems(ranking);
     }
     const items = await this.loadItems(ranking.id, onlyPublishedShops);
+    const ratingMap = await this.loadUserRatingMap(items.map((item) => item.shopId));
     return items.map((item, index) => ({
-      ...this.serializeItem(item),
+      ...this.serializeItem(item, ratingMap.get(item.shopId)),
       rank: index + 1,
     }));
+  }
+
+  private async loadUserRatingMap(shopIds: number[]) {
+    const map = new Map<number, { averageScore: number | null; ratingCount: number }>();
+    const ids = Array.from(new Set(shopIds.filter((id) => Number.isInteger(id) && id > 0)));
+    if (!ids.length) return map;
+    const rows = await this.dataSource.query(
+      `SELECT shop_id AS "shopId", COUNT(*)::int AS count, ROUND(AVG(score)::numeric, 2) AS avg
+       FROM shop_ratings WHERE status = 'active' AND shop_id = ANY($1::int[])
+       GROUP BY shop_id`,
+      [ids],
+    );
+    for (const row of rows) {
+      const count = Number(row.count || 0);
+      map.set(Number(row.shopId), {
+        averageScore: count ? Number(row.avg) : null,
+        ratingCount: count,
+      });
+    }
+    return map;
   }
 
   private async loadAdminDetail(id: number) {
@@ -840,8 +865,12 @@ export class RankingsService {
     };
   }
 
-  private serializeItem(item: RankingItem) {
+  private serializeItem(
+    item: RankingItem,
+    ratingSummary?: { averageScore: number | null; ratingCount: number },
+  ) {
     const shop = item.shop;
+    const summary = ratingSummary || { averageScore: null, ratingCount: 0 };
     return {
       id: item.id,
       rankingId: item.rankingId,
@@ -861,7 +890,8 @@ export class RankingsService {
               : null,
             location: shop.location,
             price: Number(shop.price),
-            rating: Number(shop.rating),
+            rating: summary.ratingCount > 0 ? summary.averageScore : null,
+            ratingSummary: summary,
             businessHours: shop.businessHours,
             tags: shop.tags || [],
             description: shop.description,

@@ -438,7 +438,7 @@ function onCardVote(item) {
 }
 
 function authorNameOf(item) {
-  return item?.author?.nickname || item?.authorName || '匿名同学'
+  return item?.author?.nickname || item?.authorName || '未设置昵称'
 }
 
 function avatarUrlOf(item) {

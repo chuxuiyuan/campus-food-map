@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThanOrEqual, Repository } from 'typeorm';
+import { AccountStatusService } from '../accounts/account-status.service';
 import { Shop } from '../shops/entities/shop.entity';
 import { AdminQueryReviewsDto } from './dto/admin-query-reviews.dto';
 import { AdminQueryVotesDto } from './dto/admin-query-votes.dto';
@@ -39,6 +40,7 @@ export class CommunityService {
     private readonly voteRepository: Repository<Vote>,
     @InjectRepository(Shop)
     private readonly shopRepository: Repository<Shop>,
+    private readonly accountStatus: AccountStatusService,
   ) {}
 
   /* ───────────────────────── 公开接口：评价 ───────────────────────── */
@@ -71,27 +73,27 @@ export class CommunityService {
     };
   }
 
-  async createReview(shopId: number, dto: CreateReviewDto) {
+  async createReview(shopId: number, userId: string, dto: CreateReviewDto) {
     await this.assertPublicShop(shopId);
+    await this.accountStatus.assertCanWrite(userId, '评价');
+    const nickname = await this.accountStatus.requireNickname(userId, '评价');
 
     const content = typeof dto.content === 'string' ? dto.content.trim() : '';
     if (!content) throw new BadRequestException('评价内容不能为空');
     if (content.length > 300) {
       throw new BadRequestException('评价内容最多 300 个字');
     }
-
-    const rawNickname = typeof dto.nickname === 'string' ? dto.nickname.trim() : '';
-    if (rawNickname.length > 20) {
-      throw new BadRequestException('昵称最多 20 个字');
+    if (!Number.isInteger(dto.rating) || dto.rating < 1 || dto.rating > 5) {
+      throw new BadRequestException('评分范围为 1–5 的整数');
     }
-    const nickname = rawNickname || '匿名同学';
 
-    // 同一设备对同一店铺每天只能提交 1 条评价
+    // 同一登录账号对同一店铺每天只能提交 1 条评价（deviceId 顶部由登录用户生成）
+    const identity = userId;
     const startOfToday = startOfTodayInShanghai();
     const todayCount = await this.reviewRepository.count({
       where: {
         shopId,
-        deviceId: dto.deviceId,
+        deviceId: identity,
         createdAt: MoreThanOrEqual(startOfToday),
       },
     });
@@ -101,8 +103,8 @@ export class CommunityService {
 
     const review = this.reviewRepository.create({
       shopId,
-      deviceId: dto.deviceId,
-      nickname,
+      deviceId: identity,
+      nickname: nickname.slice(0, 20),
       rating: dto.rating,
       content,
       status: 'published',
@@ -115,8 +117,9 @@ export class CommunityService {
 
   /* ───────────────────────── 公开接口：投票 ───────────────────────── */
 
-  async vote(shopId: number, dto: VoteShopDto) {
+  async vote(shopId: number, userId: string, dto: VoteShopDto) {
     await this.assertPublicShop(shopId);
+    await this.accountStatus.assertCanWrite(userId, '投票');
     const today = todayInShanghai();
 
     const existing = await this.voteRepository.findOne({
@@ -145,8 +148,9 @@ export class CommunityService {
     return this.getVoteStats(shopId, dto.deviceId);
   }
 
-  async cancelVote(shopId: number, dto: VoteShopDto) {
+  async cancelVote(shopId: number, userId: string, dto: VoteShopDto) {
     await this.assertPublicShop(shopId);
+    await this.accountStatus.assertCanWrite(userId, '投票');
     const today = todayInShanghai();
 
     const result = await this.voteRepository.delete({

@@ -1,7 +1,7 @@
 # 校园食集（Campus Eats） · 数据库设计（v0.9.0，PostgreSQL）
 
 > 技术栈：PostgreSQL 14+（本地 16 / Supabase 17）+ TypeORM 0.3（NestJS 11）
-> 范围（v0.9.0）：在 v0.8.0（用户资料 `profiles`、分类、店铺、菜品、榜单与条目、评价、店铺人气投票 `shop_votes`、审核记录 `shop_reviews`、云端收藏 `favorites`、社区 `posts / post_comments / post_likes / votes / vote_options / vote_records / reports`、私信 `conversations / conversation_participants / messages`、关注 `user_follows`、商家认领 `shop_claims`、站内通知 `notifications`）基础上，新增 v0.9.0 的用户评分 `shop_ratings`、管理员平台测评 `admin_shop_ratings`、评分审计 `shop_rating_audit`、管理操作日志 `admin_operation_logs`，并为 `profiles` 增加 `can_rate`、`shops` 增加 `view_count`、`posts` 增加 `pin_expires_at`、`rankings` 增加 `type / rule_config / calculation_note`；既有 `shop_reviews` 为 v0.6 店铺审核记录表，保持原数据不覆盖，v0.9 文字评价存放在 `shop_ratings.review`；历史 `admins` 表保留但 v0.6 起不再用于登录。
+> 范围（v0.9.0）：在 v0.8.0（用户资料 `profiles`、分类、店铺、菜品、榜单与条目、评价、店铺人气投票 `shop_votes`、审核记录 `shop_reviews`、云端收藏 `favorites`、社区 `posts / post_comments / post_likes / votes / vote_options / vote_records / reports`、私信 `conversations / conversation_participants / messages`、关注 `user_follows`、商家认领 `shop_claims`、站内通知 `notifications`）基础上，新增 v0.9.0 的用户评分 `shop_ratings`、管理员平台测评 `admin_shop_ratings`、评分审计 `shop_rating_audit`、用户账号状态 `user_admin_status`、管理操作日志 `admin_operation_logs`，并为 `profiles` 增加 `can_rate`、`last_login_at`、`shops` 增加 `view_count`、`posts` 增加 `pin_expires_at`、`rankings` 增加 `type / rule_config / calculation_note`；既有 `shop_reviews` 为 v0.6 店铺审核记录表，保持原数据不覆盖，v0.9 文字评价存放在 `shop_ratings.review`；历史 `admins` 表保留但 v0.6 起不再用于登录。
 > 生产环境 `synchronize` 固定为 `false`，表结构由 `server/sql/schema.sql` 或迁移 SQL 维护。
 
 ## 一、实体关系
@@ -36,7 +36,8 @@ shops      1 ──── N admin_shop_ratings  # 管理员平台测评（UNIQUE
 profiles   1 ──── N admin_shop_ratings  # 测评管理员 admin_id（v0.9.0）
 shops      1 ──── N shop_rating_audit   # 评分审计（用户评分 / 平台测评 / 审核操作；rating_id 可空，v0.9.0）
 profiles   1 ──── N shop_rating_audit   # 操作人 operator_id / operator_role（v0.9.0）
-profiles   1 ──── N admin_operation_logs # 管理操作日志（榜单 / 帖子 / 评分权限等，v0.9.0）
+profiles   1 ──── N admin_operation_logs # 管理操作日志（admin_id / action / target_type / target_id / reason，v0.9.0）
+profiles   1 ──── 1 user_admin_status    # 账号状态与评分权限（status active/muted/banned、rating_allowed、muted_until、reason、updated_by，v0.9.0）
 ```
 
 ## 二、表结构
@@ -171,7 +172,7 @@ profiles   1 ──── N admin_operation_logs # 管理操作日志（榜单 /
 | `id` | `SERIAL` | PK | 主键 |
 | `shop_id` | `INT` | NOT NULL, FK → `shops.id` (`ON DELETE CASCADE`) | 所属店铺 |
 | `device_id` | `VARCHAR(64)` | NOT NULL | 匿名设备标识（`^[A-Za-z0-9_-]{8,64}$`），公开接口不返回，管理端脱敏 |
-| `nickname` | `VARCHAR(20)` | NOT NULL, DEFAULT `'匿名同学'` | 昵称（≤20 字符，空白回落为「匿名同学」） |
+| `nickname` | `VARCHAR(20)` | NOT NULL, DEFAULT `''`（v0.9 起） | 昵称（≤20 字符；v0.9 修订起不再使用「匿名同学」） |
 | `rating` | `INT` | NOT NULL, `CHECK (rating >= 1 AND rating <= 5)` | 星级 1～5 |
 | `content` | `TEXT` | NOT NULL | 评价正文（纯文本，≤300 字符，去除首尾空白后非空） |
 | `status` | `VARCHAR(20)` | NOT NULL, DEFAULT `'published'`, `CHECK (status IN ('published','hidden'))` | `published` 展示中 / `hidden` 已隐藏（管理端操作） |
@@ -431,7 +432,7 @@ CREATE TABLE IF NOT EXISTS reviews (
   id         SERIAL PRIMARY KEY,
   shop_id    INT          NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
   device_id  VARCHAR(64)  NOT NULL,
-  nickname   VARCHAR(20)  NOT NULL DEFAULT '匿名同学',
+  nickname   VARCHAR(20)  NOT NULL DEFAULT '',
   rating     INT          NOT NULL CHECK (rating >= 1 AND rating <= 5),
   content    TEXT         NOT NULL,
   status     VARCHAR(20)  NOT NULL DEFAULT 'published'
@@ -747,20 +748,36 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
 | 字段 | 类型 | 约束 | 说明 |
 |---|---|---|---|
 | `id` | `SERIAL` | PK | 日志 ID |
-| `operator_id` | `UUID` | NULL, FK → `profiles(id)` SET NULL（Supabase 同时 FK → `auth.users(id)`） | 操作管理员 |
-| `operator_role` | `VARCHAR(20)` | NOT NULL, DEFAULT `'admin'` | 操作角色 |
-| `entity_type` | `VARCHAR(30)` | NOT NULL | 对象类型（`ranking / post / profile` 等） |
-| `entity_id` | `INT` | NULL | 对象 ID |
-| `action` | `VARCHAR(50)` | NOT NULL | 动作（创建 / 编辑 / 发布 / 下架 / 置顶 / 取消置顶 / 加精 / 隐藏 / 恢复 / 删除 / 限制评分权限等） |
-| `reason` | `TEXT` | NOT NULL, DEFAULT `''` | 原因 |
-| `detail` | `JSONB` | NOT NULL, DEFAULT `'{}'::jsonb` | 补充信息（如有效期、规则快照、用户 ID） |
+| `admin_id` | `UUID` | NULL, FK → `profiles(id)` SET NULL（Supabase 同时 FK → `auth.users(id)`） | 操作管理员 |
+| `action` | `VARCHAR(60)` | NOT NULL | 动作（榜单创建 / 编辑 / 发布 / 下架、帖子置顶 / 取消置顶 / 加精 / 取消加精 / 隐藏 / 恢复 / 删除、用户禁言 / 解禁 / 封禁 / 解封 / 评分权限等） |
+| `target_type` | `VARCHAR(30)` | NOT NULL | 对象类型（`ranking / post / user / shop` 等） |
+| `target_id` | `VARCHAR(64)` | NULL | 对象 ID（整型 ID 以字符串存储，支持 UUID 用户） |
+| `reason` | `TEXT` | NOT NULL, DEFAULT `''` | 原因（管理操作必填） |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 操作时间 |
 
-索引：`idx_admin_operation_logs_created (created_at DESC)`、`idx_admin_operation_logs_entity (entity_type, entity_id)`。
+索引：`idx_admin_operation_logs_created (created_at DESC)`、`idx_admin_operation_logs_target (target_type, target_id)`。迁移对已存在的旧结构会重命名为新列（`operator_id → admin_id`、`entity_type → target_type`、`entity_id → target_id`）并补齐缺失列，仅保留新列结构（`operator_role / detail` 不再保留）。
+
+### 4.1 `user_admin_status` 用户账号状态（v0.9.0 修订）
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| `user_id` | `UUID` | PK, FK → `profiles(id)` CASCADE | 用户 ID |
+| `status` | `VARCHAR(20)` | NOT NULL, DEFAULT `'active'`, `CHECK IN ('active','muted','banned')` | 账号状态；`muted` 到期后按 `active` 处理 |
+| `rating_allowed` | `BOOLEAN` | NOT NULL, DEFAULT `TRUE` | 是否允许评分（与 `profiles.can_rate` 同时生效） |
+| `muted_until` | `TIMESTAMPTZ` | NULL | 禁言到期时间（为空表示管理员手动禁言，不自动解除） |
+| `reason` | `TEXT` | NOT NULL, DEFAULT `''` | 最近一次处理原因 |
+| `updated_by` | `UUID` | NULL, FK → `profiles(id)` SET NULL | 操作管理员 |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 更新时间 |
+
+索引：`idx_user_admin_status_status (status, updated_at DESC)`。无记录时视为 `active / rating_allowed = TRUE`；所有写操作先要求原因并写入 `admin_operation_logs`。账号状态检查在服务端（发帖 / 评论 / 评分 / 投票 / 私信 / 登录）、JWT 守卫（封禁）与 RLS（`is_account_write_allowed / is_account_rating_allowed`）多层生效。
 
 ### 5. 既有表增强（v0.9.0）
 
 - `profiles.can_rate BOOLEAN NOT NULL DEFAULT TRUE`：限制严重违规账号评分权限（`false` 时评分写接口返回 403）。
+- `profiles.last_login_at TIMESTAMPTZ NULL`：最近登录时间（注册 / 登录 / 刷新会话时后端更新，用于后台用户列表展示）。
+- `reviews.nickname` 默认值改为 `''`（不再写入「匿名同学」；v0.9 起评价展示以登录账号昵称为准）。
+- 触发器 `trg_profiles_role_guard`（`enforce_profile_role_db_only`）：阻止 `anon / authenticated` 通过 PostgREST 修改 `profiles.role`，管理员角色只能由数据库配置；前端注册 / 资料更新 DTO 不含 `role / status`。
+- 账号写入函数：`is_account_write_allowed(uid)`（能否发帖 / 评论 / 投票 / 私信）与 `is_account_rating_allowed(uid)`（能否评分，需 `profiles.can_rate` 且 `user_admin_status.rating_allowed`）用于 RLS 策略。
 - `shops.view_count INT NOT NULL DEFAULT 0`：公开详情访问计数（后端 `UPDATE shops SET view_count = view_count + 1` 增量更新，用于人气榜，不覆盖店铺数据）。
 - `posts.pin_expires_at TIMESTAMPTZ NULL`：帖子置顶有效期；过期自动取消置顶。
 - `rankings.type VARCHAR(30) NOT NULL DEFAULT 'manual'`（`chk_rankings_type CHECK (type IN ('manual','high_score','popular','recent_good','editor_pick'))`）、`rule_config JSONB NOT NULL DEFAULT '{}'::jsonb`、`calculation_note TEXT NOT NULL DEFAULT ''`；索引 `idx_rankings_type_status (type, status)`；既有榜单行默认 `manual` 保留原条目与展示，新榜单默认 `high_score` 且禁止新建 `manual`。
@@ -774,10 +791,14 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
 | `shop_ratings` | `anon`：`SELECT`；`authenticated`：`SELECT / INSERT / DELETE`，列级 `UPDATE(score, review, status, hidden_reason, handled_by, handled_at, updated_at)` | `anon` 仅可读 `status='active'` 且店铺 `published`、分类 `active` 的评分；`authenticated` 可读公开 active 评分 / 自己的记录 / 管理员读全部；`INSERT` 强制 `user_id = auth.uid()`、`status='active'`、`hidden_reason=''`、`handled_by / handled_at IS NULL`、`profiles.can_rate = TRUE` 且店铺公开；`UPDATE` 仅本人且当前 `status='active'`，`WITH CHECK` 强制保持 `user_id = auth.uid()`、`status='active'` 且无处理字段（普通用户无法改状态或原因）；`DELETE` 仅本人且 `status='active'`；管理员 `is_admin()` 拥有 `ALL` 策略可隐藏 / 删除 / 恢复 |
 | `admin_shop_ratings` | `anon`：`SELECT`；`authenticated`：`SELECT / INSERT / UPDATE / DELETE` | 公开可读公开店铺的平台测评或管理员读全部；写操作仅 `is_admin()` 匹配（`admin_shop_ratings_admin_all`），普通用户即使有表级授权也无匹配策略 |
 | `shop_rating_audit` / `admin_operation_logs` | `authenticated`：`SELECT / INSERT`；`anon` 无权限 | 仅管理员 `is_admin()` 可读、可写；普通用户无法伪造审计或操作日志 |
-| `profiles` | 撤销 `UPDATE (can_rate)` | 普通用户不能通过 PostgREST 修改 `can_rate`，仅管理员接口可改 |
+| `user_admin_status` | `authenticated`：`SELECT / INSERT / UPDATE / DELETE`（仅配套管理员策略） | 本人或管理员可读；仅管理员 `is_admin()` 可写，普通用户无法自行解除禁言 / 封禁或恢复评分权限 |
+| `messages` | 删除 `messages_admin_all` 策略 | 管理员不能通过 PostgREST 读取他人私信正文（仅可作为会话参与者读取自己参与的会话）；私信内容仅会话双方可见，管理后台举报处理返回脱敏说明 |
+| `profiles` | 撤销 `UPDATE (can_rate)`、`UPDATE (role)`；触发器 `trg_profiles_role_guard` | 普通用户不能通过 PostgREST 修改评分权限与角色，管理员角色只能由数据库配置 |
+| `posts / post_comments / post_likes / votes / vote_records / messages` | 重建写入策略 | 写操作额外要求 `is_account_write_allowed(auth.uid())`，被禁言 / 封禁用户无法通过 PostgREST 发帖、评论、点赞、投票或发送私信 |
+| `shop_ratings` | 写入策略额外要求 `is_account_rating_allowed(auth.uid())` | 被禁止评分账号无法通过 PostgREST 新增 / 修改评分 |
 | `posts` | 触发器 `trg_posts_moderation_guard`（`enforce_post_moderation_fields`） | `current_user IN ('authenticated','anon') AND NOT is_admin()` 时禁止新增 / 修改 `is_pinned / is_featured / pin_expires_at / status`（普通用户无法通过 PostgREST 置顶、加精或改状态）；管理员通过 `is_admin()` 不受限制 |
 
-- 验证脚本：`server/scripts/rls-v0_9_0-test.py`（自建临时库 + 模拟 `auth` schema，43 项断言全部通过，含评分举报 RLS）；v0.8 RLS 回归 `server/scripts/rls-v0_8_0-test.py`（47 项通过）。
+- 验证脚本：`server/scripts/rls-v0_9_0-test.py`（自建临时库 + 模拟 `auth` schema，57 项断言全部通过，含评分举报 RLS、账号状态 / 禁言 / 评分权限 / 角色保护 / 管理员操作日志新结构）；v0.8 RLS 回归 `server/scripts/rls-v0_8_0-test.py`（47 项通过）。
 
 ### 6.1 评分举报（v0.9.0 扩展）
 
@@ -830,7 +851,7 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
   - 不信任任何前端传入的 `status` 参数。
 - **评价 / 投票写入限制**（Service 层 + 数据库约束）：
   - `deviceId` 必须匹配 `^[A-Za-z0-9_-]{8,64}$`，不合法返回 400；同一设备每日对同一店铺最多 1 条评价（服务层按 Asia/Shanghai 自然日校验），每天最多 1 票（唯一约束 `uq_vote_shop_device_date` 兜底，并发冲突 `23505` 转 400）。
-  - 评价 `rating` 1–5 整数、`content` 去除首尾空白后非空且 ≤300 字符、`nickname` ≤20 字符（空白则「匿名同学」）；管理端回复 ≤300 字符，空字符串清除回复并置 `replied_at = NULL`。
+  - 评价 `rating` 1–5 整数、`content` 去除首尾空白后非空且 ≤300 字符、`nickname` ≤20 字符（v0.9 修订起旧接口评价昵称按当前登录账号 `profiles.nickname` 写入，不再回落「匿名同学」）；管理端回复 ≤300 字符，空字符串清除回复并置 `replied_at = NULL`。
   - 投票日期 `vote_date` 由服务端按 Asia/Shanghai 计算写入，不信任客户端；取消投票仅删除今日记录。
 - **管理接口**（`/api/admin/**`、`/api/upload`、`/api/auth/profile`、`/api/auth/change-password`）：全局 `JwtAuthGuard` 校验 Supabase JWT + `RolesGuard` 校验 `profiles.role`，无有效 Bearer Token 返回 401；普通用户访问管理接口返回 403；管理员角色仅由数据库配置，前端隐藏按钮不替代后端校验。
 - **用户接口（v0.7.0 更新）**：`POST /api/shops`、`GET /api/shops/my-submissions`、`/api/favorites/**`、`POST /api/posts`、`PATCH /api/posts/:id`、`DELETE /api/posts/:id`、`POST /api/posts/:id/like`、`DELETE /api/posts/:id/like`、`POST /api/posts/:id/comments`、`DELETE /api/comments/:id`、`POST /api/votes`、`POST /api/votes/:id/options/:optionId`、`POST /api/reports`、店铺评价提交 `POST /api/shops/:id/reviews`、店铺人气投票 `POST/DELETE /api/shops/:id/vote` 均必须登录；提交店铺强制 `pending / source=user / submitted_by=当前用户`；帖子 / 评论编辑删除仅限本人（评论管理员亦可删除）；投票以 `(user_id, vote_id)` 唯一约束防重复；「我的帖子」`GET /api/posts/mine` 只返回当前用户数据；收藏按 `user_id=auth.uid()` 隔离；举报强制 `reporter_id=当前用户 / status=pending`。
@@ -842,7 +863,12 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
 - **设备标识脱敏与不泄露**：公开接口不返回 `deviceId`；管理端评价列表对 `deviceId` 脱敏为「首 4 位 + `****` + 末 4 位」（长度 ≤8 时仅返回 `****`）；日志与错误响应不输出原始设备标识。
 - **不返回敏感字段**：所有查询排除密码哈希与密钥；用户对象统一序列化为 `{ id, nickname, avatarUrl, role, email, createdAt, updatedAt }`（仅本人接口返回 `email`）；公开接口不返回 `submittedBy / reviewedBy / reviewHistory` 等内部字段；错误响应不返回堆栈、`SUPABASE_ANON_KEY`、`SUPABASE_JWT_SECRET`、数据库连接信息。
 - **私信 / 关注 / 认领（v0.8.0）**：普通用户仅可访问自己参与的会话与消息、自己的关注关系 / 认领申请 / 通知；`sender_id / follower_id / applicant_id` 由后端按 `auth.uid()` / 登录用户生成；私信仅文本且不可向自己发送；禁止关注自己；一店仅一个 `approved` 认领；商家仅可维护已认领店铺基础字段且不能访问管理接口；管理员仅可在举报处理中查看被举报私信；违规私信经 `POST /api/reports (targetType=message)` 流程处理；公开个人主页与关注 / 粉丝列表允许游客查看。
-- **评分 / 测评 / 榜单 / 帖子管理（v0.9.0）**：公开评分 / 评价 / 平台测评只返回 `published` 且分类 `active` 店铺且 `shop_ratings.status = 'active'` 的记录，平均分 / 人数 / 星级分布实时计算；评分写接口必须登录且仅能操作本人记录，前端只能提交 `score / review`（`rating / ranking / author_name` 被 DTO 白名单拒绝）；`shop_ratings (shop_id, user_id)` 唯一，`admin_shop_ratings (shop_id, admin_id)` 唯一且与用户评分分开存储；管理员不能修改用户评分分值，隐藏 / 删除 / 恢复必须填写原因并写入 `shop_rating_audit`，处理结果发送站内通知；`profiles.can_rate = false` 的用户评分写接口返回 403；公开榜单只返回 `published` 榜单与 `published` 店铺，自动榜单由后端按 `rule_config` 实时计算 `rank / score`，禁止手动指定第一名，平台测评计入高分榜时公开 `calculation_note`；帖子置顶支持有效期并自动过期，隐藏 / 删除自动取消置顶，操作写入 `admin_operation_logs`。
+- **评分 / 测评 / 榜单 / 帖子管理 / 用户管理（v0.9.0，含修订版）**：
+  - 关闭匿名展示：帖子 / 评论 / 评分 / 评价统一显示 `profiles.nickname`（未设置显示「未设置昵称」），不返回或展示「匿名用户 / 匿名同学」；前端 `author_name / author_id` 被忽略 / 拒绝；未设置昵称不能发布并提示完善资料；不公开手机号、邮箱、密码与登录凭证。
+  - 公开评分 / 评价 / 平台测评只返回 `published` 且分类 `active` 店铺且 `shop_ratings.status = 'active'` 的记录，平均分 / 人数 / 星级分布实时计算；无有效评分时 `averageScore / averageRating / user_rating = null`、人数为 0，不得以 `0.0` / 默认分 / 模拟分或平台测评代替，前端显示「暂无评分」；无有效评分店铺不进入高分榜。
+  - 评分写接口必须登录且仅能操作本人记录，前端只能提交 `score / review`（`rating / ranking / author_name` 被 DTO 白名单拒绝）；`shop_ratings (shop_id, user_id)` 唯一，`admin_shop_ratings (shop_id, admin_id)` 唯一且与用户评分分开存储；管理员不能修改用户评分分值，隐藏 / 删除 / 恢复必须填写原因并写入 `shop_rating_audit`，管理后台删除二次确认，处理结果发送站内通知。
+  - 账号状态：`user_admin_status` + `profiles.can_rate` 限制评分权限；禁言 / 封禁用户不能发帖、评论、评分、投票、发私信，封禁用户不能登录；管理操作必须填写原因并记录管理员、时间、类型与处理说明；历史内容默认保留；普通用户访问管理接口 403、未登录 401；管理员不能改用户密码、不能查看私信正文、不能导出用户敏感数据。
+  - 榜单：公开榜单只返回 `published` 榜单与 `published` 店铺，自动榜单由后端按 `rule_config` 实时计算 `rank / score`，评分人数不足或无有效评分的店铺不进入高分榜，禁止手动指定第一名，平台测评计入高分榜时公开 `calculation_note`；帖子置顶支持有效期并自动过期，隐藏 / 删除自动取消置顶，操作写入 `admin_operation_logs`（新列 `admin_id / action / target_type / target_id / reason / created_at`）。
 - **统一响应**：`{ code, message, data }`；成功 `code=0`，失败 `code` 为 HTTP 状态码（400 参数错误 / 401 未登录 / 403 权限不足 / 404 资源不存在 / 409 重复数据 / 500 服务器错误）。
 - **上传约束**：`image_url` / `cover_image` 仅存上传接口返回的 URL；文件落盘在 `server/uploads/`，经 `/uploads/` 静态访问。
 - **备份**：本地部署用 `pg_dump` 每日备份 + `server/uploads/` 归档；Supabase 免费版不提供可靠自动备份，需定期在管理后台「数据」页导出 JSON，并可用 `pg_dump` 手动备份；`/api/admin/data/import` 恢复（按 `id` 更新、无 `id` 新增，重复 `name` 覆盖开关）。
