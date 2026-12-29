@@ -87,6 +87,12 @@ export class NotificationsController {
     req.on('end', cleanup);
   }
 
+  @Get(':id')
+  @ApiOperation({ summary: '查看自己的单条通知 / 站内短信详情（需登录，仅本人可查看）' })
+  detail(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.notificationsService.getDetail(user.id, id);
+  }
+
   @Patch('read-all')
   @ApiOperation({ summary: '将我的全部通知标记为已读（需登录）' })
   markAllRead(@CurrentUser() user: AuthUser) {

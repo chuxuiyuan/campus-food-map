@@ -18,7 +18,7 @@
             <div>
               <span class="eyebrow">PUBLISH</span>
               <h2>发布社区公告</h2>
-              <p>公告会发送给未关闭公告通知的用户，同一公告对同一用户只生成一条通知。</p>
+              <p>公告会作为站内短信发送给全部普通用户（站内短信不可关闭），同一公告对同一用户只生成一条通知。</p>
             </div>
           </div>
           <div class="publish-form">
@@ -43,7 +43,7 @@
               />
             </label>
             <div class="publish-form__foot">
-              <span class="hint">发布后将立即写入站内通知并推送给在线用户。</span>
+              <span class="hint">发布后将自动生成站内短信并实时推送给在线用户。</span>
               <CfButton
                 label="发布公告"
                 icon="bell"
@@ -91,8 +91,8 @@
         <div class="panel-head">
           <div>
             <span class="eyebrow">DELIVERY LOG</span>
-            <h2>通知发送记录</h2>
-            <p>可查看通知类型、接收用户昵称、标题、内容、已读状态与发送时间。</p>
+            <h2>通知与站内短信发送记录</h2>
+            <p>可查看通知类型、接收用户昵称、标题、已读状态与发送时间；管理员操作记录单独保存在操作日志中。</p>
           </div>
         </div>
 
@@ -179,8 +179,11 @@ const typeOptions = [
   { value: 'like', label: '点赞' },
   { value: 'reply', label: '回复' },
   { value: 'follow', label: '关注' },
+  { value: 'shop_review', label: '店铺上传' },
   { value: 'merchant_claim', label: '商家认领' },
-  { value: 'rating_review', label: '评价审核' },
+  { value: 'report_result', label: '举报处理' },
+  { value: 'rating_review', label: '评价处理' },
+  { value: 'rating_appeal', label: '评价申诉' },
   { value: 'account_penalty', label: '账号处罚' },
   { value: 'announcement', label: '社区公告' }
 ]
@@ -191,7 +194,7 @@ const typeLabels = typeOptions.reduce((acc, item) => {
 }, {})
 typeLabels.follow_post = '关注'
 typeLabels.shop_claim = '商家认领'
-typeLabels.rating_moderation = '评价审核'
+typeLabels.rating_moderation = '评价处理'
 
 const form = reactive({ title: '', content: '' })
 const publishing = ref(false)

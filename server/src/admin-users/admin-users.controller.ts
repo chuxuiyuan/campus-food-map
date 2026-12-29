@@ -1,10 +1,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -13,6 +15,9 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { AdminUsersService } from './admin-users.service';
 import {
   AdminUsersQueryDto,
+  BatchDeleteUsersDto,
+  DeleteUserDto,
+  TestAccountDto,
   UserMuteDto,
   UserRatingPermissionDto,
   UserReasonDto,
@@ -33,6 +38,50 @@ export class AdminUsersController {
   })
   list(@Query() query: AdminUsersQueryDto) {
     return this.adminUsersService.list(query);
+  }
+
+  @Get('deletion-logs')
+  @ApiOperation({ summary: '测试账号删除记录（需管理员，仅返回审计信息，不返回备份快照）' })
+  deletionLogs(@Query() query: UserRelationListQueryDto) {
+    return this.adminUsersService.listDeletionLogs(query);
+  }
+
+  @Post('batch-delete')
+  @ApiOperation({
+    summary: '批量删除测试账号（需管理员，仅限明确标记且无正式内容的测试账号，删除前自动备份）',
+  })
+  batchDelete(@Body() dto: BatchDeleteUsersDto, @CurrentUser() admin: AuthUser) {
+    return this.adminUsersService.batchDeleteTestAccounts(admin.id, admin.role, dto);
+  }
+
+  @Get(':id/delete-impact')
+  @ApiOperation({
+    summary: '测试账号物理删除影响范围（需管理员，返回账号资料与各类数据数量，不含手机号 / 邮箱）',
+  })
+  deleteImpact(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminUsersService.getDeleteImpact(id);
+  }
+
+  @Patch(':id/test-account')
+  @ApiOperation({ summary: '标记 / 取消标记测试账号（需管理员，仅明确标记的测试账号允许物理删除）' })
+  markTestAccount(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: TestAccountDto,
+    @CurrentUser() admin: AuthUser,
+  ) {
+    return this.adminUsersService.markTestAccount(id, dto.isTestAccount, dto.reason, admin.id);
+  }
+
+  @Delete(':id')
+  @ApiOperation({
+    summary: '删除测试账号（需管理员，仅限明确标记且无正式内容的测试账号，必须填写原因并二次确认）',
+  })
+  deleteTestAccount(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: DeleteUserDto,
+    @CurrentUser() admin: AuthUser,
+  ) {
+    return this.adminUsersService.deleteTestAccount(admin.id, admin.role, id, dto);
   }
 
   @Get(':id')

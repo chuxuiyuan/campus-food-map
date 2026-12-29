@@ -24,13 +24,9 @@
           <cf-icon :name="tab.icon" :size="15" />
           <text>{{ tab.label }}</text>
           <text
-            v-if="tab.key === 'notifications' && notificationUnreadCount > 0"
+            v-if="tabUnread(tab.key) > 0"
             class="msg-tab__badge cf-num"
-          >{{ notificationUnreadCount > 99 ? '99+' : notificationUnreadCount }}</text>
-          <text
-            v-else-if="tab.key === 'chats' && messageUnreadCount > 0"
-            class="msg-tab__badge cf-num"
-          >{{ messageUnreadCount > 99 ? '99+' : messageUnreadCount }}</text>
+          >{{ tabUnread(tab.key) > 99 ? '99+' : tabUnread(tab.key) }}</text>
         </view>
       </view>
     </view>
@@ -45,7 +41,6 @@
       <!-- 游客 -->
       <view v-if="!loggedIn" class="ce-card msg-state">
         <text class="msg-state__title">登录后查看消息</text>
-        <text class="msg-state__desc">查看通知、互动提醒与私信</text>
         <view class="msg-state__action">
           <view class="ce-btn ce-btn--primary ce-btn--sm" @click="goLogin">
             <text>去登录</text>
@@ -88,7 +83,7 @@
                 </view>
                 <view class="conversation-item__bottom">
                   <text class="conversation-item__last">
-                    {{ item.lastMessage?.content || '还没有消息，打个招呼吧' }}
+                    {{ item.lastMessage?.content || '暂无消息' }}
                   </text>
                   <text v-if="item.unreadCount > 0" class="conversation-item__unread cf-num">
                     {{ item.unreadCount > 99 ? '99+' : item.unreadCount }}
@@ -99,13 +94,13 @@
           </view>
         </template>
 
-        <!-- 通知 / 互动提醒 -->
+        <!-- 全部 / 互动 / 站内短信 -->
         <template v-else>
           <view class="notif-toolbar">
             <view class="notif-toolbar__left">
-              <text class="cf-num">{{ total }} 条{{ activeTab === 'interactions' ? '互动提醒' : '通知' }}</text>
-              <text v-if="notificationUnreadCount > 0" class="notif-toolbar__unread cf-num">
-                {{ notificationUnreadCount }} 条未读
+              <text class="cf-num">{{ total }} 条{{ tabLabel(activeTab) }}</text>
+              <text v-if="tabUnread(activeTab) > 0" class="notif-toolbar__unread cf-num">
+                {{ tabUnread(activeTab) > 99 ? '99+' : tabUnread(activeTab) }} 条未读
               </text>
             </view>
             <view class="notif-toolbar__actions">
@@ -154,16 +149,15 @@
                 </view>
               </view>
             </view>
+            <text class="settings-panel__note">站内短信与账号处罚等必要消息不可关闭。</text>
           </view>
 
           <view v-if="loadingNotifs && !notifications.length" class="msg-state-plain">
-            <text>正在加载通知…</text>
+            <text>正在加载消息…</text>
           </view>
 
           <view v-else-if="!notifications.length" class="ce-card msg-state">
-            <text class="msg-state__title">
-              {{ activeTab === 'interactions' ? '暂时没有互动提醒' : '还没有站内通知' }}
-            </text>
+            <text class="msg-state__title">{{ emptyText }}</text>
           </view>
 
           <view v-else class="notif-list">
@@ -171,7 +165,7 @@
               v-for="item in notifications"
               :key="item.id"
               class="ce-card notif-card"
-              :class="{ 'is-read': item.isRead }"
+              :class="{ 'is-read': item.isRead, 'is-system': isSystemMessage(item) }"
               @click="onOpenNotification(item)"
             >
               <view class="notif-card__rail">
@@ -181,16 +175,47 @@
               <view class="notif-card__main">
                 <view class="notif-card__top">
                   <view class="notif-card__meta">
-                    <text class="notif-card__kind">{{ typeLabel(item.type) }}</text>
+                    <text class="notif-card__kind">{{ kindLabel(item) }}</text>
+                    <text
+                      v-if="isSystemMessage(item) && (item.result || item.status)"
+                      class="sms-status"
+                      :class="statusClass(item.status)"
+                    >{{ item.result || statusLabel(item.status) }}</text>
                     <text class="notif-card__time cf-num">{{ formatTime(item.createdAt) }}</text>
                   </view>
                   <cf-icon name="chevronRight" :size="15" color="var(--cf-ink-4)" />
                 </view>
                 <text class="notif-card__title">{{ item.title }}</text>
                 <text class="notif-card__content">{{ item.content }}</text>
-                <view v-if="!item.isRead" class="notif-card__new">
-                  <cf-icon name="bell" :size="12" />
-                  <text>未读</text>
+
+                <view v-if="isSystemMessage(item)" class="sms-meta">
+                  <view v-if="item.relatedLabel" class="sms-meta__row">
+                    <text class="sms-meta__label">关联对象</text>
+                    <text class="sms-meta__value">{{ item.relatedLabel }}</text>
+                  </view>
+                  <view v-if="item.reason" class="sms-meta__row">
+                    <text class="sms-meta__label">原因</text>
+                    <text class="sms-meta__value">{{ item.reason }}</text>
+                  </view>
+                </view>
+
+                <view class="notif-card__footer">
+                  <view v-if="!item.isRead" class="notif-card__new">
+                    <cf-icon name="bell" :size="12" />
+                    <text>未读</text>
+                  </view>
+                  <view v-else class="notif-card__read">
+                    <cf-icon name="check" :size="12" />
+                    <text>已读</text>
+                  </view>
+                  <view class="notif-card__actions">
+                    <text
+                      v-if="!item.isRead"
+                      class="notif-card__mark"
+                      @click.stop="onMarkRead(item)"
+                    >标为已读</text>
+                    <text v-if="isSystemMessage(item)" class="notif-card__detail">查看详情</text>
+                  </view>
                 </view>
               </view>
             </view>
@@ -231,19 +256,22 @@ import {
 import { hasSession } from '../../utils/session.js'
 import { resolveImageUrl } from '../../utils/storage.js'
 import {
+  interactionUnreadCount,
   messageUnreadCount,
   notificationUnreadCount,
   onRealtimeEvent,
   realtimeConnected,
   realtimeOffline,
   refreshUnread,
-  startRealtime
+  startRealtime,
+  systemUnreadCount
 } from '../../utils/realtime.js'
 
 const tabs = [
-  { key: 'chats', label: '私信', icon: 'chat' },
-  { key: 'notifications', label: '通知', icon: 'bell' },
-  { key: 'interactions', label: '互动提醒', icon: 'heart' }
+  { key: 'all', label: '全部', icon: 'bell' },
+  { key: 'interactions', label: '互动', icon: 'heart' },
+  { key: 'system', label: '站内短信', icon: 'clipboard' },
+  { key: 'chats', label: '私信', icon: 'chat' }
 ]
 
 const settingRows = [
@@ -251,10 +279,10 @@ const settingRows = [
   { key: 'likeEnabled', label: '点赞通知', desc: '有人赞了我的帖子时提醒' },
   { key: 'replyEnabled', label: '回复通知', desc: '有人回复我的评论时提醒' },
   { key: 'followEnabled', label: '关注通知', desc: '新关注者与关注对象新帖提醒' },
-  { key: 'merchantClaimEnabled', label: '商家认领通知', desc: '认领审核通过、驳回或解除时提醒' },
-  { key: 'announcementEnabled', label: '社区公告通知', desc: '管理员发布社区公告时提醒' },
-  { key: 'ratingReviewEnabled', label: '评价审核通知', desc: '系统通知，不可关闭', locked: true },
-  { key: 'accountPenaltyEnabled', label: '账号处罚通知', desc: '系统通知，不可关闭', locked: true }
+  { key: 'merchantClaimEnabled', label: '商家认领短信', desc: '站内短信，不可关闭', locked: true },
+  { key: 'announcementEnabled', label: '社区公告短信', desc: '站内短信，不可关闭', locked: true },
+  { key: 'ratingReviewEnabled', label: '评价处理短信', desc: '站内短信，不可关闭', locked: true },
+  { key: 'accountPenaltyEnabled', label: '账号处罚短信', desc: '必要消息，不可关闭', locked: true }
 ]
 
 const TYPE_LABELS = {
@@ -265,13 +293,30 @@ const TYPE_LABELS = {
   follow_post: '关注',
   merchant_claim: '商家认领',
   shop_claim: '商家认领',
-  rating_review: '评价审核',
-  rating_moderation: '评价审核',
+  shop_review: '店铺上传',
+  report_result: '举报处理',
+  rating_review: '评价处理',
+  rating_moderation: '评价处理',
+  rating_appeal: '评价申诉',
   account_penalty: '账号处罚',
   announcement: '社区公告'
 }
 
-const activeTab = ref('chats')
+const STATUS_LABELS = {
+  approved: '已通过',
+  rejected: '已驳回',
+  resolved: '已处理',
+  revoked: '已解除',
+  hidden: '已隐藏',
+  deleted: '已删除',
+  restored: '已恢复',
+  muted: '已禁言',
+  banned: '已封禁',
+  rating_restricted: '评分受限',
+  published: '已发布'
+}
+
+const activeTab = ref('all')
 const loggedIn = ref(false)
 const networkError = ref(false)
 const conversations = ref([])
@@ -288,12 +333,19 @@ const updatingSetting = ref('')
 let unsubscribers = []
 
 const hasMore = computed(() => notifications.value.length < total.value)
+const emptyText = computed(() => {
+  if (activeTab.value === 'interactions') return '暂时没有互动消息'
+  if (activeTab.value === 'system') return '还没有站内短信'
+  return '还没有消息'
+})
 
 onLoad((options) => {
   if (options && options.tab) {
     const raw = String(options.tab)
-    if (raw === 'notifications' || raw === 'notification') activeTab.value = 'notifications'
-    else if (raw === 'interactions' || raw === 'interaction') activeTab.value = 'interactions'
+    if (raw === 'interactions' || raw === 'interaction') activeTab.value = 'interactions'
+    else if (raw === 'system' || raw === 'sms' || raw === 'notifications' || raw === 'notification') activeTab.value = 'system'
+    else if (raw === 'chats' || raw === 'messages' || raw === 'chat') activeTab.value = 'chats'
+    else activeTab.value = 'all'
   }
   unsubscribers = [
     onRealtimeEvent('notification', () => {
@@ -353,6 +405,19 @@ onPullDownRefresh(async () => {
   uni.stopPullDownRefresh()
 })
 
+function tabUnread(key) {
+  if (key === 'all') return notificationUnreadCount.value
+  if (key === 'interactions') return interactionUnreadCount.value
+  if (key === 'system') return systemUnreadCount.value
+  if (key === 'chats') return messageUnreadCount.value
+  return 0
+}
+
+function tabLabel(key) {
+  const found = tabs.find((item) => item.key === key)
+  return found ? found.label : '消息'
+}
+
 function reloadActive() {
   if (activeTab.value === 'chats') return loadConversations()
   return loadNotifications(true)
@@ -390,6 +455,7 @@ async function loadNotifications(reset = true) {
   try {
     const params = { page: targetPage, pageSize }
     if (activeTab.value === 'interactions') params.group = 'interaction'
+    else if (activeTab.value === 'system') params.group = 'system'
     const data = await fetchNotifications(params)
     const chunk = Array.isArray(data?.list) ? data.list : []
     notifications.value = reset ? chunk : notifications.value.concat(chunk)
@@ -400,7 +466,7 @@ async function loadNotifications(reset = true) {
   } catch (error) {
     networkError.value = Boolean(error && (error.network || !error.statusCode))
     if (!notifications.value.length) {
-      uni.showToast({ title: (error && error.message) || '通知加载失败', icon: 'none' })
+      uni.showToast({ title: (error && error.message) || '消息加载失败', icon: 'none' })
     }
   } finally {
     loadingNotifs.value = false
@@ -417,7 +483,7 @@ async function loadSettings() {
   try {
     settings.value = (await fetchNotificationSettings()) || {}
   } catch (error) {
-    // 设置加载失败不影响通知列表
+    // 设置加载失败不影响消息列表
   }
 }
 
@@ -428,7 +494,7 @@ function toggleSettings() {
 
 async function onToggleSetting(item) {
   if (item.locked) {
-    uni.showToast({ title: '系统通知不可关闭', icon: 'none' })
+    uni.showToast({ title: '站内短信与账号处罚等必要消息不可关闭', icon: 'none' })
     return
   }
   if (updatingSetting.value) return
@@ -456,6 +522,17 @@ async function onMarkAllRead() {
   }
 }
 
+async function onMarkRead(item) {
+  if (!item || item.isRead) return
+  try {
+    await markNotificationRead(item.id)
+    item.isRead = true
+    await refreshUnread()
+  } catch (error) {
+    uni.showToast({ title: (error && error.message) || '标记失败', icon: 'none' })
+  }
+}
+
 async function onOpenNotification(item) {
   if (!item.isRead) {
     try {
@@ -463,8 +540,12 @@ async function onOpenNotification(item) {
       item.isRead = true
       refreshUnread()
     } catch (error) {
-      // 已读标记失败不阻塞跳转
+      // 已读标记失败不阻塞打开详情
     }
+  }
+  if (isSystemMessage(item)) {
+    uni.navigateTo({ url: `/pages/messages/system-detail?id=${encodeURIComponent(String(item.id))}` })
+    return
   }
   navigateForNotification(item)
 }
@@ -472,22 +553,16 @@ async function onOpenNotification(item) {
 function navigateForNotification(item) {
   const extra = item.extra || {}
   if (item.relatedType === 'post' && item.relatedId) {
-    uni.navigateTo({
-      url: `/pages/community/detail?id=${encodeURIComponent(String(item.relatedId))}`
-    })
+    uni.navigateTo({ url: `/pages/community/detail?id=${encodeURIComponent(String(item.relatedId))}` })
     return
   }
   if (item.relatedType === 'shop' && item.relatedId) {
-    uni.navigateTo({
-      url: `/pages/detail/detail?id=${encodeURIComponent(String(item.relatedId))}`
-    })
+    uni.navigateTo({ url: `/pages/detail/detail?id=${encodeURIComponent(String(item.relatedId))}` })
     return
   }
   if (item.relatedType === 'shop_rating') {
     const ratingId = item.relatedId || extra.ratingId || ''
-    uni.navigateTo({
-      url: `/pages/my-ratings/index?id=${encodeURIComponent(String(ratingId))}`
-    })
+    uni.navigateTo({ url: `/pages/my-ratings/index?id=${encodeURIComponent(String(ratingId))}` })
     return
   }
   if (item.relatedType === 'shop_claim') {
@@ -500,24 +575,31 @@ function navigateForNotification(item) {
   }
   if (item.relatedType === 'user') {
     const userId = item.relatedUuid || extra.userId || ''
-    if (userId) {
-      uni.navigateTo({ url: `/pages/user/profile?id=${encodeURIComponent(String(userId))}` })
-    }
+    if (userId) uni.navigateTo({ url: `/pages/user/profile?id=${encodeURIComponent(String(userId))}` })
     return
   }
   if (item.relatedType === 'announcement') {
-    uni.showModal({
-      title: item.title || '社区公告',
-      content: item.content || '',
-      showCancel: false,
-      confirmText: '知道了',
-      confirmColor: '#B5462C'
-    })
+    uni.navigateTo({ url: `/pages/messages/system-detail?id=${encodeURIComponent(String(item.id))}` })
   }
 }
 
-function typeLabel(type) {
-  return TYPE_LABELS[type] || '通知'
+function isSystemMessage(item) {
+  if (item.category) return item.category === 'system'
+  return ['shop_review', 'merchant_claim', 'shop_claim', 'report_result', 'rating_review', 'rating_moderation', 'rating_appeal', 'account_penalty', 'announcement'].includes(item.type)
+}
+
+function kindLabel(item) {
+  return item.itemTypeLabel || TYPE_LABELS[item.type] || '通知'
+}
+
+function statusLabel(status) {
+  return STATUS_LABELS[status] || status || ''
+}
+
+function statusClass(status) {
+  if (['approved', 'resolved', 'restored', 'published'].includes(status)) return 'is-olive'
+  if (['rejected', 'hidden', 'deleted', 'banned', 'muted', 'rating_restricted'].includes(status)) return 'is-danger'
+  return ''
 }
 
 function initialOf(name) {
@@ -566,20 +648,12 @@ function goLogin() {
 
   &__title {
     display: block;
-    margin-top: 8px;
+    margin-top: 4px;
     font-family: $cf-font-serif;
     font-size: 24px;
     font-weight: 600;
     line-height: 1.32;
     color: var(--cf-ink);
-  }
-
-  &__desc {
-    display: block;
-    margin-top: 6px;
-    font-size: 13px;
-    line-height: 1.7;
-    color: var(--cf-ink-3);
   }
 
   &__sync {
@@ -623,6 +697,7 @@ function goLogin() {
 .msg-tab {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 6px;
   height: 34px;
   padding: 0 14px;
@@ -630,11 +705,12 @@ function goLogin() {
   font-size: 13px;
   color: var(--cf-ink-2);
   white-space: nowrap;
+  word-break: keep-all;
   transition: background-color 0.24s ease, color 0.24s ease;
 
   &.is-active {
     background: $cf-surface;
-    color: var(--cf-clay);
+    color: $cf-clay;
     box-shadow: 0 6px 16px -12px rgba(72, 46, 24, 0.42);
     font-weight: 600;
   }
@@ -696,14 +772,6 @@ function goLogin() {
     font-size: 17px;
     font-weight: 600;
     color: var(--cf-ink);
-  }
-
-  &__desc {
-    margin-top: 8px;
-    max-width: 30em;
-    font-size: 13px;
-    line-height: 1.7;
-    color: var(--cf-ink-3);
   }
 
   &__action {
@@ -850,14 +918,6 @@ function goLogin() {
     color: var(--cf-ink);
   }
 
-  &__desc {
-    display: block;
-    margin-top: 4px;
-    font-size: 12px;
-    line-height: 1.6;
-    color: var(--cf-ink-3);
-  }
-
   &__close {
     display: flex;
     align-items: center;
@@ -865,6 +925,15 @@ function goLogin() {
     width: 28px;
     height: 28px;
     border-radius: 50%;
+  }
+
+  &__note {
+    display: block;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid $cf-hairline;
+    font-size: 12px;
+    color: var(--cf-ink-3);
   }
 }
 
@@ -1005,6 +1074,7 @@ function goLogin() {
   &__meta {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
@@ -1042,13 +1112,94 @@ function goLogin() {
     color: var(--cf-ink-2);
   }
 
-  &__new {
+  &__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  &__new,
+  &__read {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    margin-top: 8px;
     font-size: 11px;
     color: $cf-clay;
+  }
+
+  &__read {
+    color: var(--cf-ink-3);
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__mark,
+  &__detail {
+    font-size: 12px;
+    color: $cf-clay;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  &__detail {
+    color: var(--cf-ink-2);
+  }
+}
+
+.sms-status {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: $cf-radius-pill;
+  background: $cf-paper-deep;
+  color: var(--cf-ink-2);
+  font-size: 11px;
+
+  &.is-olive {
+    background: $cf-olive-tint;
+    color: $cf-olive;
+  }
+
+  &.is-danger {
+    background: $cf-danger-tint;
+    color: $cf-danger;
+  }
+}
+
+.sms-meta {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: $cf-radius-inner-sm;
+  background: $cf-paper;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+  &__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  &__label {
+    flex-shrink: 0;
+    color: var(--cf-ink-3);
+  }
+
+  &__value {
+    flex: 1;
+    min-width: 0;
+    color: var(--cf-ink-2);
+    word-break: break-word;
   }
 }
 

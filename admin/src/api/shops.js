@@ -25,9 +25,10 @@ export function updateShopStatus(id, status) {
   return request.patch(`/admin/shops/${id}/status`, { status })
 }
 
-/** 审核通过：pending / rejected → published */
-export function approveShop(id) {
-  return request.patch(`/admin/shops/${id}/approve`)
+/** 审核通过：pending / rejected → published；reviewNote 选填，会随站内短信通知提交用户 */
+export function approveShop(id, reviewNote = '') {
+  const data = reviewNote ? { reviewNote } : {}
+  return request.patch(`/admin/shops/${id}/approve`, data)
 }
 
 /** 审核驳回：reviewNote 必填 */

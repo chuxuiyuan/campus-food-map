@@ -20,33 +20,48 @@ export interface CreateNotificationInput {
   eventKey?: string | null;
 }
 
+/** 仅互动消息允许用户关闭；站内短信与账号处罚等必要消息始终送达 */
 const SETTING_COLUMN_BY_TYPE: Record<string, string> = {
   comment: 'comment_enabled',
   like: 'like_enabled',
   reply: 'reply_enabled',
   follow: 'follow_enabled',
   follow_post: 'follow_enabled',
-  merchant_claim: 'merchant_claim_enabled',
-  shop_claim: 'merchant_claim_enabled',
-  announcement: 'announcement_enabled',
 };
 
-const INTERACTION_TYPES = [
-  'comment',
-  'like',
-  'reply',
-  'follow',
-  'follow_post',
-  'merchant_claim',
-  'shop_claim',
-];
+const INTERACTION_TYPES = ['comment', 'like', 'reply', 'follow', 'follow_post'];
 
 const SYSTEM_TYPES = [
+  'shop_review',
+  'merchant_claim',
+  'shop_claim',
+  'report_result',
   'rating_review',
   'rating_moderation',
+  'rating_appeal',
   'account_penalty',
   'announcement',
 ];
+
+const SYSTEM_TYPE_LABELS: Record<string, string> = {
+  shop_review: '店铺上传',
+  merchant_claim: '商家认领',
+  shop_claim: '商家认领',
+  report_result: '举报处理',
+  rating_review: '评价处理',
+  rating_moderation: '评价处理',
+  rating_appeal: '评价申诉',
+  account_penalty: '账号处罚',
+  announcement: '社区公告',
+};
+
+const INTERACTION_TYPE_LABELS: Record<string, string> = {
+  comment: '评论',
+  like: '点赞',
+  reply: '回复',
+  follow: '关注',
+  follow_post: '关注',
+};
 
 @Injectable()
 export class NotificationsService {
@@ -104,26 +119,49 @@ export class NotificationsService {
     };
   }
 
-  /** 未读数量：通知未读 + 私信未读；均以服务端数据库计算结果为准 */
+  /** 未读数量：通知未读（含互动 / 站内短信）+ 私信未读；均以服务端数据库计算结果为准 */
   async unreadCount(userId: string) {
     const rows = await this.dataSource.query(
       `SELECT
          (SELECT COUNT(*)::int FROM notifications
            WHERE user_id = $1 AND is_read = FALSE) AS "notificationUnreadCount",
+         (SELECT COUNT(*)::int FROM notifications
+           WHERE user_id = $1 AND is_read = FALSE AND type = ANY($2::text[])) AS "interactionUnreadCount",
+         (SELECT COUNT(*)::int FROM notifications
+           WHERE user_id = $1 AND is_read = FALSE AND type = ANY($3::text[])) AS "systemUnreadCount",
          (SELECT COUNT(*)::int FROM messages m
            JOIN conversation_participants cp
              ON cp.conversation_id = m.conversation_id AND cp.user_id = $1
            WHERE m.sender_id <> $1 AND m.is_read = FALSE) AS "messageUnreadCount"`,
-      [userId],
+      [userId, INTERACTION_TYPES, SYSTEM_TYPES],
     );
     const notificationUnreadCount = Number(rows[0]?.notificationUnreadCount || 0);
     const messageUnreadCount = Number(rows[0]?.messageUnreadCount || 0);
+    const interactionUnreadCount = Number(rows[0]?.interactionUnreadCount || 0);
+    const systemUnreadCount = Number(rows[0]?.systemUnreadCount || 0);
     return {
       unreadCount: notificationUnreadCount,
       notificationUnreadCount,
+      interactionUnreadCount,
+      systemUnreadCount,
       messageUnreadCount,
       totalUnreadCount: notificationUnreadCount + messageUnreadCount,
     };
+  }
+
+  /** 单条通知详情：只能查看自己的通知 */
+  async getDetail(userId: string, id: number) {
+    const rows = await this.dataSource.query(
+      `SELECT id, user_id AS "userId", type, title, content,
+              related_type AS "relatedType", related_id AS "relatedId",
+              related_uuid AS "relatedUuid", extra,
+              is_read AS "isRead", read_at AS "readAt", created_at AS "createdAt"
+       FROM notifications
+       WHERE id = $1 AND user_id = $2 LIMIT 1`,
+      [id, userId],
+    );
+    if (!rows.length) throw new NotFoundException('通知不存在');
+    return this.serializeNotification(rows[0]);
   }
 
   async markRead(userId: string, id: number) {
@@ -176,8 +214,8 @@ export class NotificationsService {
       likeEnabled: row.likeEnabled !== false,
       replyEnabled: row.replyEnabled !== false,
       followEnabled: row.followEnabled !== false,
-      merchantClaimEnabled: row.merchantClaimEnabled !== false,
-      announcementEnabled: row.announcementEnabled !== false,
+      merchantClaimEnabled: true,
+      announcementEnabled: true,
       ratingReviewEnabled: true,
       accountPenaltyEnabled: true,
       systemEnabled: true,
@@ -186,16 +224,19 @@ export class NotificationsService {
   }
 
   async updateSettings(userId: string, dto: UpdateNotificationSettingsDto) {
-    if (dto.ratingReviewEnabled === false || dto.accountPenaltyEnabled === false) {
-      throw new BadRequestException('系统通知不可关闭（评价审核与账号处罚通知始终开启）');
+    if (
+      dto.merchantClaimEnabled === false ||
+      dto.announcementEnabled === false ||
+      dto.ratingReviewEnabled === false ||
+      dto.accountPenaltyEnabled === false
+    ) {
+      throw new BadRequestException('站内短信与账号处罚等必要消息不可关闭');
     }
     const columnMap: Record<string, string> = {
       commentEnabled: 'comment_enabled',
       likeEnabled: 'like_enabled',
       replyEnabled: 'reply_enabled',
       followEnabled: 'follow_enabled',
-      merchantClaimEnabled: 'merchant_claim_enabled',
-      announcementEnabled: 'announcement_enabled',
     };
     const assignments: string[] = [];
     const params: any[] = [userId];
@@ -284,11 +325,7 @@ export class NotificationsService {
       const recipients = await manager.query(
         `SELECT p.id FROM profiles p
          WHERE p.id <> $1
-           AND COALESCE(p.role, 'user') NOT IN ('admin', 'super_admin')
-           AND NOT EXISTS (
-             SELECT 1 FROM notification_settings s
-             WHERE s.user_id = p.id AND s.announcement_enabled = FALSE
-           )`,
+           AND COALESCE(p.role, 'user') NOT IN ('admin', 'super_admin')`,
         [adminId],
       );
       const title = `社区公告：${dto.title.trim()}`.slice(0, 120);
@@ -303,7 +340,16 @@ export class NotificationsService {
             content,
             relatedType: 'announcement',
             relatedId: announcementId,
-            extra: { announcementId },
+            extra: {
+              announcementId,
+              itemType: 'announcement',
+              status: 'published',
+              result: '社区公告',
+              reason: '',
+              relatedLabel: dto.title.trim().slice(0, 120),
+              detailPath: '',
+              detailLabel: '',
+            },
             eventKey: `announcement:${announcementId}`,
           },
           manager,
@@ -427,12 +473,24 @@ export class NotificationsService {
         extra = {};
       }
     }
+    const isSystem = SYSTEM_TYPES.includes(row.type) || extra.category === 'system';
+    const itemType = extra.itemType || row.type;
     return {
       id: Number(row.id),
       userId: row.userId,
       type: row.type,
+      category: isSystem ? 'system' : 'interaction',
+      itemType,
+      itemTypeLabel:
+        extra.itemTypeLabel || SYSTEM_TYPE_LABELS[itemType] || INTERACTION_TYPE_LABELS[itemType] || '通知',
       title: row.title,
       content: row.content || '',
+      status: extra.status || '',
+      result: extra.result || '',
+      reason: extra.reason || '',
+      relatedLabel: extra.relatedLabel || '',
+      detailPath: extra.detailPath || '',
+      detailLabel: extra.detailLabel || '',
       relatedType: row.relatedType || null,
       relatedId:
         row.relatedId === null || row.relatedId === undefined ? null : Number(row.relatedId),

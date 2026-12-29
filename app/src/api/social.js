@@ -60,6 +60,10 @@ export function fetchNotificationUnreadCount() {
   return get('/notifications/unread-count')
 }
 
+export function fetchNotificationDetail(id) {
+  return get(`/notifications/${encodeURIComponent(String(id))}`)
+}
+
 export function markNotificationRead(id) {
   return request(`/notifications/${encodeURIComponent(String(id))}/read`, { method: 'PATCH' })
 }
@@ -80,6 +84,17 @@ export function updateNotificationSettings(data) {
 /* ───────────── 我的评价 ───────────── */
 export function fetchMyRatings() {
   return get('/ratings/mine')
+}
+
+export function createRatingAppeal(ratingId, reason) {
+  return request(`/ratings/${encodeURIComponent(String(ratingId))}/appeal`, {
+    method: 'POST',
+    data: { reason }
+  })
+}
+
+export function fetchMyRatingAppeals() {
+  return get('/ratings/appeals/mine')
 }
 
 /* ───────────── 商家认领 ───────────── */

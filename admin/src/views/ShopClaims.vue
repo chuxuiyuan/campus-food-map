@@ -330,17 +330,25 @@ function openDetail(row) {
 }
 
 async function onApprove(row) {
+  let note = ''
   try {
-    await ElMessageBox.confirm(
-      `确认通过「${row.applicant?.nickname || '该用户'}」对店铺「${row.shop?.name || row.shopId}」的认领申请吗？通过后店铺将显示已认证商家标识，并通知申请人。`,
+    const result = await ElMessageBox.prompt(
+      `确认通过「${row.applicant?.nickname || '该用户'}」对店铺「${row.shop?.name || row.shopId}」的认领申请吗？通过后店铺将显示已认证商家标识，并通过站内短信通知申请人。可填写通过说明（选填）。`,
       '通过商家认领',
-      { confirmButtonText: '确认通过', cancelButtonText: '取消', type: 'warning' }
+      {
+        confirmButtonText: '确认通过',
+        cancelButtonText: '取消',
+        inputPlaceholder: '通过说明（选填）',
+        inputType: 'textarea',
+        inputValidator: (value) => (String(value || '').length <= 500 ? true : '通过说明最多 500 个字符')
+      }
     )
+    note = String(result.value || '').trim()
   } catch {
     return
   }
-  await approveAdminShopClaim(row.id)
-  ElMessage.success('已通过认领申请并通知申请人')
+  await approveAdminShopClaim(row.id, note)
+  ElMessage.success('已通过认领申请 · 已通过站内短信通知用户')
   detailVisible.value = false
   await load()
 }
@@ -359,7 +367,7 @@ async function onReject(row) {
     return
   }
   await rejectAdminShopClaim(row.id, note)
-  ElMessage.success('已驳回认领申请并通知申请人')
+  ElMessage.success('已驳回认领申请 · 已通过站内短信通知用户')
   detailVisible.value = false
   await load()
 }
@@ -375,7 +383,7 @@ async function onRevoke(row) {
     return
   }
   await revokeAdminShopClaim(row.id)
-  ElMessage.success('已解除认领关系并通知申请人')
+  ElMessage.success('已解除认领关系 · 已通过站内短信通知用户')
   detailVisible.value = false
   await load()
 }

@@ -1,14 +1,19 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 
 export class AdminUsersQueryDto {
@@ -140,4 +145,42 @@ export class UserReasonDto {
   @IsString()
   @MaxLength(500, { message: '原因最多 500 个字符' })
   reason?: string;
+}
+
+export class TestAccountDto {
+  @IsBoolean({ message: 'isTestAccount 必须为布尔值' })
+  isTestAccount: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500, { message: '说明最多 500 个字符' })
+  reason?: string;
+}
+
+export class DeleteUserDto {
+  @IsString({ message: '必须填写删除原因' })
+  @MinLength(1, { message: '必须填写删除原因' })
+  @MaxLength(500, { message: '删除原因最多 500 个字符' })
+  reason: string;
+
+  @IsOptional()
+  @IsBoolean({ message: 'confirm 必须为布尔值' })
+  confirm?: boolean;
+}
+
+export class BatchDeleteUsersDto {
+  @IsArray({ message: 'userIds 必须为数组' })
+  @ArrayMinSize(1, { message: '请选择至少一个测试账号' })
+  @ArrayMaxSize(50, { message: '单次最多删除 50 个测试账号' })
+  @IsUUID('all', { each: true, message: 'userIds 包含无效的用户 ID' })
+  userIds: string[];
+
+  @IsString({ message: '必须填写删除原因' })
+  @MinLength(1, { message: '必须填写删除原因' })
+  @MaxLength(500, { message: '删除原因最多 500 个字符' })
+  reason: string;
+
+  @IsOptional()
+  @IsBoolean({ message: 'confirm 必须为布尔值' })
+  confirm?: boolean;
 }

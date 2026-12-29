@@ -13,6 +13,7 @@ import { AuthUser } from '../common/decorators/current-user.decorator';
 import { Category } from '../categories/entities/category.entity';
 import { CommunityService, ShopInteractionStats } from '../community/community.service';
 import { ProfilesService } from '../profiles/profiles.service';
+import { NotificationsService } from '../social/notifications.service';
 import { RankingItem } from '../rankings/entities/ranking-item.entity';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { MerchantUpdateShopDto } from './dto/merchant-update-shop.dto';
@@ -47,6 +48,7 @@ export class ShopsService {
     private readonly shopReviewRepository: Repository<ShopReview>,
     private readonly communityService: CommunityService,
     private readonly profilesService: ProfilesService,
+    private readonly notificationsService: NotificationsService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -487,7 +489,7 @@ export class ShopsService {
   }
 
   /** 审核通过：pending / rejected → published，记录 reviewed_at、reviewed_by 并写入 shop_reviews */
-  async approve(id: number, admin: AuthUser) {
+  async approve(id: number, admin: AuthUser, reviewNote = '') {
     const shop = await this.findShopOrFail(id);
     if (shop.status === 'published') {
       throw new BadRequestException('该店铺已通过审核，无需重复操作');
@@ -495,21 +497,48 @@ export class ShopsService {
     if (shop.status === 'offline') {
       throw new BadRequestException('已下架店铺需先重新提交审核，再审核通过');
     }
+    const note = String(reviewNote || '').trim().slice(0, 500);
     await this.dataSource.transaction(async (manager) => {
       shop.status = 'published';
       shop.reviewNote = '';
       shop.reviewedAt = new Date();
       shop.reviewedBy = admin.id;
       await manager.save(Shop, shop);
-      await manager.save(
+      const review = await manager.save(
         ShopReview,
         manager.create(ShopReview, {
           shopId: shop.id,
           status: 'approved',
-          reason: '',
+          reason: note,
           reviewerId: admin.id,
         }),
       );
+      if (shop.submittedBy && (shop.source || 'admin') === 'user') {
+        await this.notificationsService.create(
+          {
+            userId: shop.submittedBy,
+            type: 'shop_review',
+            title: '店铺审核通过',
+            content: note
+              ? `你提交的店铺「${shop.name}」已通过审核并公开展示。审核说明：${note}`
+              : `你提交的店铺「${shop.name}」已通过审核并公开展示。`,
+            relatedType: 'shop',
+            relatedId: shop.id,
+            extra: {
+              itemType: 'shop_review',
+              itemTypeLabel: '店铺上传',
+              status: 'approved',
+              result: '审核通过',
+              reason: note,
+              relatedLabel: shop.name,
+              detailPath: `/pages/detail/detail?id=${shop.id}`,
+              detailLabel: '查看店铺',
+            },
+            eventKey: `shop_review:${shop.id}:approved:${review.id}`,
+          },
+          manager,
+        );
+      }
     });
     return this.findOneAdmin(id);
   }
@@ -525,13 +554,17 @@ export class ShopsService {
     if (shop.status === 'offline') {
       throw new BadRequestException('已下架店铺不能驳回，需先重新提交审核');
     }
+    // 避免重复驳回同一原因产生重复站内短信
+    if (shop.status === 'rejected' && shop.reviewNote === note) {
+      return this.findOneAdmin(id);
+    }
     await this.dataSource.transaction(async (manager) => {
       shop.status = 'rejected';
       shop.reviewNote = note;
       shop.reviewedAt = new Date();
       shop.reviewedBy = admin.id;
       await manager.save(Shop, shop);
-      await manager.save(
+      const review = await manager.save(
         ShopReview,
         manager.create(ShopReview, {
           shopId: shop.id,
@@ -540,6 +573,30 @@ export class ShopsService {
           reviewerId: admin.id,
         }),
       );
+      if (shop.submittedBy && (shop.source || 'admin') === 'user') {
+        await this.notificationsService.create(
+          {
+            userId: shop.submittedBy,
+            type: 'shop_review',
+            title: '店铺审核未通过',
+            content: `你提交的店铺「${shop.name}」未通过审核。原因：${note}`,
+            relatedType: 'shop',
+            relatedId: shop.id,
+            extra: {
+              itemType: 'shop_review',
+              itemTypeLabel: '店铺上传',
+              status: 'rejected',
+              result: '审核驳回',
+              reason: note,
+              relatedLabel: shop.name,
+              detailPath: `/pages/my-submissions/index?shopId=${shop.id}`,
+              detailLabel: '查看我的提交',
+            },
+            eventKey: `shop_review:${shop.id}:rejected:${review.id}`,
+          },
+          manager,
+        );
+      }
     });
     return this.findOneAdmin(id);
   }

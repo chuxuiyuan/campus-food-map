@@ -335,6 +335,10 @@ export class RatingsService {
       id,
       Number(row.shop_id),
       'hide',
+      'hidden',
+      '评分已隐藏',
+      reason,
+      row.shop_name || `店铺 #${row.shop_id}`,
     );
     return this.adminGetRating(id);
   }
@@ -363,6 +367,10 @@ export class RatingsService {
       id,
       Number(row.shop_id),
       'delete',
+      'deleted',
+      '评分已删除',
+      reason,
+      row.shop_name || `店铺 #${row.shop_id}`,
     );
     return this.adminGetRating(id);
   }
@@ -390,6 +398,10 @@ export class RatingsService {
       id,
       Number(row.shop_id),
       'restore',
+      'restored',
+      '评分已恢复',
+      reason,
+      row.shop_name || `店铺 #${row.shop_id}`,
     );
     return this.adminGetRating(id);
   }
@@ -772,6 +784,10 @@ export class RatingsService {
     ratingId: number,
     shopId: number,
     action: string,
+    status: string,
+    result: string,
+    reason: string,
+    shopName: string,
   ) {
     try {
       await this.notificationsService.create({
@@ -781,26 +797,48 @@ export class RatingsService {
         content,
         relatedType: 'shop_rating',
         relatedId: ratingId,
-        extra: { ratingId, shopId, action },
-        eventKey: `rating_review:${ratingId}:${action}:${Date.now()}`,
+        extra: {
+          ratingId,
+          shopId,
+          action,
+          itemType: 'rating_moderation',
+          itemTypeLabel: '评价处理',
+          status,
+          result,
+          reason,
+          relatedLabel: shopName,
+          detailPath: `/pages/my-ratings/index?id=${ratingId}`,
+          detailLabel: '查看我的评价',
+        },
+        eventKey: `rating_review:${ratingId}:${action}:${status}:${reason.slice(0, 40)}`,
       });
     } catch {
       // 通知失败不影响评分审核结果
     }
   }
 
-  /** 我的评价：仅返回当前登录用户自己的评分与评价 */
+  /** 我的评价：仅返回当前登录用户自己的评分与评价（含隐藏 / 删除与申诉状态） */
   async listMyRatings(userId: string) {
     const rows = await this.dataSource.query(
       `SELECT r.id, r.shop_id AS "shopId", r.user_id AS "userId", r.score, r.review,
               r.status, r.hidden_reason AS "hiddenReason",
               r.created_at AS "createdAt", r.updated_at AS "updatedAt",
               s.name AS "shopName", s.location AS "shopLocation",
-              COALESCE(c.name, '') AS "categoryName"
+              COALESCE(c.name, '') AS "categoryName",
+              ap.id AS "appealId", ap.status AS "appealStatus",
+              ap.review_note AS "appealReviewNote", ap.created_at AS "appealCreatedAt",
+              ap.handled_at AS "appealHandledAt"
        FROM shop_ratings r
        LEFT JOIN shops s ON s.id = r.shop_id
        LEFT JOIN categories c ON c.id = s.category_id
-       WHERE r.user_id = $1 AND r.status <> 'deleted'
+       LEFT JOIN LATERAL (
+         SELECT a.id, a.status, a.review_note, a.created_at, a.handled_at
+         FROM rating_appeals a
+         WHERE a.rating_id = r.id
+         ORDER BY a.created_at DESC, a.id DESC
+         LIMIT 1
+       ) ap ON TRUE
+       WHERE r.user_id = $1
        ORDER BY r.updated_at DESC, r.id DESC`,
       [userId],
     );
@@ -815,11 +853,244 @@ export class RatingsService {
         review: row.review || '',
         status: row.status,
         hiddenReason: row.hiddenReason || '',
+        appeal: row.appealId
+          ? {
+              id: Number(row.appealId),
+              status: row.appealStatus,
+              reviewNote: row.appealReviewNote || '',
+              createdAt: row.appealCreatedAt,
+              handledAt: row.appealHandledAt || null,
+            }
+          : null,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       })),
       total: rows.length,
     };
+  }
+
+  /** 用户提交评价申诉（仅自己的隐藏 / 删除评价） */
+  async createRatingAppeal(userId: string, ratingId: number, reason: string) {
+    const note = String(reason || '').trim();
+    if (!note) throw new BadRequestException('请填写申诉原因');
+    if (note.length > 500) throw new BadRequestException('申诉原因最多 500 个字符');
+    const rows = await this.dataSource.query(
+      `SELECT r.id, r.user_id AS "userId", r.status, r.score, r.shop_id AS "shopId", s.name AS "shopName"
+       FROM shop_ratings r LEFT JOIN shops s ON s.id = r.shop_id
+       WHERE r.id = $1 LIMIT 1`,
+      [ratingId],
+    );
+    if (!rows.length) throw new NotFoundException('评分记录不存在');
+    const rating = rows[0];
+    if (rating.userId !== userId) throw new ForbiddenException('只能对自己的评价提出申诉');
+    if (!['hidden', 'deleted'].includes(rating.status)) {
+      throw new BadRequestException('当前评价状态无需申诉');
+    }
+    const pending = await this.dataSource.query(
+      `SELECT id FROM rating_appeals WHERE rating_id = $1 AND status = 'pending' LIMIT 1`,
+      [ratingId],
+    );
+    if (pending.length) throw new ConflictException('该评价已有待处理的申诉');
+    const inserted = await this.dataSource.query(
+      `INSERT INTO rating_appeals (rating_id, user_id, reason, status, review_note, created_at, updated_at)
+       VALUES ($1, $2, $3, 'pending', '', NOW(), NOW())
+       RETURNING id`,
+      [ratingId, userId, note],
+    );
+    return {
+      id: Number(inserted[0].id),
+      ratingId,
+      shopId: Number(rating.shopId),
+      shopName: rating.shopName || `店铺 #${rating.shopId}`,
+      reason: note,
+      status: 'pending',
+    };
+  }
+
+  async listMyAppeals(userId: string) {
+    const rows = await this.dataSource.query(
+      `SELECT a.id, a.rating_id AS "ratingId", a.reason, a.status,
+              a.review_note AS "reviewNote", a.created_at AS "createdAt",
+              a.handled_at AS "handledAt", r.shop_id AS "shopId",
+              COALESCE(s.name, '') AS "shopName", r.score, r.status AS "ratingStatus"
+       FROM rating_appeals a
+       JOIN shop_ratings r ON r.id = a.rating_id
+       LEFT JOIN shops s ON s.id = r.shop_id
+       WHERE a.user_id = $1
+       ORDER BY a.created_at DESC, a.id DESC`,
+      [userId],
+    );
+    return {
+      list: rows.map((row: any) => ({
+        id: Number(row.id),
+        ratingId: Number(row.ratingId),
+        shopId: Number(row.shopId),
+        shopName: row.shopName || `店铺 #${row.shopId}`,
+        score: Number(row.score),
+        ratingStatus: row.ratingStatus,
+        reason: row.reason || '',
+        status: row.status,
+        reviewNote: row.reviewNote || '',
+        createdAt: row.createdAt,
+        handledAt: row.handledAt || null,
+      })),
+      total: rows.length,
+    };
+  }
+
+  async adminListRatingAppeals(query: { status?: string; page?: number; pageSize?: number }) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20));
+    const params: any[] = [];
+    const conditions: string[] = [];
+    if (query.status) {
+      params.push(query.status);
+      conditions.push(`a.status = $${params.length}`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const rows = await this.dataSource.query(
+      `SELECT a.id, a.rating_id AS "ratingId", a.user_id AS "userId", a.reason, a.status,
+              a.review_note AS "reviewNote", a.handled_by AS "handledBy",
+              a.handled_at AS "handledAt", a.created_at AS "createdAt",
+              r.shop_id AS "shopId", COALESCE(s.name, '') AS "shopName",
+              r.score, r.review, r.status AS "ratingStatus", r.hidden_reason AS "hiddenReason",
+              COALESCE(NULLIF(btrim(p.nickname), ''), '未设置昵称') AS "userNickname",
+              COALESCE(NULLIF(btrim(hp.nickname), ''), '') AS "handlerNickname"
+       FROM rating_appeals a
+       JOIN shop_ratings r ON r.id = a.rating_id
+       LEFT JOIN shops s ON s.id = r.shop_id
+       LEFT JOIN profiles p ON p.id = a.user_id
+       LEFT JOIN profiles hp ON hp.id = a.handled_by
+       ${where}
+       ORDER BY (a.status = 'pending') DESC, a.created_at DESC, a.id DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, pageSize, (page - 1) * pageSize],
+    );
+    const countRows = await this.dataSource.query(
+      `SELECT COUNT(*)::int AS total FROM rating_appeals a ${where}`,
+      params,
+    );
+    const total = Number(countRows[0]?.total || 0);
+    const countsRows = await this.dataSource.query(
+      `SELECT status, COUNT(*)::int AS count FROM rating_appeals GROUP BY status`,
+    );
+    const counts: Record<string, number> = { pending: 0, approved: 0, rejected: 0 };
+    for (const row of countsRows) counts[row.status] = Number(row.count || 0);
+    return {
+      list: rows.map((row: any) => ({
+        id: Number(row.id),
+        ratingId: Number(row.ratingId),
+        shopId: Number(row.shopId),
+        shopName: row.shopName || `店铺 #${row.shopId}`,
+        userId: row.userId,
+        userNickname: row.userNickname || '未设置昵称',
+        score: Number(row.score),
+        review: row.review || '',
+        ratingStatus: row.ratingStatus,
+        hiddenReason: row.hiddenReason || '',
+        reason: row.reason || '',
+        status: row.status,
+        reviewNote: row.reviewNote || '',
+        handledBy: row.handledBy || null,
+        handlerNickname: row.handlerNickname || '',
+        handledAt: row.handledAt || null,
+        createdAt: row.createdAt,
+      })),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+      counts,
+    };
+  }
+
+  async adminHandleRatingAppeal(
+    appealId: number,
+    adminId: string,
+    adminRole: string,
+    dto: { status: 'approved' | 'rejected'; reason?: string },
+  ) {
+    const rows = await this.dataSource.query(
+      `SELECT a.id, a.rating_id AS "ratingId", a.user_id AS "userId", a.status,
+              a.reason, r.shop_id AS "shopId", r.score, COALESCE(s.name, '') AS "shopName"
+       FROM rating_appeals a
+       JOIN shop_ratings r ON r.id = a.rating_id
+       LEFT JOIN shops s ON s.id = r.shop_id
+       WHERE a.id = $1 LIMIT 1`,
+      [appealId],
+    );
+    if (!rows.length) throw new NotFoundException('申诉记录不存在');
+    const appeal = rows[0];
+    if (appeal.status !== 'pending') throw new BadRequestException('该申诉已处理');
+    const note = String(dto.reason || '').trim().slice(0, 500);
+    if (dto.status === 'rejected' && !note) {
+      throw new BadRequestException('驳回申诉必须填写原因');
+    }
+    const result = dto.status === 'approved' ? '申诉通过' : '申诉驳回';
+    await this.dataSource.transaction(async (manager) => {
+      await manager.query(
+        `UPDATE rating_appeals
+         SET status = $2, review_note = $3, handled_by = $4, handled_at = NOW(), updated_at = NOW()
+         WHERE id = $1 AND status = 'pending'`,
+        [appealId, dto.status, note, adminId],
+      );
+      if (dto.status === 'approved') {
+        await manager.query(
+          `UPDATE shop_ratings
+           SET status = 'active', hidden_reason = '', handled_by = $2, handled_at = NOW()
+           WHERE id = $1`,
+          [appeal.ratingId, adminId],
+        );
+      }
+      await this.notificationsService.create(
+        {
+          userId: appeal.userId,
+          type: 'rating_appeal',
+          title: `评价申诉${dto.status === 'approved' ? '通过' : '被驳回'}`,
+          content:
+            dto.status === 'approved'
+              ? `你对店铺「${appeal.shopName || appeal.shopId}」评价的申诉已通过，评价已恢复展示。${note ? `处理说明：${note}` : ''}`
+              : `你对店铺「${appeal.shopName || appeal.shopId}」评价的申诉被驳回。原因：${note}`,
+          relatedType: 'shop_rating',
+          relatedId: Number(appeal.ratingId),
+          extra: {
+            appealId,
+            ratingId: Number(appeal.ratingId),
+            shopId: Number(appeal.shopId),
+            itemType: 'rating_appeal',
+            itemTypeLabel: '评价申诉',
+            status: dto.status,
+            result,
+            reason: note,
+            relatedLabel: appeal.shopName || `店铺 #${appeal.shopId}`,
+            detailPath: `/pages/my-ratings/index?id=${appeal.ratingId}`,
+            detailLabel: '查看我的评价',
+          },
+          eventKey: `rating_appeal:${appealId}:${dto.status}`,
+        },
+        manager,
+      );
+    });
+    await this.auditService.logRating({
+      shopId: Number(appeal.shopId),
+      ratingId: Number(appeal.ratingId),
+      operatorId: adminId,
+      operatorRole: adminRole || 'admin',
+      action: dto.status === 'approved' ? 'appeal_approved' : 'appeal_rejected',
+      oldScore: Number(appeal.score),
+      newScore: Number(appeal.score),
+      reason: note || result,
+    });
+    return this.adminListRatingAppeals({ status: undefined, page: 1, pageSize: 50 }).then((res) => ({
+      id: appealId,
+      status: dto.status,
+      ratingId: Number(appeal.ratingId),
+      shopId: Number(appeal.shopId),
+      result,
+      reviewNote: note,
+      handledAt: new Date().toISOString(),
+      listTotal: res.total,
+    }));
   }
 
   private serializePublicRating(row: any) {

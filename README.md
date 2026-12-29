@@ -31,6 +31,13 @@
 - **接口与迁移**：新增/增强 `/api/notifications`、`/api/notifications/unread-count`、`/api/notifications/stream`、`/api/notification-settings`、`/api/conversations` 系列、`/api/ratings/mine`、`/api/admin/notifications`、`/api/admin/notifications/announcements`；迁移 `server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`（执行前备份、可重复执行，不覆盖现有数据）
 - **测试**：`server/scripts/acceptance-v0_9_0-messages.py` 37 项全部通过；`server/scripts/rls-v0_9_0-messages-test.py` 23 项全部通过；三端构建、红线扫描与 `/health` 检查通过
 
+**v0.9.2 站内短信与测试账号删除（2026-12-29）**：
+
+- **站内短信**：管理员完成店铺审核、商家认领、举报处理、评价隐藏 / 删除 / 恢复、评价申诉、账号处罚后由后端自动生成站内短信；消息页分为「全部 / 互动 / 站内短信 / 私信」四 Tab；短信包含事项类型、状态、关联对象、处理结果、原因、时间与详情入口；驳回必填原因，通过可填可选说明；新增 `GET /api/notifications/:id` 与未读分组统计；底部未读角标 >99 显示 `99+`；站内短信与账号处罚等必要消息不可关闭，互动消息可在设置中开关
+- **评价申诉**：新增 `rating_appeals` 表与 `POST /api/ratings/:id/appeal`、`GET /api/ratings/appeals/mine`、`GET /api/admin/rating-appeals`、`PATCH /api/admin/rating-appeals/:id`；通过恢复评价展示并重算评分
+- **测试账号删除**：仅管理员可用；`profiles.is_test_account` 明确标记测试账号，正式用户 / 管理员 / 存在正式内容的账号禁止物理删除并提示使用停用或注销；删除前展示账号资料与 10 项影响范围、必填原因并二次确认；事务内先备份快照与删除记录再清理关联数据，不删除店铺、榜单与正式评价数据；支持批量删除与删除记录查询；保留停用、禁言、封禁与注销
+- **迁移与验证**：`server/sql/migrations/20261230_v0_9_2_messages_test_accounts.sql`（执行前已备份生产数据，可重复执行，不删除现有消息与业务数据）；接口与表结构说明见 [`docs/api.md`](docs/api.md)、[`docs/database.md`](docs/database.md)
+
 **v0.8 范围**：原计划 v0.8 功能与 v0.9 功能统一合并发布为 **v0.8.0**（不再单独标记 v0.9），在 v0.7 基础上完成社区增强、**私信、关注、站内通知、商家认领与管理后台扩展**：
 
 - **社区增强**：帖子支持图片（`images TEXT[]`，最多 9 张，公开图片上传接口）、分类（`food / shop / help`）、置顶（`isPinned`）与加精（`isFeatured`）；公开列表支持 `category / sort(latest|hot|recommended) / feed(following)`，置顶优先；社区首页新增「关注」内容流（需登录，显示已关注用户发布的帖子）；保留帖子收藏与投票能力（沿用客户端本地收藏状态与既有投票表）

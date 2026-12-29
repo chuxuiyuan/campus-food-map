@@ -63,7 +63,12 @@
       </view>
 
       <view v-else class="submissions-list">
-        <view v-for="item in submissions" :key="item.id" class="cf-bezel submission-card">
+        <view
+          v-for="item in submissions"
+          :key="item.id"
+          class="cf-bezel submission-card"
+          :class="{ 'is-highlight': String(item.id) === highlightShopId }"
+        >
           <view class="cf-bezel__inner submission-card__inner">
             <view class="submission-card__head">
               <text class="submission-card__name">{{ item.name }}</text>
@@ -104,7 +109,7 @@
 
 <script setup>
 import { ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
 import CfButton from '../../components/cf-button/cf-button.vue'
@@ -118,6 +123,11 @@ const loggedIn = ref(Boolean(getSession()))
 const loading = ref(false)
 const submissions = ref([])
 const offlineTip = ref('')
+const highlightShopId = ref('')
+
+onLoad((options) => {
+  highlightShopId.value = options && options.shopId ? decodeURIComponent(String(options.shopId)) : ''
+})
 
 const STATUS_TEXT = {
   pending: '待审核',
@@ -271,6 +281,10 @@ function goSubmitShop() {
 }
 
 .submission-card {
+  &.is-highlight {
+    box-shadow: 0 0 0 1px rgba(181, 70, 44, 0.28);
+  }
+
   &__inner {
     padding: 16px;
   }

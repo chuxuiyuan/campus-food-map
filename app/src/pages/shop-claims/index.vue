@@ -78,7 +78,12 @@
           <text class="ce-state__title">还没有认领申请</text>
         </view>
         <view v-else class="claim-list">
-          <view v-for="item in claims" :key="item.id" class="ce-card claim-item">
+          <view
+            v-for="item in claims"
+            :key="item.id"
+            class="ce-card claim-item"
+            :class="{ 'is-highlight': String(item.id) === highlightClaimId }"
+          >
             <view class="claim-item__head">
               <text class="claim-item__shop">{{ item.shop?.name || `店铺 #${item.shopId}` }}</text>
               <text class="ce-tag" :class="statusTagClass(item.status)">{{ statusLabel(item.status) }}</text>
@@ -87,7 +92,7 @@
             <text class="claim-item__line">联系方式：{{ item.contact }}</text>
             <text class="claim-item__line">申请说明：{{ item.reason }}</text>
             <view v-if="item.reviewNote" class="claim-item__review">
-              <text>审核备注：{{ item.reviewNote }}</text>
+              <text>审核说明：{{ item.reviewNote }}</text>
               <text v-if="item.reviewedAt" class="cf-num">{{ formatTime(item.reviewedAt) }}</text>
             </view>
             <view v-if="item.status === 'approved'" class="claim-item__actions">
@@ -120,11 +125,13 @@ const shops = ref([])
 const shopNames = ref([])
 const shopIndex = ref(0)
 const preferredShopId = ref('')
+const highlightClaimId = ref('')
 const claims = ref([])
 const form = reactive({ contact: '', reason: '' })
 
 onLoad((options) => {
   preferredShopId.value = options && options.shopId ? decodeURIComponent(String(options.shopId)) : ''
+  highlightClaimId.value = options && options.claimId ? decodeURIComponent(String(options.claimId)) : ''
 })
 
 onShow(async () => {
@@ -325,6 +332,10 @@ function goLogin() {
 
 .claim-item {
   padding: 14px;
+
+  &.is-highlight {
+    box-shadow: 0 0 0 1px rgba(181, 70, 44, 0.28), $cf-shadow-inner;
+  }
 
   &__head {
     display: flex;

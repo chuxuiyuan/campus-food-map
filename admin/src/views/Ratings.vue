@@ -7,11 +7,21 @@
         <p>查看用户评分与评价，可隐藏、删除或恢复疑似恶意评分（必须填写原因并写入审计记录），不能直接修改用户评分分值。</p>
       </div>
       <div class="page-head__actions">
-        <CfButton label="刷新" icon="refresh" variant="ghost" :loading="loading" @click="load" />
+        <CfButton label="刷新" icon="refresh" variant="ghost" :loading="loading || appealLoading" @click="reloadCurrent" />
       </div>
     </div>
 
-    <div class="stat-grid">
+    <div class="sub-tabs">
+      <button type="button" class="sub-tab" :class="{ 'is-active': viewMode === 'ratings' }" @click="switchView('ratings')">
+        评分列表
+      </button>
+      <button type="button" class="sub-tab" :class="{ 'is-active': viewMode === 'appeals' }" @click="switchView('appeals')">
+        评分申诉
+        <span v-if="appealCounts.pending > 0" class="sub-tab__badge num">{{ appealCounts.pending }}</span>
+      </button>
+    </div>
+
+    <div v-if="viewMode === 'ratings'" class="stat-grid">
       <div class="stat-card"><span>评分总数</span><strong class="num">{{ stats.total }}</strong></div>
       <div class="stat-card"><span>正常展示</span><strong class="num">{{ stats.active }}</strong></div>
       <div class="stat-card"><span>已隐藏</span><strong class="num">{{ stats.hidden }}</strong></div>
@@ -21,7 +31,7 @@
       <div class="stat-card"><span>受限账号</span><strong class="num">{{ stats.restrictedUserTotal }}</strong></div>
     </div>
 
-    <div class="panel">
+    <div v-if="viewMode === 'ratings'" class="panel">
       <div class="panel__inner">
         <div class="toolbar">
           <div class="toolbar__filters">
@@ -95,6 +105,77 @@
       </div>
     </div>
 
+    <div v-if="viewMode === 'appeals'" class="panel">
+      <div class="panel__inner">
+        <div class="toolbar">
+          <div class="toolbar__filters">
+            <el-select v-model="appealFilters.status" placeholder="全部申诉状态" clearable style="width: 160px" @change="searchAppeals">
+              <el-option label="待处理" value="pending" />
+              <el-option label="已通过" value="approved" />
+              <el-option label="已驳回" value="rejected" />
+            </el-select>
+            <CfButton label="刷新" icon="refresh" variant="soft" size="sm" @click="loadAppeals" />
+          </div>
+          <span class="toolbar__count num">共 {{ appealTotal }} 条申诉 · 待处理 {{ appealCounts.pending }}</span>
+        </div>
+
+        <el-table v-loading="appealLoading" :data="appeals" row-key="id" style="width: 100%">
+          <el-table-column prop="id" label="ID" width="64" />
+          <el-table-column label="店铺" min-width="130">
+            <template #default="{ row }">{{ row.shopName || `店铺 #${row.shopId}` }}</template>
+          </el-table-column>
+          <el-table-column label="用户" width="120">
+            <template #default="{ row }">{{ row.userNickname }}</template>
+          </el-table-column>
+          <el-table-column label="评分" width="70">
+            <template #default="{ row }"><span class="num">{{ Number(row.score).toFixed(1) }} 星</span></template>
+          </el-table-column>
+          <el-table-column label="评价内容" min-width="160">
+            <template #default="{ row }">{{ row.review || '—' }}</template>
+          </el-table-column>
+          <el-table-column label="当前状态" width="90">
+            <template #default="{ row }">
+              <span class="status-tag" :class="row.ratingStatus === 'active' ? 'status-tag--published' : 'status-tag--offline'">
+                {{ statusLabel(row.ratingStatus) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="reason" label="申诉原因" min-width="180" show-overflow-tooltip />
+          <el-table-column label="申诉状态" width="96">
+            <template #default="{ row }">
+              <span class="status-tag" :class="appealStatusClass(row.status)">{{ appealStatusLabel(row.status) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="处理说明" min-width="160">
+            <template #default="{ row }">{{ row.reviewNote || '—' }}</template>
+          </el-table-column>
+          <el-table-column label="提交时间" width="150">
+            <template #default="{ row }"><span class="num">{{ formatTime(row.createdAt) }}</span></template>
+          </el-table-column>
+          <el-table-column label="操作" width="190" fixed="right">
+            <template #default="{ row }">
+              <div v-if="row.status === 'pending'" class="row-actions">
+                <button type="button" class="act act--ok" @click="handleAppeal(row, 'approved')">通过</button>
+                <button type="button" class="act act--danger" @click="handleAppeal(row, 'rejected')">驳回</button>
+              </div>
+              <span v-else class="muted">{{ row.handlerNickname || '已处理' }}</span>
+            </template>
+          </el-table-column>
+          <template #empty><div class="empty-tip">暂无评分申诉</div></template>
+        </el-table>
+
+        <el-pagination
+          v-if="appealTotal > appealPageSize"
+          background
+          layout="total, prev, pager, next"
+          :total="appealTotal"
+          :page-size="appealPageSize"
+          :current-page="appealPage"
+          @current-change="(p) => { appealPage = p; loadAppeals() }"
+        />
+      </div>
+    </div>
+
     <el-drawer v-model="drawerVisible" title="评分详情与审计记录" size="480px">
       <div v-if="detail" class="drawer-body">
         <p><strong>店铺：</strong>{{ detail.shopName }}（#{{ detail.shopId }}）</p>
@@ -162,8 +243,10 @@ import {
   deleteAdminRating,
   getAdminRating,
   getRatingStats,
+  handleRatingAppeal,
   hideAdminRating,
   listAdminRatings,
+  listRatingAppeals,
   restoreAdminRating,
   updateUserRatingPermission
 } from '../api/ratings.js'
@@ -180,6 +263,14 @@ const stats = reactive({
 const filters = reactive({ keyword: '', status: '', shopId: '' })
 const drawerVisible = ref(false)
 const detail = ref(null)
+const viewMode = ref('ratings')
+const appealLoading = ref(false)
+const appeals = ref([])
+const appealTotal = ref(0)
+const appealPage = ref(1)
+const appealPageSize = ref(10)
+const appealFilters = reactive({ status: '' })
+const appealCounts = reactive({ pending: 0, approved: 0, rejected: 0 })
 
 function statusLabel(status) {
   return { active: '正常展示', hidden: '已隐藏', deleted: '已删除' }[status] || status
@@ -236,7 +327,7 @@ async function hideRating(row) {
   const reason = await promptReason(`隐藏评分 #${row.id}`, '隐藏原因（必填，将通知用户）')
   if (!reason) return
   await hideAdminRating(row.id, reason)
-  ElMessage.success('评分已隐藏并记录审计')
+  ElMessage.success('评分已隐藏并记录审计 · 已通过站内短信通知用户')
   await load()
 }
 
@@ -253,7 +344,7 @@ async function deleteRating(row) {
   const reason = await promptReason(`删除评分 #${row.id}`, '删除原因（必填，将通知用户）')
   if (!reason) return
   await deleteAdminRating(row.id, reason)
-  ElMessage.success('评分已删除并记录审计')
+  ElMessage.success('评分已删除并记录审计 · 已通过站内短信通知用户')
   await load()
 }
 
@@ -261,7 +352,7 @@ async function restoreRating(row) {
   const reason = await promptReason(`恢复评分 #${row.id}`, '恢复原因（必填）')
   if (!reason) return
   await restoreAdminRating(row.id, reason)
-  ElMessage.success('评分已恢复')
+  ElMessage.success('评分已恢复 · 已通过站内短信通知用户')
   await load()
 }
 
@@ -282,10 +373,125 @@ async function restrictUser(row, canRate) {
   await load()
 }
 
-onMounted(load)
+function switchView(mode) {
+  viewMode.value = mode
+  if (mode === 'appeals') loadAppeals()
+  else load()
+}
+
+function reloadCurrent() {
+  if (viewMode.value === 'appeals') loadAppeals()
+  else load()
+}
+
+function appealStatusLabel(status) {
+  return { pending: '待处理', approved: '已通过', rejected: '已驳回' }[status] || status
+}
+
+function appealStatusClass(status) {
+  if (status === 'approved') return 'status-tag--published'
+  if (status === 'rejected') return 'status-tag--danger'
+  return 'status-tag--pending'
+}
+
+async function loadAppeals() {
+  appealLoading.value = true
+  try {
+    const params = { page: appealPage.value, pageSize: appealPageSize.value }
+    if (appealFilters.status) params.status = appealFilters.status
+    const data = await listRatingAppeals(params)
+    appeals.value = data.list || []
+    appealTotal.value = data.total || 0
+    Object.assign(appealCounts, data.counts || {})
+  } finally {
+    appealLoading.value = false
+  }
+}
+
+function searchAppeals() {
+  appealPage.value = 1
+  loadAppeals()
+}
+
+async function handleAppeal(row, status) {
+  let reason = ''
+  try {
+    const result = await ElMessageBox.prompt(
+      status === 'approved'
+        ? `确认通过用户「${row.userNickname}」对评价 #${row.ratingId} 的申诉吗？通过后评价将恢复展示。可填写处理说明（选填）。`
+        : `请填写驳回用户「${row.userNickname}」评价 #${row.ratingId} 申诉的原因，结果会通过站内短信通知用户。`,
+      status === 'approved' ? '通过评分申诉' : '驳回评分申诉',
+      {
+        confirmButtonText: '确认',
+        cancelButtonText: '取消',
+        inputPlaceholder: status === 'approved' ? '处理说明（选填）' : '驳回原因（必填）',
+        inputType: 'textarea',
+        inputValidator: (value) => {
+          const text = String(value || '').trim()
+          if (status === 'rejected' && !text) return '驳回申诉必须填写原因'
+          if (text.length > 500) return '处理说明最多 500 个字符'
+          return true
+        }
+      }
+    )
+    reason = String(result.value || '').trim()
+  } catch {
+    return
+  }
+  await handleRatingAppeal(row.id, { status, reason })
+  ElMessage.success(
+    status === 'approved'
+      ? '申诉已通过，评价已恢复展示 · 已通过站内短信通知用户'
+      : '申诉已驳回 · 已通过站内短信通知用户'
+  )
+  await loadAppeals()
+  await load()
+}
+
+onMounted(() => {
+  load()
+  loadAppeals()
+})
 </script>
 
 <style scoped>
+.sub-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.sub-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--cf-line);
+  background: var(--cf-surface);
+  color: var(--cf-ink-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+.sub-tab.is-active {
+  background: var(--cf-ink);
+  border-color: var(--cf-ink);
+  color: #fffdf8;
+}
+.sub-tab__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--cf-danger-soft);
+  color: var(--cf-danger);
+  font-size: 10px;
+  font-weight: 600;
+}
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));

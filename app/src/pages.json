@@ -121,15 +121,22 @@
     {
       "path": "pages/messages/index",
       "style": {
-        "navigationBarTitleText": "我的私信",
-        "backgroundColor": "#F5F6F8"
+        "navigationBarTitleText": "消息",
+        "backgroundColor": "#F6F1E7"
+      }
+    },
+    {
+      "path": "pages/messages/system-detail",
+      "style": {
+        "navigationBarTitleText": "站内短信",
+        "backgroundColor": "#F6F1E7"
       }
     },
     {
       "path": "pages/messages/chat",
       "style": {
         "navigationBarTitleText": "私信聊天",
-        "backgroundColor": "#F5F6F8"
+        "backgroundColor": "#F6F1E7"
       }
     },
     {

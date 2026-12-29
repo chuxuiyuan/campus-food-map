@@ -14,6 +14,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import {
   AdminFollowsQueryDto,
   AdminShopClaimsQueryDto,
+  ApproveShopClaimDto,
   RejectShopClaimDto,
 } from './dto/social.dto';
 import { FollowsService } from './follows.service';
@@ -41,9 +42,13 @@ export class AdminSocialController {
   }
 
   @Patch('shop-claims/:id/approve')
-  @ApiOperation({ summary: '通过商家认领申请（需管理员，通知申请人并生成已认证商家标识）' })
-  approveShopClaim(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
-    return this.shopClaimsService.approve(user.id, id);
+  @ApiOperation({ summary: '通过商家认领申请（需管理员，生成已认证商家标识并通过站内短信通知申请人）' })
+  approveShopClaim(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ApproveShopClaimDto,
+  ) {
+    return this.shopClaimsService.approve(user.id, id, dto?.reviewNote || '');
   }
 
   @Patch('shop-claims/:id/reject')

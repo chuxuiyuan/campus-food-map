@@ -47,3 +47,23 @@ export function banUser(id, reason) {
 export function unbanUser(id, reason) {
   return request.patch(`/admin/users/${id}/unban`, { reason })
 }
+
+export function markTestAccount(id, isTestAccount, reason = '') {
+  return request.patch(`/admin/users/${id}/test-account`, { isTestAccount, reason })
+}
+
+export function getDeleteImpact(id) {
+  return request.get(`/admin/users/${id}/delete-impact`)
+}
+
+export function deleteTestAccount(id, reason) {
+  return request.delete(`/admin/users/${id}`, { data: { reason, confirm: true } })
+}
+
+export function batchDeleteTestAccounts(userIds, reason) {
+  return request.post('/admin/users/batch-delete', { userIds, reason, confirm: true })
+}
+
+export function listDeletionLogs(params) {
+  return request.get('/admin/users/deletion-logs', { params })
+}

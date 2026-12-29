@@ -180,17 +180,36 @@ function onPageChange(value) {
 }
 
 async function handleReport(row, status) {
+  let reason = ''
   try {
-    await ElMessageBox.confirm(
-      status === 'resolved' ? '确认将该私信举报标记为已处理吗？' : '确认驳回该私信举报吗？',
+    const result = await ElMessageBox.prompt(
+      status === 'resolved'
+        ? '确认将该私信举报标记为已处理吗？可填写处理说明（选填），结果会通过站内短信通知举报人。'
+        : '请填写驳回私信举报的原因，结果会通过站内短信通知举报人。',
       status === 'resolved' ? '处理举报' : '驳回举报',
-      { confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning' }
+      {
+        confirmButtonText: '确认',
+        cancelButtonText: '取消',
+        inputPlaceholder: status === 'resolved' ? '处理说明（选填）' : '驳回原因（必填）',
+        inputType: 'textarea',
+        inputValidator: (value) => {
+          const text = String(value || '').trim()
+          if (status === 'rejected' && !text) return '驳回举报必须填写原因'
+          if (text.length > 500) return '处理说明最多 500 个字符'
+          return true
+        }
+      }
     )
+    reason = String(result.value || '').trim()
   } catch {
     return
   }
-  await updateAdminReport(row.id, status)
-  ElMessage.success(status === 'resolved' ? '举报已标记为已处理' : '举报已驳回')
+  await updateAdminReport(row.id, status, reason)
+  ElMessage.success(
+    status === 'resolved'
+      ? '举报已标记为已处理 · 已通过站内短信通知用户'
+      : '举报已驳回 · 已通过站内短信通知用户'
+  )
   await load()
 }
 
@@ -205,7 +224,7 @@ async function removeMessage(row) {
     return
   }
   await deleteAdminMessage(row.targetId)
-  ElMessage.success('违规私信已删除')
+  ElMessage.success('违规私信已删除 · 已通过站内短信通知举报人')
   await load()
 }
 

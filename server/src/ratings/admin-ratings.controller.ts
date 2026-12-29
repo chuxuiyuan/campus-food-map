@@ -17,9 +17,11 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import {
+  AdminRatingAppealsQueryDto,
   AdminRatingDto,
   AdminRatingsQueryDto,
   DeleteAdminRatingDto,
+  HandleRatingAppealDto,
   OperationLogsQueryDto,
   ReasonDto,
   UpdateAdminRatingDto,
@@ -40,6 +42,22 @@ export class AdminRatingsController {
   @ApiOperation({ summary: '评分统计（需管理员）' })
   ratingStats() {
     return this.ratingsService.getStats();
+  }
+
+  @Get('rating-appeals')
+  @ApiOperation({ summary: '评分申诉列表（需管理员）' })
+  listRatingAppeals(@Query() query: AdminRatingAppealsQueryDto) {
+    return this.ratingsService.adminListRatingAppeals(query);
+  }
+
+  @Patch('rating-appeals/:id')
+  @ApiOperation({ summary: '处理评分申诉（需管理员，驳回必须填写原因，处理结果通过站内短信通知用户）' })
+  handleRatingAppeal(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: HandleRatingAppealDto,
+    @CurrentUser() admin: AuthUser,
+  ) {
+    return this.ratingsService.adminHandleRatingAppeal(id, admin.id, admin.role, dto);
   }
 
   @Get('ratings')

@@ -524,6 +524,9 @@ export class PostsService {
   ) {
     const post = await this.postRepository.findOne({ where: { id } });
     if (!post) throw new NotFoundException('帖子不存在');
+    const handleReason = String(
+      operator?.reason || (action === 'hide' ? '违规内容已隐藏' : '违规内容已删除'),
+    ).slice(0, 500);
     await this.dataSource.transaction(async (manager) => {
       // 隐藏 / 删除帖子时同步取消置顶，被隐藏或删除的帖子不能继续置顶
       await manager.update(Post, id, {
@@ -532,10 +535,17 @@ export class PostsService {
         pinExpiresAt: null as any,
       });
       await manager.query(`UPDATE votes SET status = 'hidden' WHERE post_id = $1`, [id]);
+      await this.notifyPendingReportersForTarget(
+        manager,
+        'post',
+        id,
+        handleReason,
+        action === 'hide' ? '内容已隐藏' : '内容已删除',
+      );
       await manager.query(
-        `UPDATE reports SET status = 'resolved', handled_by = $1, handled_at = NOW()
+        `UPDATE reports SET status = 'resolved', handled_by = $1, handled_at = NOW(), handle_note = $3
          WHERE target_type = 'post' AND target_id = $2 AND status = 'pending'`,
-        [adminId, id],
+        [adminId, id, handleReason],
       );
     });
     await this.auditService.logOperation({
@@ -727,12 +737,14 @@ export class PostsService {
   async adminRemoveComment(adminId: string, id: number) {
     const comment = await this.commentRepository.findOne({ where: { id } });
     if (!comment) throw new NotFoundException('评论不存在');
+    const handleReason = '违规评论已处理';
     await this.dataSource.transaction(async (manager) => {
       await manager.update(PostComment, id, { status: 'hidden' });
+      await this.notifyPendingReportersForTarget(manager, 'comment', id, handleReason, '内容已处理');
       await manager.query(
-        `UPDATE reports SET status = 'resolved', handled_by = $1, handled_at = NOW()
+        `UPDATE reports SET status = 'resolved', handled_by = $1, handled_at = NOW(), handle_note = $3
          WHERE target_type = 'comment' AND target_id = $2 AND status = 'pending'`,
-        [adminId, id],
+        [adminId, id, handleReason],
       );
     });
     return { id, deleted: true, status: 'hidden' };
@@ -753,7 +765,7 @@ export class PostsService {
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const rows = await this.dataSource.query(
       `SELECT r.id, r.reporter_id AS "reporterId", r.target_type AS "targetType",
-              r.target_id AS "targetId", r.reason, r.status,
+              r.target_id AS "targetId", r.reason, r.status, r.handle_note AS "handleNote",
               r.created_at AS "createdAt", r.handled_at AS "handledAt", r.handled_by AS "handledBy",
               COALESCE(pr.nickname, '未设置昵称') AS "reporterNickname",
               COALESCE(pr2.nickname, '') AS "handlerNickname",
@@ -809,11 +821,143 @@ export class PostsService {
   async updateReportStatus(adminId: string, id: number, dto: UpdateReportStatusDto) {
     const report = await this.reportRepository.findOne({ where: { id } });
     if (!report) throw new NotFoundException('举报记录不存在');
+    const reason = String(dto.reason || '').trim().slice(0, 500);
+    if (dto.status === 'rejected' && !reason) {
+      throw new BadRequestException('驳回举报必须填写原因');
+    }
     report.status = dto.status as ReportStatus;
     report.handledBy = adminId;
     report.handledAt = new Date();
-    const saved = await this.reportRepository.save(report);
-    return this.serializeReport(saved);
+    await this.dataSource.transaction(async (manager) => {
+      await manager.query(
+        `UPDATE reports
+         SET status = $2, handled_by = $3, handled_at = NOW(), handle_note = $4
+         WHERE id = $1`,
+        [id, dto.status, adminId, reason],
+      );
+      await this.notifyReportReporter(
+        manager,
+        {
+          id: report.id,
+          reporterId: report.reporterId,
+          targetType: report.targetType,
+          targetId: report.targetId,
+        },
+        dto.status,
+        reason,
+        dto.status === 'resolved' ? '举报已处理' : '举报已驳回',
+      );
+    });
+    (report as any).handleNote = reason;
+    return this.serializeReport(report);
+  }
+
+  /** 生成举报处理站内短信（仅发送给举报人，不包含管理员内部备注或其他用户隐私） */
+  private async notifyReportReporter(
+    manager: any,
+    report: { id: number; reporterId: string; targetType: string; targetId: number },
+    status: 'resolved' | 'rejected',
+    reason: string,
+    result: string,
+  ) {
+    if (!report.reporterId) return;
+    const context = await this.resolveReportTargetContext(manager, report);
+    const resultText = reason ? `${result}。处理说明：${reason}` : `${result}。`;
+    await this.notificationsService.create(
+      {
+        userId: report.reporterId,
+        type: 'report_result',
+        title: `举报处理结果：${result}`,
+        content: `你提交的举报（${context.relatedLabel}）已有处理结果：${resultText}`,
+        relatedType: 'report',
+        relatedId: report.id,
+        extra: {
+          itemType: 'report_result',
+          itemTypeLabel: '举报处理',
+          status,
+          result,
+          reason,
+          relatedLabel: context.relatedLabel,
+          detailPath: context.detailPath,
+          detailLabel: context.detailLabel,
+          reportId: report.id,
+          targetType: report.targetType,
+          targetId: report.targetId,
+        },
+        eventKey: `report_result:${report.id}:${status}`,
+      },
+      manager,
+    );
+  }
+
+  private async resolveReportTargetContext(
+    manager: any,
+    report: { id?: number; targetType: string; targetId: number },
+  ) {
+    let relatedLabel = `举报 #${report.id || ''}`.trim();
+    let detailPath = '';
+    let detailLabel = '';
+    if (report.targetType === 'post') {
+      const rows = await manager.query(`SELECT title, content FROM posts WHERE id = $1 LIMIT 1`, [report.targetId]);
+      const title = rows[0]?.title || rows[0]?.content || `帖子 #${report.targetId}`;
+      relatedLabel = `帖子「${String(title).slice(0, 30)}」`;
+      detailPath = `/pages/community/detail?id=${report.targetId}`;
+      detailLabel = '查看帖子';
+    } else if (report.targetType === 'comment') {
+      const rows = await manager.query(
+        `SELECT c.content, c.post_id AS "postId" FROM post_comments c WHERE c.id = $1 LIMIT 1`,
+        [report.targetId],
+      );
+      relatedLabel = `评论「${String(rows[0]?.content || `#${report.targetId}`).slice(0, 30)}」`;
+      if (rows[0]?.postId) {
+        detailPath = `/pages/community/detail?id=${rows[0].postId}`;
+        detailLabel = '查看帖子';
+      }
+    } else if (report.targetType === 'rating') {
+      const rows = await manager.query(
+        `SELECT s.name, s.id AS "shopId" FROM shop_ratings sr JOIN shops s ON s.id = sr.shop_id WHERE sr.id = $1 LIMIT 1`,
+        [report.targetId],
+      );
+      relatedLabel = rows[0]?.name ? `评价（店铺：${rows[0].name}）` : `评价 #${report.targetId}`;
+      if (rows[0]?.shopId) {
+        detailPath = `/pages/detail/detail?id=${rows[0].shopId}`;
+        detailLabel = '查看店铺评价';
+      }
+    } else if (report.targetType === 'message') {
+      relatedLabel = '私信消息';
+      detailPath = '';
+      detailLabel = '';
+    }
+    return { relatedLabel, detailPath, detailLabel };
+  }
+
+  private async notifyPendingReportersForTarget(
+    manager: any,
+    targetType: string,
+    targetId: number,
+    reason: string,
+    result: string,
+  ) {
+    const reports = await manager.query(
+      `SELECT id, reporter_id AS "reporterId", target_type AS "targetType", target_id AS "targetId"
+       FROM reports
+       WHERE target_type = $1 AND target_id = $2 AND status = 'pending'`,
+      [targetType, targetId],
+    );
+    for (const report of reports) {
+      await this.notifyReportReporter(
+        manager,
+        {
+          id: Number(report.id),
+          reporterId: report.reporterId,
+          targetType,
+          targetId,
+        },
+        'resolved',
+        reason,
+        result,
+      );
+    }
   }
 
   /* ───────────────────────── 内部辅助 ───────────────────────── */
@@ -981,6 +1125,7 @@ export class PostsService {
       target,
       reason: row.reason || '',
       status: row.status,
+      handleNote: row.handleNote || '',
       createdAt: row.createdAt,
       handledAt: row.handledAt || null,
       handledBy: row.handledBy || null,

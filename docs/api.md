@@ -1274,3 +1274,44 @@
 
 - 管理后台新增「公告与通知」页面；保留举报记录、评价审核、帖子管理、商家认领、榜单管理、用户管理；管理员不能修改用户评分分值、不能直接指定榜单第一名、不能查看普通用户私信、不显示手机号 / 邮箱 / 密码 / 登录凭证。
 - 实时连接客户端规则：登录后建立 SSE，断线指数退避自动重连（最长 30 秒）并提供 15 秒轮询降级；前台显示轻量 toast，后台尝试系统通知（需浏览器授权）；未读角标 > 99 显示 `99+`，新通知到达时消息图标轻微提示并平滑增加数字。
+
+---
+
+## v0.9.2 增量 · 站内短信与测试账号删除（2026-12-29）
+
+### 1. 站内短信（`/api/notifications` 增量）
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/notifications/:id` | 登录 | 仅返回当前用户自己的单条通知详情（含 `category / itemType / itemTypeLabel / status / result / reason / relatedLabel / detailPath / detailLabel`）；他人或不存在返回 `404` |
+| GET | `/api/notifications` | 登录 | 新增返回 `interactionUnreadCount / systemUnreadCount`；响应字段新增 `category ('system' | 'interaction')` 与结构化短信字段 |
+
+- 分类：互动 = `comment / like / reply / follow / follow_post`；站内短信 = `shop_review / merchant_claim / shop_review / report_result / rating_review / rating_moderation / rating_appeal / account_penalty / announcement`；私信仍为会话与消息接口。
+- 管理员处理结果自动生成站内短信：店铺审核、商家认领、举报处理、评价隐藏 / 删除 / 恢复、评价申诉、账号处罚；管理员后台成功提示「已通过站内短信通知用户」。
+- 驳回必须填写原因；通过（店铺审核 / 认领 / 评价申诉）可填写可选说明 `reviewNote / reason`；举报处理 `PATCH /api/admin/reports/:id` 新增可选 `reason`（`rejected` 必填、`resolved` 选填），写入 `reports.handle_note`。
+- 通知设置：`merchantClaimEnabled / announcementEnabled / ratingReviewEnabled / accountPenaltyEnabled / systemEnabled` 固定为不可关闭（传 `false` 返回 `400「站内短信与账号处罚等必要消息不可关闭」`）；`commentEnabled / likeEnabled / replyEnabled / followEnabled` 可由用户开关。
+- 防重复：沿用 `notifications(user_id, type, event_key)` 唯一索引 + `ON CONFLICT DO NOTHING`；管理员重复相同操作不重复发送。
+- 隐私：通知不包含管理员内部备注、其他用户手机号 / 邮箱 / 登录凭证。
+
+### 2. 评价申诉（需登录）
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/ratings/mine` | 登录 | 返回 `status`（`active / hidden / deleted`）与最新 `appeal: { id, status, reviewNote, createdAt, handledAt } | null` |
+| POST | `/api/ratings/:id/appeal` | 登录 | 仅本人 `hidden / deleted` 评价可申诉；`{ reason (1–500) }`；同评价仅允许一个 `pending` 申诉（冲突 `409`） |
+| GET | `/api/ratings/appeals/mine` | 登录 | 仅返回本人的申诉记录 |
+| GET | `/api/admin/rating-appeals?status=&page=&pageSize=` | 管理员 | 评分申诉列表与计数 `counts: { pending, approved, rejected }` |
+| PATCH | `/api/admin/rating-appeals/:id` | 管理员 | `{ status: 'approved' | 'rejected', reason? }`；`rejected` 必须填写原因；`approved` 恢复 `shop_ratings.status = 'active'` 并重算评分；结果写入 `rating_appeal` 站内短信与审计 |
+
+### 3. 测试账号删除（仅管理员）
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| PATCH | `/api/admin/users/:id/test-account` | 管理员 | `{ isTestAccount: boolean, reason }`；管理员账号禁止标记；写入 `admin_operation_logs`（`user_mark_test / user_unmark_test`） |
+| GET | `/api/admin/users/:id/delete-impact` | 管理员 | 删除影响范围：`user / counts / formalContent / canDelete / blockReason / backupNote`；不返回手机号、邮箱、密码、登录凭证 |
+| DELETE | `/api/admin/users/:id` | 管理员 | `{ reason (必填), confirm: true }`；仅允许明确标记且无正式内容的测试账号；事务内先写入 `account_deletion_logs` 与 `account_deletion_backups`，再清理账号资料 / 登录账号 / 帖子 / 评论 / 评分 / 点赞 / 收藏 / 通知 / 举报 / 私信等关联数据；不删除店铺、榜单与正式评价数据 |
+| POST | `/api/admin/users/batch-delete` | 管理员 | `{ userIds: UUID[] (1–50), reason (必填), confirm: true }`；返回 `{ deletedCount, results, mode: 'batch' }`；任一账号不可删除则整批拒绝 |
+| GET | `/api/admin/users/deletion-logs?page=&pageSize=` | 管理员 | 删除记录：管理员、目标账号、处理方式、原因、影响摘要与时间；不返回备份快照内容 |
+
+- 正式内容判定：`publishedPosts / publishedComments / activeRatings / submittedShops > 0` 时禁止物理删除，提示使用停用或注销；正式用户（`is_test_account = false`）与管理员账号禁止物理删除。
+- 现有停用（封禁 / 禁言）、评分权限限制、注销（退出登录）功能保留；现有接口字段不变（仅新增字段与接口）。

@@ -123,7 +123,7 @@ export class ShopClaimsService {
     };
   }
 
-  async approve(adminId: string, id: number) {
+  async approve(adminId: string, id: number, reviewNote = '') {
     const claim = await this.findClaimOrFail(id);
     if (claim.status !== 'pending') {
       throw new BadRequestException('只能审核待处理的认领申请');
@@ -135,13 +135,14 @@ export class ShopClaimsService {
     if (existingApproved.length) {
       throw new ConflictException('该店铺已有有效认领者，请先解除原认领关系');
     }
+    const note = String(reviewNote || '').trim().slice(0, 500);
 
     await this.dataSource.transaction(async (manager) => {
       await manager.query(
         `UPDATE shop_claims
-         SET status = 'approved', review_note = '', reviewed_by = $2, reviewed_at = NOW(), updated_at = NOW()
+         SET status = 'approved', review_note = $3, reviewed_by = $2, reviewed_at = NOW(), updated_at = NOW()
          WHERE id = $1 AND status = 'pending'`,
-        [id, adminId],
+        [id, adminId, note],
       );
       const rejectedResult = await manager.query(
         `UPDATE shop_claims
@@ -162,10 +163,23 @@ export class ShopClaimsService {
           userId: claim.applicantId,
           type: 'merchant_claim',
           title: '商家认领审核通过',
-          content: `你认领的店铺「${claim.shopName}」已通过审核，现在可以维护店铺基础信息。`,
+          content: note
+            ? `你认领的店铺「${claim.shopName}」已通过审核，现在可以维护店铺基础信息。审核说明：${note}`
+            : `你认领的店铺「${claim.shopName}」已通过审核，现在可以维护店铺基础信息。`,
           relatedType: 'shop_claim',
           relatedId: id,
-          extra: { shopId: claim.shopId, claimId: id, status: 'approved' },
+          extra: {
+            shopId: claim.shopId,
+            claimId: id,
+            itemType: 'merchant_claim',
+            itemTypeLabel: '商家认领',
+            status: 'approved',
+            result: '审核通过',
+            reason: note,
+            relatedLabel: claim.shopName,
+            detailPath: `/pages/shop-claims/index?claimId=${id}&shopId=${claim.shopId}`,
+            detailLabel: '查看认领申请',
+          },
           eventKey: `merchant_claim:${id}:approved`,
         },
         manager,
@@ -179,7 +193,18 @@ export class ShopClaimsService {
             content: `你认领的店铺「${claim.shopName}」未通过审核：该店铺已由其他申请人认领。`,
             relatedType: 'shop_claim',
             relatedId: id,
-            extra: { shopId: claim.shopId, claimantId: id, status: 'rejected' },
+            extra: {
+              shopId: claim.shopId,
+              claimantId: id,
+              itemType: 'merchant_claim',
+              itemTypeLabel: '商家认领',
+              status: 'rejected',
+              result: '审核驳回',
+              reason: '该店铺已由其他申请人认领',
+              relatedLabel: claim.shopName,
+              detailPath: '/pages/shop-claims/index',
+              detailLabel: '查看认领申请',
+            },
             eventKey: `merchant_claim:${id}:other_rejected:${row.applicant_id}`,
           },
           manager,
@@ -211,7 +236,18 @@ export class ShopClaimsService {
           content: `你认领的店铺「${claim.shopName}」未通过审核：${note.slice(0, 500)}`,
           relatedType: 'shop_claim',
           relatedId: id,
-          extra: { shopId: claim.shopId, claimId: id, status: 'rejected' },
+          extra: {
+            shopId: claim.shopId,
+            claimId: id,
+            itemType: 'merchant_claim',
+            itemTypeLabel: '商家认领',
+            status: 'rejected',
+            result: '审核驳回',
+            reason: note.slice(0, 500),
+            relatedLabel: claim.shopName,
+            detailPath: `/pages/shop-claims/index?claimId=${id}&shopId=${claim.shopId}`,
+            detailLabel: '查看认领申请',
+          },
           eventKey: `merchant_claim:${id}:rejected`,
         },
         manager,
@@ -241,7 +277,18 @@ export class ShopClaimsService {
           content: `你认领的店铺「${claim.shopName}」已由管理员解除认领关系。`,
           relatedType: 'shop_claim',
           relatedId: id,
-          extra: { shopId: claim.shopId, claimId: id, status: 'revoked' },
+          extra: {
+            shopId: claim.shopId,
+            claimId: id,
+            itemType: 'merchant_claim',
+            itemTypeLabel: '商家认领',
+            status: 'revoked',
+            result: '已解除认领',
+            reason: '管理员解除认领关系',
+            relatedLabel: claim.shopName,
+            detailPath: `/pages/shop-claims/index?claimId=${id}&shopId=${claim.shopId}`,
+            detailLabel: '查看认领申请',
+          },
           eventKey: `merchant_claim:${id}:revoked`,
         },
         manager,

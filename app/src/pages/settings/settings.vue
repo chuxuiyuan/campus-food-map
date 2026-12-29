@@ -210,21 +210,22 @@
                 </view>
                 <view class="action-row__text">
                   <text class="action-row__label">{{ item.label }}</text>
+                  <text v-if="item.desc" class="action-row__desc">{{ item.desc }}</text>
                 </view>
                 <view
                   class="switch"
                   :class="{
-                    'is-on': Boolean(notificationSettings[item.key]),
-                    'is-disabled': updatingKey === item.key
+                    'is-on': item.locked ? true : Boolean(notificationSettings[item.key]),
+                    'is-disabled': item.locked || updatingKey === item.key
                   }"
                   role="switch"
-                  :aria-checked="Boolean(notificationSettings[item.key])"
+                  :aria-checked="item.locked ? true : Boolean(notificationSettings[item.key])"
                   @click="onToggleNotification(item)"
                 >
                   <view class="switch__dot" />
                 </view>
               </view>
-              <text class="switch-note">账号处罚与评价审核为系统通知，始终开启。</text>
+              <text class="switch-note">站内短信与账号处罚等必要消息不可关闭；互动消息可按需开关。</text>
             </view>
           </view>
         </view>
@@ -398,8 +399,8 @@ const notificationItems = [
   { key: 'likeEnabled', label: '点赞通知', icon: 'heart' },
   { key: 'replyEnabled', label: '回复通知', icon: 'send' },
   { key: 'followEnabled', label: '关注通知', icon: 'user' },
-  { key: 'merchantClaimEnabled', label: '商家认领通知', icon: 'shop' },
-  { key: 'announcementEnabled', label: '系统公告', icon: 'bell' },
+  { key: 'merchantClaimEnabled', label: '商家认领短信', icon: 'shop', locked: true, desc: '站内短信，不可关闭' },
+  { key: 'announcementEnabled', label: '系统公告短信', icon: 'bell', locked: true, desc: '站内短信，不可关闭' },
   { key: 'messageEnabled', label: '私信提醒', icon: 'send' }
 ]
 
@@ -553,6 +554,10 @@ function saveBio() {
 }
 
 async function onToggleNotification(item) {
+  if (item.locked) {
+    uni.showToast({ title: '站内短信与账号处罚等必要消息不可关闭', icon: 'none' })
+    return
+  }
   if (updatingKey.value) return
   if (!loggedIn.value) {
     goLogin()

@@ -13,7 +13,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public, RequireAuth } from '../common/decorators/public.decorator';
-import { RatingQueryDto, SubmitRatingDto, UpdateRatingDto } from './dto/ratings.dto';
+import { CreateRatingAppealDto, RatingQueryDto, SubmitRatingDto, UpdateRatingDto } from './dto/ratings.dto';
 import { RatingsService } from './ratings.service';
 
 @ApiTags('店铺评分与平台测评')
@@ -26,6 +26,25 @@ export class MyRatingsController {
   @ApiOperation({ summary: '我的评价列表（需登录，仅返回自己的评分与评价）' })
   mine(@CurrentUser() user: AuthUser) {
     return this.ratingsService.listMyRatings(user.id);
+  }
+
+  @Get('appeals/mine')
+  @ApiOperation({ summary: '我的评价申诉列表（需登录，仅返回自己的申诉）' })
+  myAppeals(@CurrentUser() user: AuthUser) {
+    return this.ratingsService.listMyAppeals(user.id);
+  }
+
+  @Post(':id/appeal')
+  @RequireAuth()
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '对隐藏或删除的评价提交申诉（需登录，仅可申诉自己的评价）' })
+  createAppeal(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CreateRatingAppealDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.ratingsService.createRatingAppeal(user.id, id, dto.reason);
   }
 }
 

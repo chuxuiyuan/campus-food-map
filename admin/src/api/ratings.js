@@ -55,3 +55,11 @@ export function updateUserRatingPermission(userId, data) {
 export function listOperationLogs(params) {
   return request.get('/admin/operation-logs', { params })
 }
+
+export function listRatingAppeals(params) {
+  return request.get('/admin/rating-appeals', { params })
+}
+
+export function handleRatingAppeal(id, data) {
+  return request.patch(`/admin/rating-appeals/${id}`, data)
+}

@@ -12,6 +12,8 @@ import { isMessageReminderEnabled } from './user-preferences.js'
  * - 网络断开后指数退避自动重连；不支持 EventSource 时回退为轮询
  */
 export const notificationUnreadCount = ref(0)
+export const interactionUnreadCount = ref(0)
+export const systemUnreadCount = ref(0)
 export const messageUnreadCount = ref(0)
 export const totalUnreadCount = computed(
   () => Number(notificationUnreadCount.value || 0) + Number(messageUnreadCount.value || 0)
@@ -61,6 +63,12 @@ function applyUnread(data) {
       data.notificationUnreadCount ?? data.unreadCount ?? 0
     )
   }
+  if (typeof data.interactionUnreadCount === 'number') {
+    interactionUnreadCount.value = Number(data.interactionUnreadCount || 0)
+  }
+  if (typeof data.systemUnreadCount === 'number') {
+    systemUnreadCount.value = Number(data.systemUnreadCount || 0)
+  }
   if (typeof data.messageUnreadCount === 'number') {
     messageUnreadCount.value = Number(data.messageUnreadCount || 0)
   }
@@ -69,6 +77,8 @@ function applyUnread(data) {
 export async function refreshUnread() {
   if (!hasSession()) {
     notificationUnreadCount.value = 0
+    interactionUnreadCount.value = 0
+    systemUnreadCount.value = 0
     messageUnreadCount.value = 0
     return null
   }

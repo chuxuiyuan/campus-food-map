@@ -42,6 +42,6 @@ export function listAdminReports(params) {
   return request.get('/admin/reports', { params })
 }
 
-export function updateAdminReport(id, status) {
-  return request.patch(`/admin/reports/${id}`, { status })
+export function updateAdminReport(id, status, reason = '') {
+  return request.patch(`/admin/reports/${id}`, { status, reason })
 }

@@ -16,6 +16,7 @@ import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorat
 import { Roles } from '../common/decorators/roles.decorator';
 import { AdminQueryShopsDto } from './dto/admin-query-shops.dto';
 import { CreateShopDto } from './dto/create-shop.dto';
+import { ApproveShopDto } from './dto/approve-shop.dto';
 import { RejectShopDto } from './dto/reject-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
 import { UpdateShopStatusDto } from './dto/update-shop-status.dto';
@@ -74,10 +75,14 @@ export class AdminShopsController {
   @Patch(':id/approve')
   @ApiOperation({
     summary: '审核通过店铺（需 JWT）',
-    description: 'pending / rejected → published，记录 reviewed_at 与 reviewed_by，之后公开接口可见。',
+    description: 'pending / rejected → published，记录 reviewed_at 与 reviewed_by，之后公开接口可见；可选 reviewNote 通过说明；用户提交的店铺会收到站内短信。',
   })
-  approve(@Param('id', ParseIntPipe) id: number, @CurrentUser() admin: AuthUser) {
-    return this.shopsService.approve(id, admin);
+  approve(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ApproveShopDto,
+    @CurrentUser() admin: AuthUser,
+  ) {
+    return this.shopsService.approve(id, admin, dto?.reviewNote || '');
   }
 
   @Patch(':id/reject')

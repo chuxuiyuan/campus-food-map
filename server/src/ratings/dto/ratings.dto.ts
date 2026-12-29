@@ -83,6 +83,35 @@ export class ReasonDto {
   reason: string;
 }
 
+export class CreateRatingAppealDto {
+  @ApiProperty({ example: '评价内容真实，申请复核。', description: '申诉原因（1–500 字）' })
+  @Transform(trimTransform)
+  @IsString({ message: 'reason 必须为字符串' })
+  @IsNotEmpty({ message: '请填写申诉原因' })
+  @MaxLength(500, { message: '申诉原因最多 500 个字符' })
+  reason: string;
+}
+
+export class HandleRatingAppealDto {
+  @ApiProperty({ example: 'approved', description: '处理结果：approved 通过 / rejected 驳回' })
+  @IsIn(['approved', 'rejected'], { message: '处理结果只能是 approved 或 rejected' })
+  status: 'approved' | 'rejected';
+
+  @ApiPropertyOptional({ example: '评价内容真实，恢复展示。', description: '处理说明 / 驳回原因（驳回必填，通过选填，0–500 字）' })
+  @IsOptional()
+  @Transform(trimTransform)
+  @IsString({ message: '处理说明必须为字符串' })
+  @MaxLength(500, { message: '处理说明最多 500 个字符' })
+  reason?: string;
+}
+
+export class AdminRatingAppealsQueryDto extends RatingQueryDto {
+  @ApiPropertyOptional({ enum: ['pending', 'approved', 'rejected'], description: '按申诉状态筛选' })
+  @IsOptional()
+  @IsIn(['pending', 'approved', 'rejected'], { message: 'status 仅支持 pending / approved / rejected' })
+  status?: 'pending' | 'approved' | 'rejected';
+}
+
 export class AdminRatingDto {
   @ApiProperty({ example: 4, description: '平台测评评分 1–5 的整数' })
   @Transform(toIntegerScore)

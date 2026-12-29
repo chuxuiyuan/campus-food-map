@@ -190,8 +190,20 @@
       destroy-on-close
     >
       <div v-loading="detailLoading" class="approve-preview">
-        <p class="approve-preview__lead">请确认以下店铺完整信息无误，通过后店铺将立即在用户端公开显示。</p>
+        <p class="approve-preview__lead">请确认以下店铺完整信息无误，通过后店铺将立即在用户端公开显示，并通过站内短信通知提交用户。</p>
         <ShopDetailPanel :shop="target" />
+        <el-form label-position="top" style="margin-top: 14px">
+          <el-form-item label="通过说明（选填，将随站内短信发送给提交用户）">
+            <el-input
+              v-model="approveNote"
+              type="textarea"
+              :rows="3"
+              maxlength="500"
+              show-word-limit
+              placeholder="例如：信息核对无误，欢迎在校内推广"
+            />
+          </el-form-item>
+        </el-form>
       </div>
       <template #footer>
         <div class="drawer-footer">
@@ -267,6 +279,7 @@ const detailLoading = ref(false)
 const detail = ref(null)
 const target = ref(null)
 const approveVisible = ref(false)
+const approveNote = ref('')
 const rejectVisible = ref(false)
 const rejectTarget = ref(null)
 const rejectNote = ref('')
@@ -331,6 +344,7 @@ async function openDetail(row) {
 
 async function openApprove(row) {
   target.value = row
+  approveNote.value = ''
   approveVisible.value = true
   detailLoading.value = true
   try {
@@ -346,8 +360,8 @@ async function confirmApprove() {
   if (acting.value || !target.value) return
   acting.value = true
   try {
-    await approveShop(target.value.id)
-    ElMessage.success('审核已通过，店铺已公开展示')
+    await approveShop(target.value.id, approveNote.value.trim())
+    ElMessage.success('审核已通过，店铺已公开展示 · 已通过站内短信通知用户')
     approveVisible.value = false
     detailVisible.value = false
     await load()
@@ -376,7 +390,7 @@ async function confirmReject() {
   acting.value = true
   try {
     await rejectShop(rejectTarget.value.id, note)
-    ElMessage.success('已驳回该店铺')
+    ElMessage.success('已驳回该店铺 · 已通过站内短信通知用户')
     rejectVisible.value = false
     detailVisible.value = false
     await load()

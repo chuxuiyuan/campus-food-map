@@ -62,6 +62,43 @@
           <view v-if="item.status !== 'active' && item.hiddenReason" class="rating-card__note">
             <text>处理说明：{{ item.hiddenReason }}</text>
           </view>
+
+          <view v-if="item.status !== 'active'" class="rating-card__appeal">
+            <view v-if="item.appeal" class="rating-card__appeal-state">
+              <text class="rating-card__appeal-badge" :class="appealClass(item.appeal.status)">
+                {{ appealStatusLabel(item.appeal.status) }}
+              </text>
+              <text v-if="item.appeal.reviewNote" class="rating-card__appeal-note">
+                处理说明：{{ item.appeal.reviewNote }}
+              </text>
+            </view>
+
+            <template v-if="canAppeal(item)">
+              <view v-if="appealEditingId === item.id" class="appeal-editor" @click.stop>
+                <textarea
+                  v-model="appealReason"
+                  class="ce-textarea appeal-editor__input"
+                  maxlength="500"
+                  placeholder="说明申诉理由（1–500 字）"
+                />
+                <view class="appeal-editor__actions">
+                  <view class="ce-btn ce-btn--ghost ce-btn--sm" @click.stop="cancelAppeal">取消</view>
+                  <view
+                    class="ce-btn ce-btn--primary ce-btn--sm"
+                    :class="{ 'is-disabled': appealSubmitting || !appealReason.trim() }"
+                    @click.stop="submitAppeal(item)"
+                  >
+                    <text>{{ appealSubmitting ? '提交中…' : '提交申诉' }}</text>
+                    <view class="ce-btn__pod"><cf-icon name="arrowRight" :size="12" /></view>
+                  </view>
+                </view>
+              </view>
+              <view v-else class="ce-btn ce-btn--ghost ce-btn--sm" @click.stop="startAppeal(item)">
+                <cf-icon name="edit" :size="13" />
+                <text>申请申诉</text>
+              </view>
+            </template>
+          </view>
         </view>
       </view>
     </view>
@@ -73,7 +110,7 @@ import { ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
-import { fetchMyRatings } from '../../api/social.js'
+import { createRatingAppeal, fetchMyRatings } from '../../api/social.js'
 import { hasSession } from '../../utils/session.js'
 import { getCurrentPageUrl, requireLogin } from '../../utils/auth-guard.js'
 
@@ -81,6 +118,9 @@ const loggedIn = ref(false)
 const loading = ref(false)
 const list = ref([])
 const highlightId = ref('')
+const appealEditingId = ref(null)
+const appealReason = ref('')
+const appealSubmitting = ref(false)
 
 onLoad((options) => {
   highlightId.value = options && options.id ? decodeURIComponent(String(options.id)) : ''
@@ -110,14 +150,64 @@ async function load() {
 
 function statusLabel(status) {
   if (status === 'hidden') return '已隐藏'
+  if (status === 'deleted') return '已删除'
   if (status === 'active') return '展示中'
   return '未知状态'
 }
 
 function statusClass(status) {
   if (status === 'active') return 'ce-tag--olive'
-  if (status === 'hidden') return 'ce-tag--primary'
+  if (status === 'hidden' || status === 'deleted') return 'ce-tag--primary'
   return ''
+}
+
+function appealStatusLabel(status) {
+  if (status === 'pending') return '申诉处理中'
+  if (status === 'approved') return '申诉已通过'
+  if (status === 'rejected') return '申诉已驳回'
+  return '申诉状态'
+}
+
+function appealClass(status) {
+  if (status === 'approved') return 'is-olive'
+  if (status === 'rejected') return 'is-danger'
+  return ''
+}
+
+function canAppeal(item) {
+  if (!['hidden', 'deleted'].includes(item.status)) return false
+  return !item.appeal || item.appeal.status === 'rejected'
+}
+
+function startAppeal(item) {
+  appealEditingId.value = item.id
+  appealReason.value = ''
+}
+
+function cancelAppeal() {
+  appealEditingId.value = null
+  appealReason.value = ''
+}
+
+async function submitAppeal(item) {
+  if (appealSubmitting.value) return
+  const reason = String(appealReason.value || '').trim()
+  if (!reason) {
+    uni.showToast({ title: '请填写申诉理由', icon: 'none' })
+    return
+  }
+  appealSubmitting.value = true
+  try {
+    await createRatingAppeal(item.id, reason)
+    appealEditingId.value = null
+    appealReason.value = ''
+    uni.showToast({ title: '申诉已提交', icon: 'none' })
+    await load()
+  } catch (error) {
+    uni.showToast({ title: (error && error.message) || '提交失败，请稍后重试', icon: 'none' })
+  } finally {
+    appealSubmitting.value = false
+  }
 }
 
 function formatTime(value) {
@@ -288,6 +378,68 @@ function goLogin() {
     color: $cf-danger;
     font-size: 12px;
     line-height: 1.6;
+  }
+
+  &__appeal {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid $cf-hairline;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  &__appeal-state {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__appeal-badge {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: $cf-radius-pill;
+    background: $cf-paper-deep;
+    color: var(--cf-ink-2);
+    font-size: 11px;
+
+    &.is-olive {
+      background: $cf-olive-tint;
+      color: $cf-olive;
+    }
+
+    &.is-danger {
+      background: $cf-danger-tint;
+      color: $cf-danger;
+    }
+  }
+
+  &__appeal-note {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--cf-ink-2);
+  }
+}
+
+.appeal-editor {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  &__input {
+    min-height: 72px;
+    font-size: 13px;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
   }
 }
 </style>

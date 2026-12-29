@@ -345,3 +345,11 @@
 | 测试人 | 待填写 |
 | 真机通过 / 失败用例数 | 待填写 |
 | 遗留问题 | 待填写 |
+
+## 六、v0.9.2 消息与测试账号删除验证（2026-12-29）
+
+- **本地端到端**：消息分类（互动 / 站内短信 / 私信）、未读统计与全部已读、`GET /api/notifications/:id` 本人可读 / 他人 404、通知设置锁定项返回 400、互动项可开关；店铺驳回（同原因重复驳回仅 1 条）、商家认领、举报处理、评分隐藏、评价申诉、账号禁言均生成对应站内短信且 `event_key` 去重。
+- **测试账号删除**：管理员标记测试账号；正式用户存在正式内容时删除返回 400 并提示使用停用或注销；管理员账号 `canDelete = false`；干净测试账号单删与批删成功，写入 `account_deletion_logs / account_deletion_backups`（本地 3 条）；`deletion-logs` 返回管理员 / 目标账号 / 方式 / 原因 / 影响 / 时间，不返回备份内容；店铺 / 榜单 / 正式评价计数不变。
+- **迁移幂等**：本地库连续执行两次 `20261230_v0_9_2_messages_test_accounts.sql` 通过，原有 `notifications / messages` 数据保留；生产迁移前备份保存至本地 `server/backups/prod-supabase-before-v0_9_2-*.json`（不提交），迁移后 `messages = 6 / shops = 15 / profiles = 12` 与备份一致。
+- **构建与红线**：`server npm run build`、`admin npm run build`、`app npm run build:h5` 通过；源码无 `<web-view>`，无本地地址作为正式接口；管理后台构建产物中 `localhost` 仅来自第三方依赖字符串。
+- **交付截图**：`/workspace/campus-food-map-screenshots/v2/{messages,sms-detail,unread,deletion-confirm}.png`。

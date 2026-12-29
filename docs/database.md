@@ -910,3 +910,38 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
 | `conversations / conversation_participants / messages` | 启用 | 收紧私信：删除 `conversations_admin_all`、`conversation_participants_admin_all`、`messages_admin_all` 策略，管理员不能读取普通用户私信、会话与参与者；仅会话参与者可访问自己的会话与消息；`messages` 写入强制 `sender_id = auth.uid()` 且账号未被禁言 / 封禁 |
 
 RLS 本地验证脚本：`server/scripts/rls-v0_9_0-messages-test.py`（23 项全部通过）。
+
+## v0.9.2 增量 · 站内短信与测试账号删除
+
+迁移文件：`server/sql/migrations/20261230_v0_9_2_messages_test_accounts.sql`（执行前备份；单事务、可重复执行；不删除现有数据）。
+
+### 1. `profiles.is_test_account`
+
+`BOOLEAN NOT NULL DEFAULT FALSE`，仅管理员可通过 `PATCH /api/admin/users/:id/test-account` 标记；部分索引 `idx_profiles_is_test_account (is_test_account) WHERE is_test_account = TRUE`。正式用户默认 `FALSE`，不允许物理删除。
+
+### 2. `reports.handle_note`
+
+`TEXT NOT NULL DEFAULT ''`，保存管理员处理举报时填写并向举报人展示的处理说明（不保存管理员内部备注）；`rejected` 必填、`resolved` 选填。
+
+### 3. `rating_appeals` 评分申诉
+
+`id / rating_id / user_id / reason / status (pending|approved|rejected) / review_note / handled_by / handled_at / created_at / updated_at`；`uq_rating_appeals_pending (rating_id) WHERE status = 'pending'` 保证同一评价同时仅一个待处理申诉；`updated_at` 触发器。通过后恢复 `shop_ratings.status = 'active'`，失败 / 驳回原因写入 `review_note`，结果写入 `notifications (type = 'rating_appeal')`。
+
+### 4. `account_deletion_logs / account_deletion_backups`
+
+- `account_deletion_logs`：`admin_id / target_user_id / target_nickname / target_role / mode (single|batch) / reason / impact JSONB / created_at`，记录管理员、目标账号、处理方式、原因、影响摘要与时间；与 `admin_operation_logs`、`notifications` 分别保存。
+- `account_deletion_backups`：`log_id / target_user_id / snapshot JSONB / created_at`，删除前在事务内保存账号资料、登录账号、帖子、评论、评分、申诉、点赞、收藏、通知、通知设置、举报、会话与私信、关注、认领、投票等快照；仅后端服务可访问。
+
+### 5. RLS 配置（Supabase `anon / authenticated`）
+
+| 表 | RLS | 策略与权限 |
+|---|---|---|
+| `rating_appeals` | 启用 | 仅 `authenticated` 可 `SELECT / INSERT`；`rating_appeals_select_own / rating_appeals_insert_own` 限制 `user_id = auth.uid()`；`rating_appeals_admin_select / rating_appeals_admin_update` 仅 `is_admin()`；`anon` 无权限 |
+| `account_deletion_logs` | 启用 | 仅 `account_deletion_logs_admin_select` 允许管理员 `SELECT`；`anon / authenticated` 不能写入 |
+| `account_deletion_backups` | 启用 | 对 `anon / authenticated` 全部 `REVOKE`，仅后端服务可读写 |
+
+### 6. 站内短信分类（`notifications`）
+
+- 互动：`comment / like / reply / follow / follow_post`；
+- 站内短信：`shop_review / merchant_claim / shop_claim / report_result / rating_review / rating_moderation / rating_appeal / account_penalty / announcement`；
+- 结构化字段保存在 `extra`：`itemType / itemTypeLabel / status / result / reason / relatedLabel / detailPath / detailLabel`；事件去重沿用 `uq_notifications_event`。

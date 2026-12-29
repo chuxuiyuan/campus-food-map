@@ -98,6 +98,18 @@ export class CreateShopClaimDto {
   applicantId?: string;
 }
 
+export class ApproveShopClaimDto {
+  @ApiPropertyOptional({
+    example: '核对无误，请按规范维护店铺信息。',
+    description: '审核通过说明（选填，0–500 字，将随站内短信告知申请人）',
+  })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString({ message: '审核说明必须为字符串' })
+  @MaxLength(500, { message: '审核说明最多 500 个字' })
+  reviewNote?: string;
+}
+
 export class RejectShopClaimDto {
   @ApiProperty({ example: '联系方式无法核实，请补充店铺经营证明。', description: '驳回原因（1–500 字）' })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))

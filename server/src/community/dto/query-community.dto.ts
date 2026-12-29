@@ -101,6 +101,15 @@ export class UpdateReportStatusDto {
   @ApiPropertyOptional({ example: 'resolved', description: '处理结果：resolved / rejected' })
   @IsIn(['resolved', 'rejected'], { message: '处理状态只能是 resolved 或 rejected' })
   status: 'resolved' | 'rejected';
+
+  @ApiPropertyOptional({
+    example: '已核实并处理违规内容',
+    description: '处理说明 / 驳回原因：rejected 必填；resolved 选填（将随站内短信告知举报人）',
+  })
+  @IsOptional()
+  @IsString({ message: '处理说明必须为字符串' })
+  @MaxLength(500, { message: '处理说明最多 500 个字符' })
+  reason?: string;
 }
 
 export class UpdatePostPinDto {

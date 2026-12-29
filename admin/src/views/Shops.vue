@@ -749,18 +749,26 @@ async function submitForm() {
 }
 
 async function approveRow(row) {
+  let note = ''
   try {
-    await ElMessageBox.confirm(
-      `审核通过「${row.name}」后，店铺将立即在用户端公开显示。确定通过吗？`,
+    const res = await ElMessageBox.prompt(
+      `审核通过「${row.name}」后，店铺将立即在用户端公开显示。可填写通过说明（选填），审核结果会通过站内短信通知提交用户。`,
       '审核通过',
-      { confirmButtonText: '确认通过', cancelButtonText: '取消', type: 'warning' }
+      {
+        confirmButtonText: '确认通过',
+        cancelButtonText: '取消',
+        inputPlaceholder: '通过说明（选填）',
+        inputType: 'textarea',
+        inputValidator: (value) => (String(value || '').length <= 500 ? true : '通过说明最多 500 个字符')
+      }
     )
+    note = String(res.value || '').trim()
   } catch {
     return
   }
   try {
-    await approveShop(row.id)
-    ElMessage.success('审核已通过，店铺已公开展示')
+    await approveShop(row.id, note)
+    ElMessage.success('审核已通过，店铺已公开展示 · 已通过站内短信通知用户')
     await load()
   } catch {
     // 拦截器已提示
@@ -823,7 +831,7 @@ async function submitReject() {
   rejectSaving.value = true
   try {
     await rejectShop(rejectTarget.value.id, note)
-    ElMessage.success('已驳回该店铺')
+    ElMessage.success('已驳回该店铺 · 已通过站内短信通知用户')
     rejectVisible.value = false
     await load()
   } catch {

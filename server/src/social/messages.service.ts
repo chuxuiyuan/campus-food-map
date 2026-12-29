@@ -12,6 +12,7 @@ import {
   SendMessageDto,
 } from './dto/social.dto';
 import { RealtimeService } from './realtime.service';
+import { NotificationsService } from './notifications.service';
 
 @Injectable()
 export class MessagesService {
@@ -19,6 +20,7 @@ export class MessagesService {
     private readonly dataSource: DataSource,
     private readonly accountStatus: AccountStatusService,
     private readonly realtime: RealtimeService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   /** 会话列表：只返回当前登录用户参与的会话 */
@@ -212,13 +214,48 @@ export class MessagesService {
       [messageId],
     );
     if (!rows.length) throw new NotFoundException('消息不存在');
+    const handleReason = '被举报的私信消息已删除';
     await this.dataSource.transaction(async (manager) => {
+      const reports = await manager.query(
+        `SELECT id, reporter_id AS "reporterId"
+         FROM reports
+         WHERE target_type = 'message' AND target_id = $1 AND status = 'pending'`,
+        [messageId],
+      );
+      for (const report of reports) {
+        if (!report.reporterId) continue;
+        await this.notificationsService.create(
+          {
+            userId: report.reporterId,
+            type: 'report_result',
+            title: '举报处理结果：内容已删除',
+            content: `你提交的私信举报已有处理结果：内容已删除。处理说明：${handleReason}`,
+            relatedType: 'report',
+            relatedId: Number(report.id),
+            extra: {
+              itemType: 'report_result',
+              itemTypeLabel: '举报处理',
+              status: 'resolved',
+              result: '内容已删除',
+              reason: handleReason,
+              relatedLabel: '私信消息',
+              detailPath: '',
+              detailLabel: '',
+              reportId: Number(report.id),
+              targetType: 'message',
+              targetId: messageId,
+            },
+            eventKey: `report_result:${report.id}:resolved`,
+          },
+          manager,
+        );
+      }
       await manager.query(`DELETE FROM messages WHERE id = $1`, [messageId]);
       await manager.query(
         `UPDATE reports
-         SET status = 'resolved', handled_by = $1, handled_at = NOW()
+         SET status = 'resolved', handled_by = $1, handled_at = NOW(), handle_note = $3
          WHERE target_type = 'message' AND target_id = $2 AND status = 'pending'`,
-        [adminId, messageId],
+        [adminId, messageId, handleReason],
       );
     });
     return { id: messageId, deleted: true };

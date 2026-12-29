@@ -4,8 +4,9 @@ export function listAdminShopClaims(params) {
   return request.get('/admin/shop-claims', { params })
 }
 
-export function approveAdminShopClaim(id) {
-  return request.patch(`/admin/shop-claims/${id}/approve`)
+export function approveAdminShopClaim(id, reviewNote = '') {
+  const data = reviewNote ? { reviewNote } : {}
+  return request.patch(`/admin/shop-claims/${id}/approve`, data)
 }
 
 export function rejectAdminShopClaim(id, reviewNote) {
