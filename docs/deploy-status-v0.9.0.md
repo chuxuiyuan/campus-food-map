@@ -150,12 +150,12 @@
 | 是否发现 127.0.0.1 | 未发现：扫描 `app/src`、`admin/src`、`app/dist/build/{h5,app}`、`admin/dist` 无 `127.0.0.1` |
 | 是否发现 localhost | 未作为接口地址：应用源码与构建产物无正式接口配置；`admin/dist` 第三方库（URL 校验正则 / 库默认值）字符串除外 |
 | 是否发现 41485 | 未发现 |
-| 是否可以部署 | **可以部署**：三端构建与 89 项验收、57 项 RLS 全部通过。说明：`十二、v0.9.0 部署记录` 中的 3 个 Trae 预览站点为上一轮 v0.9.0 构建，**不包含本轮修订版（关闭匿名 / 暂无评分 / 后台用户管理）最新改动**，需在重新构建后按同样流程重新部署；原 Railway / Cloudflare 生产（v0.7.0）未改动，升级前仍须先备份生产库 → 执行 `20261229_v0_9_0_ratings_rankings.sql`（含 `user_admin_status` / `admin_operation_logs` 新结构）→ 重新部署后端与前端 |
+| 是否可以部署 | **已部署（生产环境已升级到 v0.9.0 最新版）**：先备份 Supabase 生产库 → 执行 v0.8.0 与 v0.9.0 迁移 → Railway 部署最新后端 → Cloudflare Pages 部署最新管理后台与 H5，详见「十三、原生产环境升级记录（2026-12-29）」。三端构建、89 项验收、57 项 RLS 全部通过 |
 | 是否可以进行 APK 打包 | 可以按 v0.9.0 资源打包：`manifest.json` 已为 `versionName v0.9.0` / `versionCode 900`，`app build:app` 通过；需在 HBuilderX 使用已部署 v0.9.0 的线上后端完成云打包（本环境未生成 APK） |
-| 尚未完成的功能 | 第一版明确不做：评分评论回复、评价图片、榜单手动指定名次；APK 云打包未在本环境执行（缺少 HBuilderX 登录）；最新修订版尚未重新部署到 Trae 预览站点 |
+| 尚未完成的功能 | 第一版明确不做：评分评论回复、评价图片、榜单手动指定名次；APK 云打包未在本环境执行（缺少 HBuilderX 登录）；Trae 预览站点仍为上一轮构建，原生产站点已升级为最新 v0.9.0 |
 | 当前版本 | **v0.9.0** |
 
-## 十二、v0.9.0 部署记录（上一轮预览构建，待按修订版重新部署）
+## 十二、v0.9.0 部署记录（Trae 预览站点，上一轮构建）
 
 - 部署平台：Trae 托管部署（FunctionWeb，Node.js 20），3 个站点均为「所有人可见（public）」，部署状态 `succeeded`
 - **注意**：以下 3 个站点为修订版代码合入前的 v0.9.0 构建；本轮修订版（关闭匿名展示、暂无评分语义、`user_admin_status` 与后台用户管理、RLS 57 项）已通过本地验收与构建，但尚未重新上传部署，线上访问仍为旧版
@@ -168,6 +168,31 @@
   - 后端使用内嵌 PGlite（打包在 FunctionWeb 单进程内，启动时执行 `server/sql/schema.sql`），数据目录位于运行时临时目录，**容器重启或重新部署后数据可能重置**；本次实例初始化数据来自 v0.6 备份（9 家店铺、3 个榜单、10 个账号资料，含 super_admin 管理员资料），不包含 v0.7 之后新增的帖子 / 评论 / 评分数据
   - Auth 复用现有 Supabase Auth 项目（使用公开 anon key 与 JWKS 校验 token，未写入任何服务端密钥）；现有账号可直接登录，新注册账号会写入该 Supabase Auth 项目；预览库为独立数据副本，不触碰生产 v0.7.0（Railway / Cloudflare）数据库与站点
   - 管理后台与 H5 原构建产物文件数超过静态直传阈值，已按平台要求自动转换为 FunctionWeb（HTML 由函数服务，`/assets/`、`/static/` 静态资源独立挂载）
-- 原生产环境检查：`https://campus-food-map-api-production.up.railway.app/health` 仍返回 `{"status":"ok","version":"0.7.0"}`；`*.pages.dev` 均 `200`，未做任何改动
+- 原生产环境随后已升级（2026-12-29），详见「十三、原生产环境升级记录」
+
+## 十三、原生产环境升级记录（2026-12-29，v0.7.0 → v0.9.0 最新版）
+
+- **数据库备份**：迁移前通过 Supabase Management API 导出生产库全部 `public` 表数据、`auth.users`、序列与结构元数据至 `server/backups/supabase-before-v0.9.0-20261229-160135.json`（已 gitignore，含敏感数据不提交）
+- **生产数据库迁移**（Supabase 项目 `ewuemofxypdocauxgusx`，PostgreSQL 17）：
+  1. 先执行 `20261229_v0_8_0_social_merchant.sql`（补齐 v0.8 社交 / 认领 / 通知 6 张表与 `reports` 扩展）
+  2. 再执行 `20261229_v0_9_0_ratings_rankings.sql`（新增 `shop_ratings / admin_shop_ratings / shop_rating_audit / user_admin_status / admin_operation_logs` 与 RLS / 触发器）
+  - 迁移后旧数据保留验证：`profiles 12 / shops 11 / rankings 1 / posts 1 / post_comments 1 / reviews 1` 与迁移前一致
+- **后端（Railway）**：
+  - 项目 `campus-food-map-api`，服务 `campus-food-map-api`，环境 `production`
+  - 部署 ID：`7acf49dc-6f6f-47d5-88b7-382f6e696f86`，状态 `SUCCESS`
+  - 验证 `GET /health` 返回 `{"status":"ok","service":"campus-food-map-server","version":"0.9.0",...}`
+  - 验证 `GET /api/shops` 返回 `ratingSummary`（无评分 `averageScore: null / ratingCount: 0`）、`GET /api/shops/:id/rating-summary` 返回 `averageScore: null / user_rating: null`、`GET /api/shops/:id/admin-rating` 正常；`GET /api/admin/users` 未登录返回 `401`
+- **管理后台（Cloudflare Pages）**：
+  - 项目 `campus-food-map-admin`，构建时注入 `VITE_API_BASE_URL=https://campus-food-map-api-production.up.railway.app/api`、`VITE_USER_APP_URL=https://campus-food-map-h5.pages.dev`
+  - 部署地址：<https://campus-food-map-admin.pages.dev>（本次部署预览 <https://4853dea3.campus-food-map-admin.pages.dev>）
+  - 验证新构建资源 `assets/index-Dy8XI2Qv.js` 可访问，CORS 允许 `https://campus-food-map-admin.pages.dev`
+- **用户端 H5（Cloudflare Pages）**：
+  - 项目 `campus-food-map-h5`，构建时注入 `VITE_API_BASE_URL=https://campus-food-map-api-production.up.railway.app/api`
+  - 部署地址：<https://campus-food-map-h5.pages.dev>（本次部署预览 <https://3233fce3.campus-food-map-h5.pages.dev>）
+  - 验证新构建资源 `assets/index-CY8K1BOR.js` 可访问，CORS 允许 `https://campus-food-map-h5.pages.dev`
+- **访问入口（当前生产）**：
+  - 用户端 H5：<https://campus-food-map-h5.pages.dev>
+  - 管理后台：<https://campus-food-map-admin.pages.dev>
+  - 后端 API：<https://campus-food-map-api-production.up.railway.app>（`/health` 为 `0.9.0`）
 - 未提交 `.env` 或真实密钥；`server/.env`、`admin/.env`、`app/.env.development`、`server/backups/` 均被 gitignore 忽略
 - APK 云打包仍需在 HBuilderX 使用已部署的 HTTPS 后端地址完成（本环境未生成 APK）
