@@ -1111,7 +1111,7 @@
 | GET | `/api/shops/:id/ratings?page=&pageSize=` | 公开 | 店铺评分与评价列表（分页）；仅返回 `status = active` 的评分；响应含 `list / total / page / pageSize / totalPages / averageScore / ratingCount / distribution`；单条含 `id / shopId / userId / user { id, nickname, avatarUrl } / userNickname / score / review / status / createdAt / updatedAt` |
 | GET | `/api/shops/:id/rating-summary` | 公开（携带 Token 返回本人评分） | 实时汇总：`averageScore`（保留 2 位小数，别名 `averageRating`，**无有效评分时为 `null`**）、`ratingCount`（别名 `count`，无评分为 `0`）、`distribution`（键 `"1","1.5",…,"5"` 的计数对象）、`starDistribution`（`[{ score, count }]`）、`user_rating`（别名 `currentUserRating / userRating / myRating`，无则为 `null`）；仅统计 `status = active`；无有效评分时不得显示 `0.0`，前端显示「暂无评分」 |
 | GET | `/api/shops/:id/admin-rating` | 公开 | 平台测评汇总：`score` / `averageScore`（无测评时 `null`）、`count`、`adminRatingCount`、`comment`、`ratings`（管理员测评列表）、`currentAdminRating`（携带管理员 Token 时返回本人测评）；平台测评单独展示，不代替学生评分 |
-| POST | `/api/shops/:id/ratings` | 登录 | 提交评分与评价，body：`{ score(1–5，0.5 步进), review?(≤1000 字) }`；同一用户对同一店铺仅一条有效评分，重复提交 `409`；`score` 非 0.5 步进或超出范围 `400`；账号被禁止评分（`profiles.can_rate = false` 或 `user_admin_status.rating_allowed = false`）时 `403`；未设置昵称返回 `400「请先在个人资料中完善昵称」`；返回评分记录与最新 `summary` |
+| POST | `/api/shops/:id/ratings` | 登录 | 提交评分与评价，body：`{ score(1–5 整数，仅接受 1/2/3/4/5), review?(≤1000 字) }`；同一用户对同一店铺仅一条有效评分，重复提交 `409`；`score` 非整数（含小数 / 半星 / 布尔值）或超出范围 `400`；账号被禁止评分（`profiles.can_rate = false` 或 `user_admin_status.rating_allowed = false`）时 `403`；未设置昵称返回 `400「请先在个人资料中完善昵称」`；返回评分记录与最新 `summary` |
 | PATCH | `/api/shops/:id/ratings` | 登录（本人） | 修改自己的评分 / 评价，body：`{ score?, review? }`（至少一项）；仅能修改当前登录用户的评分；未见记录 `404`；评分被管理员隐藏或删除后返回 `403`；返回评分记录与最新 `summary` |
 | DELETE | `/api/shops/:id/ratings` | 登录（本人） | 删除自己的评分与评价（物理删除），删除后实时重算平均分 / 人数 / 分布；未见记录 `404`，被管理员处理 `403`；返回 `{ deleted: true, shopId, summary }` |
 
@@ -1125,7 +1125,7 @@
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
 | GET | `/api/admin/shops/:id/admin-rating` | 管理员 | 查看某店铺平台测评汇总与当前管理员自己的测评（返回结构同公开接口，含 `currentAdminRating`） |
-| POST | `/api/admin/shops/:id/admin-rating` | 管理员 | 设置平台测评，body：`{ score(1–5，0.5 步进), comment?(≤1000 字), reason(必填) }`；同一管理员同店仅一条，重复 `409`；写入 `shop_rating_audit`（`action=admin_rating_create`，`rating_id=NULL`） |
+| POST | `/api/admin/shops/:id/admin-rating` | 管理员 | 设置平台测评，body：`{ score(1–5 整数，仅接受 1/2/3/4/5), comment?(≤1000 字), reason(必填) }`；同一管理员同店仅一条，重复 `409`；写入 `shop_rating_audit`（`action=admin_rating_create`，`rating_id=NULL`） |
 | PATCH | `/api/admin/shops/:id/admin-rating` | 管理员 | 修改当前管理员的平台测评，body：`{ score?, comment?, reason(必填) }`；仅修改本人测评，不影响普通用户评分；写入审计（`admin_rating_update`） |
 | DELETE | `/api/admin/shops/:id/admin-rating` | 管理员 | 删除当前管理员的平台测评，`reason` 必填（请求体或 query `?reason=`）；写入审计（`admin_rating_delete`）；返回 `{ deleted: true, shopId, id }` |
 

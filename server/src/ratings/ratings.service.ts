@@ -17,7 +17,7 @@ import {
   UpdateRatingDto,
 } from './dto/ratings.dto';
 
-const HALF_STAR_LEVELS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+const RATING_LEVELS = [1, 2, 3, 4, 5];
 
 @Injectable()
 export class RatingsService {
@@ -70,7 +70,7 @@ export class RatingsService {
 
   async createRating(shopId: number, userId: string, dto: SubmitRatingDto) {
     await this.assertPublicShop(shopId);
-    this.assertHalfStar(dto.score);
+    this.assertIntegerScore(dto.score);
     await this.assertCanRate(userId);
     await this.accountStatus.requireNickname(userId, '评分');
 
@@ -121,7 +121,7 @@ export class RatingsService {
     if (dto.score === undefined && dto.review === undefined) {
       throw new BadRequestException('请至少修改评分或评价内容');
     }
-    if (dto.score !== undefined) this.assertHalfStar(dto.score);
+    if (dto.score !== undefined) this.assertIntegerScore(dto.score);
     await this.assertCanRate(userId);
     await this.accountStatus.requireNickname(userId, '评分');
 
@@ -413,7 +413,7 @@ export class RatingsService {
   ) {
     const shopRows = await this.dataSource.query(`SELECT id FROM shops WHERE id = $1 LIMIT 1`, [shopId]);
     if (!shopRows.length) throw new NotFoundException('店铺不存在');
-    this.assertHalfStar(dto.score);
+    this.assertIntegerScore(dto.score);
     const existing = await this.dataSource.query(
       `SELECT id FROM admin_shop_ratings WHERE shop_id = $1 AND admin_id = $2 LIMIT 1`,
       [shopId, adminId],
@@ -466,7 +466,7 @@ export class RatingsService {
     if (dto.score === undefined && dto.comment === undefined) {
       throw new BadRequestException('请至少修改评分或测评说明');
     }
-    if (dto.score !== undefined) this.assertHalfStar(dto.score);
+    if (dto.score !== undefined) this.assertIntegerScore(dto.score);
     const current = rows[0];
     const nextScore = dto.score !== undefined ? dto.score : Number(current.score);
     const nextComment = dto.comment !== undefined ? dto.comment.trim() : current.comment || '';
@@ -588,14 +588,9 @@ export class RatingsService {
     await this.accountStatus.assertCanRate(userId);
   }
 
-  private assertHalfStar(score: number) {
-    if (
-      !Number.isFinite(score) ||
-      score < 1 ||
-      score > 5 ||
-      Math.abs(score * 2 - Math.round(score * 2)) > 1e-9
-    ) {
-      throw new BadRequestException('评分范围为 1–5，且仅支持 0.5 半星步进');
+  private assertIntegerScore(score: number) {
+    if (!Number.isInteger(score) || score < 1 || score > 5) {
+      throw new BadRequestException('评分范围为 1–5 的整数');
     }
   }
 
@@ -608,7 +603,7 @@ export class RatingsService {
       [shopId],
     );
     const distribution: Record<string, number> = {};
-    for (const level of HALF_STAR_LEVELS) {
+    for (const level of RATING_LEVELS) {
       distribution[String(level)] = 0;
     }
     let ratingCount = 0;
@@ -618,8 +613,8 @@ export class RatingsService {
       const count = Number(row.count || 0);
       ratingCount += count;
       totalScore += score * count;
-      const key = String(score);
-      distribution[key] = (distribution[key] || 0) + count;
+      const bucket = Math.min(5, Math.max(1, Math.round(score)));
+      distribution[String(bucket)] = (distribution[String(bucket)] || 0) + count;
     }
     const averageScore = ratingCount ? Math.round((totalScore / ratingCount) * 100) / 100 : null;
     let currentUserRating: any = null;
@@ -644,7 +639,7 @@ export class RatingsService {
         };
       }
     }
-    const starDistribution = HALF_STAR_LEVELS.map((score) => ({
+    const starDistribution = RATING_LEVELS.map((score) => ({
       score,
       count: distribution[String(score)] || 0,
     }));

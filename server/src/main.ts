@@ -113,7 +113,7 @@ async function bootstrap() {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('校园食集（Campus Eats） API')
       .setDescription(
-        'v0.9.0：新增登录用户半星评分与评价、管理员平台测评（与用户评分分开存储）、评分审核与审计记录、自动榜单（高分榜 / 人气榜 / 好评榜 / 编辑推荐榜）、帖子置顶有效期与管理操作日志；保留游客浏览公开店铺、榜单、评分与评论，以及 Supabase Auth 账号、店铺审核、社区 / 私信 / 关注 / 通知 / 商家认领能力。点击右上角 Authorize 输入 Supabase access token 后即可调试需登录接口。',
+        'v0.9.0：新增登录用户整数评分与评价、管理员平台测评（与用户评分分开存储）、评分审核与审计记录、自动榜单（高分榜 / 人气榜 / 好评榜 / 编辑推荐榜）、帖子置顶有效期与管理操作日志；保留游客浏览公开店铺、榜单、评分与评论，以及 Supabase Auth 账号、店铺审核、社区 / 私信 / 关注 / 通知 / 商家认领能力。点击右上角 Authorize 输入 Supabase access token 后即可调试需登录接口。',
       )
       .setVersion('0.9.0')
       .addBearerAuth(

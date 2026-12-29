@@ -30,7 +30,7 @@ profiles   1 ──── N user_follows  # 关注关系（UNIQUE(follower_id, f
 shops      1 ──── N shop_claims   # 商家认领申请（pending / approved / rejected / revoked；每店仅一个 approved，v0.8.0）
 profiles   1 ──── N shop_claims   # 申请人 applicant_id / 审核人 reviewed_by（v0.8.0）
 profiles   1 ──── N notifications # 站内通知（新帖粉丝通知、认领审核结果等，v0.8.0）
-shops      1 ──── N shop_ratings        # 用户评分与评价（UNIQUE(shop_id, user_id)、score 1–5 支持 0.5 半星、status active/hidden/deleted，v0.9.0）
+shops      1 ──── N shop_ratings        # 用户评分与评价（UNIQUE(shop_id, user_id)、score 1–5、status active/hidden/deleted，v0.9.0；后端接口仅接受 1–5 整数）
 profiles   1 ──── N shop_ratings        # 评分用户 user_id / 处理管理员 handled_by（v0.9.0）
 shops      1 ──── N admin_shop_ratings  # 管理员平台测评（UNIQUE(shop_id, admin_id)，与用户评分分开存储，v0.9.0）
 profiles   1 ──── N admin_shop_ratings  # 测评管理员 admin_id（v0.9.0）
@@ -703,7 +703,7 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
 | `id` | `SERIAL` | PK | 评分 ID |
 | `shop_id` | `INT` | NOT NULL, FK → `shops(id)` CASCADE | 店铺 |
 | `user_id` | `UUID` | NOT NULL, FK → `profiles(id)` CASCADE（Supabase 同时 FK → `auth.users(id)`，`fk_shop_ratings_user_auth_user`） | 评分用户（后端按登录用户生成） |
-| `score` | `NUMERIC(2,1)` | NOT NULL, `CHECK (score >= 1 AND score <= 5)`、`CHECK (score * 2 = floor(score * 2))` | 1–5 分，支持 0.5 半星 |
+| `score` | `NUMERIC(2,1)` | NOT NULL, `CHECK (score >= 1 AND score <= 5)`、`CHECK (score * 2 = floor(score * 2))` | 1–5 分；数据库结构保持不变，v0.9.0 后端接口仅接受 1–5 整数（历史半星数据按整数桶统计展示） |
 | `review` | `TEXT` | NOT NULL, DEFAULT `''`, `CHECK (char_length(review) <= 1000)` | 文字评价（可空字符串） |
 | `status` | `VARCHAR(20)` | NOT NULL, DEFAULT `'active'`, `CHECK IN ('active','hidden','deleted')` | 正常 / 管理员隐藏 / 管理员软删除（可恢复） |
 | `hidden_reason` | `TEXT` | NOT NULL, DEFAULT `''` | 隐藏 / 删除原因（管理员必填） |
@@ -720,7 +720,7 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
 | `id` | `SERIAL` | PK | 平台测评 ID |
 | `shop_id` | `INT` | NOT NULL, FK → `shops(id)` CASCADE | 店铺 |
 | `admin_id` | `UUID` | NOT NULL, FK → `profiles(id)` CASCADE（Supabase 同时 FK → `auth.users(id)`，`fk_admin_shop_ratings_admin_auth_user`） | 测评管理员 |
-| `score` | `NUMERIC(2,1)` | NOT NULL, `CHECK (score >= 1 AND score <= 5)`、`CHECK (score * 2 = floor(score * 2))` | 1–5 分，支持 0.5 半星 |
+| `score` | `NUMERIC(2,1)` | NOT NULL, `CHECK (score >= 1 AND score <= 5)`、`CHECK (score * 2 = floor(score * 2))` | 1–5 分；数据库结构保持不变，v0.9.0 后端接口仅接受 1–5 整数（历史半星数据按整数桶统计展示） |
 | `comment` | `TEXT` | NOT NULL, DEFAULT `''`, `CHECK (char_length(comment) <= 1000)` | 测评说明 |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | 时间戳（`trg_admin_shop_ratings_updated_at`） |
 

@@ -34,9 +34,9 @@
               <span class="status-tag" :class="`status-tag--${row.status}`">{{ shopStatusLabel(row.status) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="店铺评分" width="110">
+          <el-table-column label="店铺评分" width="120">
             <template #default="{ row }">
-              <span class="num">{{ Number(row.rating ?? 0).toFixed(1) }} 星</span>
+              <span class="num">{{ shopRatingText(row) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="操作" width="200" fixed="right">
@@ -70,13 +70,13 @@
           </p>
           <p v-else>该店铺暂无平台测评</p>
           <p v-if="platform.currentAdminRating">
-            我的测评：<strong class="num">{{ Number(platform.currentAdminRating.score).toFixed(1) }}</strong> 星
+            我的测评：<strong class="num">{{ scoreText(platform.currentAdminRating.score) }}</strong> 星
             <span v-if="platform.currentAdminRating.comment"> · {{ platform.currentAdminRating.comment }}</span>
           </p>
         </div>
 
         <el-form label-position="top">
-          <el-form-item label="平台测评评分（1–5，支持 0.5 半星）" required>
+          <el-form-item label="平台测评评分（1–5 整数）" required>
             <el-select v-model="form.score" placeholder="选择评分" style="width: 180px">
               <el-option v-for="s in scoreOptions" :key="s" :label="`${s} 星`" :value="s" />
             </el-select>
@@ -120,7 +120,7 @@
         <el-table :data="platform.ratings || []" size="small" style="width: 100%">
           <el-table-column prop="adminName" label="管理员" width="120" />
           <el-table-column label="评分" width="90">
-            <template #default="{ row }"><span class="num">{{ Number(row.score).toFixed(1) }} 星</span></template>
+            <template #default="{ row }"><span class="num">{{ scoreText(row.score) }} 星</span></template>
           </el-table-column>
           <el-table-column prop="comment" label="说明" min-width="160" />
           <el-table-column label="更新时间" width="150">
@@ -144,7 +144,7 @@ import {
   updatePlatformRating
 } from '../api/ratings.js'
 
-const scoreOptions = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
+const scoreOptions = [1, 2, 3, 4, 5]
 const loading = ref(false)
 const saving = ref(false)
 const list = ref([])
@@ -159,6 +159,19 @@ const form = reactive({ score: 4, comment: '', reason: '' })
 
 function shopStatusLabel(status) {
   return { published: '已上架', pending: '待审核', rejected: '已驳回', offline: '已下架' }[status] || status
+}
+
+function scoreText(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return '—'
+  return String(Math.min(5, Math.max(1, Math.round(n))))
+}
+
+function shopRatingText(shop) {
+  const count = Number(shop?.ratingSummary?.ratingCount || 0)
+  const avg = shop?.ratingSummary?.averageScore ?? shop?.rating
+  if (!count || avg === null || avg === undefined || !Number.isFinite(Number(avg))) return '暂无评分'
+  return `${Number(avg).toFixed(2)} 星`
 }
 
 function formatTime(value) {
@@ -194,7 +207,7 @@ async function openShop(row) {
   const data = await getPlatformRating(row.id)
   Object.assign(platform, data)
   if (data.currentAdminRating) {
-    form.score = Number(data.currentAdminRating.score)
+    form.score = Math.min(5, Math.max(1, Math.round(Number(data.currentAdminRating.score) || 4)))
     form.comment = data.currentAdminRating.comment || ''
   }
 }

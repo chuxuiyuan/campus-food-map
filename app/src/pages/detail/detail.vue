@@ -192,7 +192,7 @@
                   </view>
                 </view>
                 <view v-if="ratingCount" class="rating-distribution">
-                  <view v-for="level in halfStarLevels" :key="level" class="rating-distribution__row">
+                  <view v-for="level in ratingLevels" :key="level" class="rating-distribution__row">
                     <text class="rating-distribution__level cf-num">{{ level }} 星</text>
                     <view class="rating-distribution__track">
                       <view
@@ -205,52 +205,112 @@
                 </view>
               </view>
 
-              <!-- 写 / 改评分 -->
-              <view class="review-form">
-                <text class="review-form__label">{{ currentUserRating ? '修改我的评分与评价' : '写评分与评价' }}</text>
-                <view class="review-form__stars">
-                  <view v-for="n in 5" :key="n" class="star-slot">
-                    <cf-icon
-                      name="star"
-                      :size="28"
-                      :color="form.score > 0 && form.score >= n - 0.5 ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
+              <!-- 写 / 改评分：Double-Bezel 评分卡片 + 即时反馈动效 -->
+              <view
+                class="rating-card"
+                :class="{
+                  'is-success': ratingSuccess && !ratingError,
+                  'is-error': ratingShake,
+                  'is-busy': submittingReview
+                }"
+              >
+                <view class="rating-card__bezel">
+                  <view class="rating-card__inner">
+                    <view class="rating-card__head">
+                      <view class="rating-card__head-copy">
+                        <text class="cf-eyebrow rating-card__eyebrow">YOUR RATING</text>
+                        <text class="rating-card__title">
+                          {{ currentUserRating ? '修改我的评分与评价' : '写评分与评价' }}
+                        </text>
+                        <text class="rating-card__hint">点击第 1–5 颗星，立即提交对应整数评分</text>
+                      </view>
+                      <view class="rating-card__aside">
+                        <view
+                          class="rating-card__done"
+                          :class="{ 'is-visible': ratingSuccess && !ratingError }"
+                        >
+                          <cf-icon name="check" :size="16" color="var(--cf-olive)" />
+                        </view>
+                        <view class="rating-card__counter" :class="{ 'is-set': form.score > 0 }">
+                          <text class="rating-card__number cf-num">{{ displayedScore }}</text>
+                          <text class="rating-card__unit">/ 5</text>
+                        </view>
+                      </view>
+                    </view>
+
+                    <view class="rating-card__stars">
+                      <view
+                        v-for="n in 5"
+                        :key="n"
+                        class="rating-star"
+                        :class="{
+                          'is-active': n <= form.score,
+                          'is-dim': form.score > 0 && n > form.score,
+                          'is-clicked': starPulse.active && starPulse.index === n,
+                          'is-nudge':
+                            starPulse.active && starPulse.repeat && starPulse.index === n
+                        }"
+                        @click="onStarClick(n)"
+                      >
+                        <cf-icon
+                          name="star"
+                          :size="30"
+                          :color="n <= form.score ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
+                        />
+                      </view>
+                    </view>
+
+                    <view
+                      class="rating-card__status"
+                      :class="{
+                        'is-error': !!ratingError,
+                        'is-success': ratingSuccess && !ratingError
+                      }"
+                    >
+                      <text class="rating-card__status-text">{{ ratingStatusText }}</text>
+                    </view>
+
+                    <view
+                      class="rating-card__success-line"
+                      :class="{ 'is-visible': ratingSuccess && !ratingError }"
                     />
-                    <view class="star-slot__left" @click="setFormScore(n - 0.5)" />
-                    <view class="star-slot__right" @click="setFormScore(n)" />
-                  </view>
-                  <text class="review-form__score cf-num">{{ form.score > 0 ? Number(form.score).toFixed(1) + ' 分' : '请选择评分' }}</text>
-                </view>
-                <text class="review-form__hint">点击星星左半边为半星，右半边为整星（1–5 分，支持 0.5 半星）</text>
-                <textarea
-                  v-model="form.review"
-                  class="cf-textarea review-form__textarea"
-                  maxlength="1000"
-                  placeholder="可以填写文字评价：菜品、分量、出餐速度…（选填，最多 1000 字）"
-                  :disabled="submittingReview"
-                />
-                <view class="review-form__foot">
-                  <text class="review-form__count cf-num">{{ form.review.length }}/1000</text>
-                  <view class="review-form__actions">
-                    <cf-button
-                      v-if="currentUserRating"
-                      label="删除我的评分"
-                      icon="trash"
-                      variant="ghost"
-                      size="sm"
+
+                    <textarea
+                      v-model="form.review"
+                      class="cf-textarea rating-card__textarea"
+                      maxlength="1000"
+                      placeholder="可以填写文字评价：菜品、分量、出餐速度…（选填，最多 1000 字）"
                       :disabled="submittingReview"
-                      @tap="onDeleteRating"
                     />
-                    <cf-button
-                      :label="submittingReview ? '提交中…' : currentUserRating ? '保存修改' : '提交评分'"
-                      icon="check"
-                      variant="primary"
-                      size="md"
-                      :disabled="submittingReview"
-                      @tap="onSubmitRating"
-                    />
+
+                    <view class="rating-card__foot">
+                      <text class="rating-card__count cf-num">{{ form.review.length }}/1000</text>
+                      <view class="rating-card__actions">
+                        <cf-button
+                          v-if="currentUserRating"
+                          label="删除我的评分"
+                          icon="trash"
+                          variant="ghost"
+                          size="sm"
+                          :disabled="submittingReview"
+                          @tap="onDeleteRating"
+                        />
+                        <cf-button
+                          :label="submittingReview ? '提交中…' : currentUserRating ? '保存修改' : '提交评分'"
+                          icon="check"
+                          variant="primary"
+                          size="md"
+                          :disabled="submittingReview"
+                          @tap="onSubmitRating"
+                        />
+                      </view>
+                    </view>
+
+                    <text v-if="!loggedIn" class="rating-card__login-tip">
+                      游客可浏览评分与评价；登录后点击星星即可提交 1–5 整数评分
+                    </text>
                   </view>
                 </view>
-                <text v-if="!loggedIn" class="review-form__login-tip">登录后可以提交或修改评分，游客可查看全部评分与评价</text>
               </view>
 
               <!-- 评价列表：评分人数为 0 时不显示星级与评价内容 -->
@@ -281,11 +341,11 @@
                             <cf-icon
                               name="star"
                               :size="12"
-                              :color="Number(item.score) >= n - 0.5 ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
+                              :color="normalizeScore(item.score) >= n ? 'var(--cf-amber)' : 'var(--cf-ink-4)'"
                             />
                           </view>
                         </view>
-                        <text class="review-item__score cf-num">{{ Number(item.score).toFixed(1) }} 分</text>
+                        <text class="review-item__score cf-num">{{ normalizeScore(item.score) }} 分</text>
                         <text class="review-item__time cf-num">{{ formatReviewTime(item.createdAt) }}</text>
                       </view>
                     </view>
@@ -362,8 +422,8 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { ref, computed, reactive, nextTick } from 'vue'
+import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
 import CfButton from '../../components/cf-button/cf-button.vue'
@@ -400,8 +460,8 @@ const loading = ref(false)
 /* ── 投票 ── */
 const voting = ref(false)
 
-/* ── v0.9.0 评分与评价 ── */
-const halfStarLevels = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1]
+/* ── 评分与评价（1–5 整数评分） ── */
+const ratingLevels = [5, 4, 3, 2, 1]
 const reviews = ref([])
 const reviewsPage = ref(1)
 const reviewTotal = ref(0)
@@ -417,6 +477,16 @@ const submittingReview = ref(false)
 const loggedIn = ref(hasSession())
 const currentUserId = ref((getCurrentUser() && getCurrentUser().id) || '')
 const form = reactive({ score: 0, review: '' })
+const displayedScore = ref(0)
+const scoreCounting = ref(false)
+const ratingSuccess = ref(false)
+const ratingSuccessText = ref('评分已提交')
+const ratingError = ref('')
+const ratingShake = ref(false)
+const starPulse = reactive({ index: 0, active: false, repeat: false })
+let scoreTimer = null
+let starTimer = null
+let shakeTimer = null
 const reportVisible = ref(false)
 const reportRatingId = ref(null)
 const reportReason = ref('')
@@ -438,6 +508,12 @@ const hasVotedToday = computed(() => {
   if (shop.value && shop.value.hasVotedToday === true) return true
   return hasMyVoteToday(shopId.value)
 })
+const ratingStatusText = computed(() => {
+  if (ratingError.value) return ratingError.value
+  if (ratingSuccess.value) return ratingSuccessText.value
+  return '评分范围 1–5 星，点击星星即提交整数评分'
+})
+
 const ratingStatText = computed(() => {
   if (ratingCount.value > 0 && ratingAvg.value !== null && Number.isFinite(Number(ratingAvg.value))) {
     return Number(ratingAvg.value).toFixed(1)
@@ -477,6 +553,15 @@ function distributionPercent(level) {
   return Math.min(100, Math.round((count / ratingCount.value) * 100))
 }
 
+onUnload(() => {
+  if (scoreTimer) clearInterval(scoreTimer)
+  if (starTimer) clearTimeout(starTimer)
+  if (shakeTimer) clearTimeout(shakeTimer)
+  scoreTimer = null
+  starTimer = null
+  shakeTimer = null
+})
+
 onLoad((options) => {
   shopId.value = options && options.id ? decodeURIComponent(options.id) : ''
   shop.value = getShopById(shopId.value)
@@ -511,9 +596,13 @@ onShow(() => {
   }
   const review = consumePendingAction('shop-review')
   if (review) {
-    if (review.score) form.score = Number(review.score) || 0
+    const pendingScore = normalizeScore(review.score)
+    if (pendingScore) {
+      form.score = pendingScore
+      animateScoreTo(pendingScore)
+    }
     if (review.review) form.review = String(review.review)
-    if (form.review) onSubmitRating()
+    if (pendingScore || form.review) onSubmitRating()
   }
   loadRatings()
 })
@@ -552,11 +641,12 @@ async function loadRatingSummary() {
   ratingAvg.value = count > 0 && Number.isFinite(avg) ? avg : null
   distribution.value = summary.distribution || {}
   currentUserRating.value = summary.user_rating ?? summary.currentUserRating ?? summary.myRating ?? null
+  const normalized = normalizeScore(currentUserRating.value && currentUserRating.value.score)
+  form.score = normalized
+  if (!scoreCounting.value) displayedScore.value = normalized
   if (currentUserRating.value) {
-    form.score = Number(currentUserRating.value.score) || 0
     form.review = currentUserRating.value.review || ''
   } else {
-    form.score = 0
     form.review = ''
   }
 }
@@ -627,9 +717,90 @@ async function loadMoreReviews() {
   }
 }
 
-function setFormScore(value) {
-  const next = Math.max(1, Math.min(5, Number(value)))
-  form.score = Math.round(next * 2) / 2
+function normalizeScore(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 1) return 0
+  return Math.min(5, Math.max(1, Math.round(n)))
+}
+
+function triggerStarPulse(index, repeat) {
+  starPulse.active = false
+  starPulse.index = index
+  starPulse.repeat = repeat
+  if (starTimer) clearTimeout(starTimer)
+  nextTick(() => {
+    starPulse.active = true
+    starTimer = setTimeout(() => {
+      starPulse.active = false
+      starPulse.repeat = false
+      starTimer = null
+    }, 560)
+  })
+}
+
+function animateScoreTo(target) {
+  if (scoreTimer) {
+    clearInterval(scoreTimer)
+    scoreTimer = null
+  }
+  const finalScore = normalizeScore(target)
+  if (!finalScore) {
+    displayedScore.value = 0
+    scoreCounting.value = false
+    return
+  }
+  const duration = 280
+  const startTime = Date.now()
+  displayedScore.value = 0
+  scoreCounting.value = true
+  scoreTimer = setInterval(() => {
+    const t = Math.min(1, (Date.now() - startTime) / duration)
+    const eased = 1 - Math.pow(1 - t, 3)
+    displayedScore.value = Math.round(finalScore * eased)
+    if (t >= 1) {
+      clearInterval(scoreTimer)
+      scoreTimer = null
+      displayedScore.value = finalScore
+      scoreCounting.value = false
+    }
+  }, 24)
+}
+
+function triggerRatingSuccess(text) {
+  ratingSuccessText.value = text || '评分已提交'
+  ratingError.value = ''
+  ratingShake.value = false
+  ratingSuccess.value = false
+  nextTick(() => {
+    ratingSuccess.value = true
+  })
+}
+
+function triggerRatingError(message) {
+  ratingError.value = message || '评分提交失败，请稍后重试'
+  ratingSuccess.value = false
+  ratingShake.value = false
+  if (shakeTimer) clearTimeout(shakeTimer)
+  nextTick(() => {
+    ratingShake.value = true
+    shakeTimer = setTimeout(() => {
+      ratingShake.value = false
+      shakeTimer = null
+    }, 520)
+  })
+}
+
+function onStarClick(value) {
+  if (submittingReview.value) return
+  const score = normalizeScore(value)
+  if (!score) return
+  const repeat = Number(form.score) === score
+  form.score = score
+  ratingError.value = ''
+  ratingSuccess.value = false
+  triggerStarPulse(score, repeat)
+  animateScoreTo(score)
+  onSubmitRating()
 }
 
 function avatarText(name) {
@@ -697,37 +868,47 @@ async function onSubmitRating() {
       redirect: getCurrentPageUrl(),
       action: {
         type: 'shop-review',
-        score: form.score,
+        score: normalizeScore(form.score),
         review: form.review
       }
     })
     return
   }
   if (!requireNicknameBeforeAction('评分前请先在个人资料中完善昵称')) return
-  const score = Number(form.score)
-  if (!Number.isFinite(score) || score < 1 || score > 5 || Math.abs(score * 2 - Math.round(score * 2)) > 1e-9) {
-    uni.showToast({ title: '请选择 1–5 星评分（支持 0.5 半星）', icon: 'none' })
+  const rawScore = Number(form.score)
+  if (!Number.isInteger(rawScore) || rawScore < 1 || rawScore > 5) {
+    triggerRatingError('请点击星星选择 1–5 的整数评分')
     return
   }
+  const score = rawScore
   const review = String(form.review || '').trim()
   if (review.length > 1000) {
-    uni.showToast({ title: '评价内容最多 1000 个字', icon: 'none' })
+    triggerRatingError('评价内容最多 1000 个字')
     return
   }
   submittingReview.value = true
+  ratingSuccess.value = false
+  ratingError.value = ''
   try {
     const payload = { score, review }
-    if (currentUserRating.value && currentUserRating.value.id) {
+    const isUpdate = Boolean(currentUserRating.value && currentUserRating.value.id)
+    if (isUpdate) {
       await updateShopRating(shopId.value, payload)
-      uni.showToast({ title: '评分已更新', icon: 'none' })
     } else {
       await submitShopRating(shopId.value, payload)
-      uni.showToast({ title: '评分已提交', icon: 'none' })
     }
+    if (scoreTimer) {
+      clearInterval(scoreTimer)
+      scoreTimer = null
+    }
+    scoreCounting.value = false
+    displayedScore.value = score
     await loadRatings(true)
+    displayedScore.value = score
+    triggerRatingSuccess(isUpdate ? '评分与评价已更新' : '评分已提交')
   } catch (error) {
     const msg = (error && error.message) || '评分提交失败，请稍后重试'
-    uni.showToast({ title: msg, icon: 'none' })
+    triggerRatingError(msg)
   } finally {
     submittingReview.value = false
   }
@@ -746,9 +927,10 @@ function onDeleteRating() {
         await deleteShopRating(shopId.value)
         form.review = ''
         form.score = 0
+        displayedScore.value = 0
         currentUserRating.value = null
-        uni.showToast({ title: '评分已删除', icon: 'none' })
         await loadRatings(true)
+        triggerRatingSuccess('评分已删除')
       } catch (error) {
         const msg = (error && error.message) || '删除失败，请稍后重试'
         uni.showToast({ title: msg, icon: 'none' })
@@ -1216,42 +1398,167 @@ function goShopClaim() {
   }
 }
 
-.review-form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  margin-bottom: 18px;
-  border-radius: $cf-radius-inner-sm;
-  background: var(--cf-paper);
-  border: 1px solid var(--cf-hairline);
+.rating-card {
+  position: relative;
+  margin-bottom: 20px;
 
-  &__label {
-    font-size: 13px;
-    font-weight: 600;
+  &__bezel {
+    @include cf-bezel-outer('sm');
+    transition: border-color 0.28s ease, background-color 0.28s ease;
+  }
+
+  &__inner {
+    @include cf-bezel-inner('sm');
+    position: relative;
+    overflow: hidden;
+    padding: 18px 18px 16px;
+    transition: box-shadow 0.32s ease;
+  }
+
+  &.is-success &__bezel {
+    border-color: rgba(95, 107, 58, 0.24);
+  }
+
+  &.is-success &__inner {
+    animation: ratingCardFloat 0.46s $cf-ease-out;
+  }
+
+  &.is-error &__bezel {
+    border-color: rgba(142, 42, 32, 0.2);
+  }
+
+  &.is-error &__inner {
+    animation: ratingCardShake 0.46s ease;
+  }
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  &__head-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__eyebrow {
+    color: var(--cf-amber);
+  }
+
+  &__title {
+    display: block;
+    margin-top: 4px;
+    @include cf-serif;
+    font-size: 18px;
+    line-height: 1.4;
     color: var(--cf-ink);
+  }
+
+  &__hint {
+    display: block;
+    margin-top: 3px;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--cf-ink-3);
+  }
+
+  &__aside {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  &__done {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    opacity: 0;
+    transform: scale(0.7) translateX(4px);
+    transition: opacity 0.28s ease, transform 0.36s $cf-ease-spring;
+
+    &.is-visible {
+      opacity: 1;
+      transform: scale(1) translateX(0);
+    }
+  }
+
+  &__counter {
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+    color: var(--cf-ink-4);
+    transition: color 0.24s ease;
+
+    &.is-set {
+      color: var(--cf-amber);
+    }
+  }
+
+  &__number {
+    @include cf-serif;
+    @include cf-num;
+    font-size: 30px;
+    line-height: 1;
+  }
+
+  &__unit {
+    font-size: 12px;
+    color: var(--cf-ink-3);
   }
 
   &__stars {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
+    margin-top: 12px;
+    padding: 2px 0;
   }
 
-  &__score {
-    margin-left: 8px;
-    font-size: 13px;
-    color: var(--cf-amber);
+  &__status {
+    min-height: 18px;
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--cf-ink-3);
+    transition: color 0.22s ease;
+
+    &.is-error {
+      color: var(--cf-danger);
+    }
+
+    &.is-success {
+      color: var(--cf-olive);
+    }
   }
 
-  &__input {
-    font-size: 14px;
-    background: var(--cf-surface);
+  &__success-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--cf-olive);
+    opacity: 0;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.48s $cf-ease-out, opacity 0.24s ease;
+
+    &.is-visible {
+      opacity: 1;
+      transform: scaleX(1);
+    }
   }
 
   &__textarea {
     width: 100%;
     min-height: 92px;
+    margin-top: 10px;
     font-size: 14px;
     line-height: 1.7;
     background: var(--cf-surface);
@@ -1262,19 +1569,11 @@ function goShopClaim() {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    margin-top: 10px;
   }
 
   &__count {
     font-size: 12px;
-    color: var(--cf-ink-3);
-  }
-}
-
-.review-form {
-  &__hint {
-    display: block;
-    margin-top: -2px;
-    font-size: 11px;
     color: var(--cf-ink-3);
   }
 
@@ -1286,9 +1585,109 @@ function goShopClaim() {
 
   &__login-tip {
     display: block;
-    margin-top: 2px;
+    margin-top: 6px;
     font-size: 12px;
     color: var(--cf-ink-3);
+  }
+}
+
+.rating-star {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  cursor: pointer;
+  transition: transform 0.3s $cf-ease-spring, opacity 0.22s ease;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(176, 123, 34, 0.3) 0%, rgba(176, 123, 34, 0.12) 46%, transparent 72%);
+    opacity: 0;
+    transform: scale(0.78);
+    transition: opacity 0.28s ease, transform 0.36s $cf-ease-out;
+    pointer-events: none;
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+
+  &.is-dim {
+    opacity: 0.42;
+  }
+
+  &.is-clicked {
+    transform: scale(1.16);
+    z-index: 1;
+
+    &::before {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  &.is-nudge {
+    animation: ratingStarNudge 0.46s $cf-ease-out;
+    z-index: 1;
+
+    &::before {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @media (hover: hover) {
+    &:not(.is-dim):hover {
+      transform: translateY(-1px) scale(1.04);
+    }
+  }
+}
+
+@keyframes ratingCardFloat {
+  0% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(-3px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes ratingCardShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes ratingStarNudge {
+  0% {
+    transform: scale(1.16);
+  }
+  45% {
+    transform: scale(1.28) translateY(-1px);
+  }
+  100% {
+    transform: scale(1.16);
   }
 }
 
@@ -1391,32 +1790,6 @@ function goShopClaim() {
     border-radius: 999px;
     background: var(--cf-amber);
     transition: width 0.2s ease;
-  }
-}
-
-.star-slot {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-
-  &__left,
-  &__right {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 50%;
-    z-index: 2;
-  }
-
-  &__left {
-    left: 0;
-  }
-
-  &__right {
-    right: 0;
   }
 }
 

@@ -59,7 +59,7 @@ export class RatingsController {
   @ApiBearerAuth()
   @ApiOperation({
     summary: '提交店铺评分与评价（需登录）',
-    description: 'body 仅接受 score（1–5，支持 0.5 半星）与 review（可选）；同一用户对同一店铺只能有一条有效评分，重复返回 409；前端不得传入 rating / ranking / author_name（白名单拒绝）。',
+    description: 'body 仅接受 score（1–5 的整数）与 review（可选）；同一用户对同一店铺只能有一条有效评分，重复返回 409；前端不得传入 rating / ranking / author_name（白名单拒绝）。',
   })
   create(
     @Param('id', ParseIntPipe) id: number,

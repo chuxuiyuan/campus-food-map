@@ -14,6 +14,13 @@
 - **用户端**：移除匿名文案；店铺卡片 / 首页 / 榜单详情 / 店铺详情无评分显示「暂无评分」；店铺详情评分前检查昵称并引导完善资料；社区评论前检查昵称；移除商家管理页评分输入；存储归一化仅信任后端真实 `ratingSummary`
 - **测试与验收**：`server/scripts/acceptance-v0_9_0.py` 重写为 89 项（**89/89 通过**）；`server/scripts/rls-v0_9_0-test.py` 扩充为 57 项（**57/57 通过**）；三端构建与 `/health`、`/api/shops`、`/api/rankings`、红线扫描全部通过
 
+### 评分组件交互更新（1–5 整数评分）
+
+- **整数评分规则**：后端 DTO 与 Service 仅接受 `score = 1 / 2 / 3 / 4 / 5`（`@IsInt` + 范围校验 + 自定义整数转换，小数 / 半星 / 布尔值返回 400），不再支持 0.5 半星；数据库结构与接口字段保持不变；平台测评同步改为 1–5 整数
+- **用户端评分卡片**：改为 Double-Bezel 评分卡片；点击星星立即提交对应整数分（首评 `POST`、修改 `PATCH`）；点击星轻微放大并出现暖赭石柔和光晕、未选星变暗聚焦；数字以 `tabular-nums` 从 0 快速过渡到目标整数；重复点击目标星有轻推动效；提交成功卡片轻微上浮、底部出现低饱和橄榄绿完成线、右侧出现超细线性勾选图标；提交失败卡片左右轻晃并显示低饱和红色提示；不再显示 0.5 半星选项与半星文案
+- **管理后台**：平台测评评分选项改为 1–5 整数；店铺评分列无评分显示「暂无评分」，不显示 `0.0`
+- **验收截图**：`docs/screenshots/rating-interaction/rating-click.png`、`rating-success.png`、`rating-error.png`
+
 ### 用户评分与评价
 
 - 新增 `shop_ratings` 表（`id / shop_id / user_id / score / review / status / hidden_reason / handled_by / handled_at / created_at / updated_at`；`UNIQUE (shop_id, user_id)`；`score` 1–5 且仅支持 0.5 半星；`review` ≤1000 字；`status` 为 `active / hidden / deleted`）

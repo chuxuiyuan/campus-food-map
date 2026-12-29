@@ -125,7 +125,7 @@ export class AdminRatingsController {
   @HttpCode(200)
   @ApiOperation({
     summary: '管理员设置平台测评（需填写原因并写入审计表，与用户评分分开存储）',
-    description: 'body：score（1–5 半星）、comment（可选）、reason（必填）；同一管理员对同一店铺仅一条平台测评。',
+    description: 'body：score（1–5 整数）、comment（可选）、reason（必填）；同一管理员对同一店铺仅一条平台测评。',
   })
   createPlatformRating(
     @Param('id', ParseIntPipe) id: number,

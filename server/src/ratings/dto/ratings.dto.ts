@@ -16,12 +16,20 @@ import {
 const trimTransform = ({ value }: { value: any }) =>
   typeof value === 'string' ? value.trim() : value;
 
+const toIntegerScore = ({ value }: { value: any }) => {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string' && /^[+-]?\d+$/.test(value.trim())) {
+    return Number(value.trim());
+  }
+  return value;
+};
+
 export class SubmitRatingDto {
-  @ApiProperty({ example: 4.5, description: '评分 1–5，支持 0.5 半星；前端不得提交 rating / ranking / author_name' })
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 1 }, { message: 'score 必须为数字，最多一位小数' })
-  @Min(1, { message: '评分范围为 1–5' })
-  @Max(5, { message: '评分范围为 1–5' })
+  @ApiProperty({ example: 4, description: '评分 1–5 的整数；前端不得提交 rating / ranking / author_name' })
+  @Transform(toIntegerScore)
+  @IsInt({ message: 'score 必须为 1–5 的整数' })
+  @Min(1, { message: '评分范围为 1–5 的整数' })
+  @Max(5, { message: '评分范围为 1–5 的整数' })
   score: number;
 
   @ApiPropertyOptional({ example: '分量很足，出餐快。', description: '文字评价（0–1000 字）' })
@@ -33,12 +41,12 @@ export class SubmitRatingDto {
 }
 
 export class UpdateRatingDto {
-  @ApiPropertyOptional({ example: 5, description: '评分 1–5，支持 0.5 半星' })
+  @ApiPropertyOptional({ example: 5, description: '评分 1–5 的整数' })
   @IsOptional()
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 1 }, { message: 'score 必须为数字，最多一位小数' })
-  @Min(1, { message: '评分范围为 1–5' })
-  @Max(5, { message: '评分范围为 1–5' })
+  @Transform(toIntegerScore)
+  @IsInt({ message: 'score 必须为 1–5 的整数' })
+  @Min(1, { message: '评分范围为 1–5 的整数' })
+  @Max(5, { message: '评分范围为 1–5 的整数' })
   score?: number;
 
   @ApiPropertyOptional({ example: '更新后的评价', description: '文字评价（0–1000 字）' })
@@ -76,11 +84,11 @@ export class ReasonDto {
 }
 
 export class AdminRatingDto {
-  @ApiProperty({ example: 4.5, description: '平台测评评分 1–5，支持 0.5 半星' })
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 1 }, { message: 'score 必须为数字，最多一位小数' })
-  @Min(1, { message: '评分范围为 1–5' })
-  @Max(5, { message: '评分范围为 1–5' })
+  @ApiProperty({ example: 4, description: '平台测评评分 1–5 的整数' })
+  @Transform(toIntegerScore)
+  @IsInt({ message: 'score 必须为 1–5 的整数' })
+  @Min(1, { message: '评分范围为 1–5 的整数' })
+  @Max(5, { message: '评分范围为 1–5 的整数' })
   score: number;
 
   @ApiPropertyOptional({ example: '编辑实地探访推荐', description: '平台测评说明（0–1000 字）' })
@@ -99,12 +107,12 @@ export class AdminRatingDto {
 }
 
 export class UpdateAdminRatingDto {
-  @ApiPropertyOptional({ example: 4, description: '平台测评评分 1–5，支持 0.5 半星' })
+  @ApiPropertyOptional({ example: 4, description: '平台测评评分 1–5 的整数' })
   @IsOptional()
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 1 }, { message: 'score 必须为数字，最多一位小数' })
-  @Min(1, { message: '评分范围为 1–5' })
-  @Max(5, { message: '评分范围为 1–5' })
+  @Transform(toIntegerScore)
+  @IsInt({ message: 'score 必须为 1–5 的整数' })
+  @Min(1, { message: '评分范围为 1–5 的整数' })
+  @Max(5, { message: '评分范围为 1–5 的整数' })
   score?: number;
 
   @ApiPropertyOptional({ example: '更新说明', description: '平台测评说明（0–1000 字）' })
