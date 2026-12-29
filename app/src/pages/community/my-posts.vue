@@ -10,11 +10,11 @@
         </view>
         <view class="my-head__actions">
           <view class="ce-btn ce-btn--primary ce-btn--sm" @click="goCreate">
-            <cf-icon name="plus" :size="14" color="#FFFFFF" />
+            <cf-icon name="plus" :size="14"  />
             <text>发布新帖</text>
           </view>
           <view class="ce-btn ce-btn--ghost ce-btn--sm" @click="load">
-            <cf-icon name="refresh" :size="14" color="#1F2937" />
+            <cf-icon name="refresh" :size="14"  />
             <text>刷新</text>
           </view>
         </view>
@@ -140,7 +140,7 @@ function onDelete(item) {
     title: '删除帖子',
     content: `确定删除《${item.title}》吗？删除后不可恢复。`,
     confirmText: '删除',
-    confirmColor: '#DC2626',
+    confirmColor: '#8e2a20',
     success: async (res) => {
       if (!res.confirm) return
       try {
@@ -167,56 +167,82 @@ function formatTime(value) {
 @import './community.scss';
 
 .page-my-posts {
-  padding-bottom: 72px;
+  padding-bottom: 84px;
 }
 
 .my-head {
-  padding-top: 12px;
+  padding-top: 40px;
 
   &__row {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
-    gap: 12px;
+    gap: 16px;
     flex-wrap: wrap;
+  }
+
+  &__title-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   &__title-wrap {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: 10px;
   }
 
   &__title {
-    font-size: 20px;
-    font-weight: 700;
-    color: $ce-text;
+    @include cf-serif;
+    font-size: 32px;
+    line-height: 1.2;
+    color: $cf-ink;
   }
 
   &__sub {
     font-size: 12px;
-    color: $ce-text-2;
+    color: $cf-ink-3;
   }
 
   &__actions {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  @media (min-width: 768px) {
+    padding-top: 56px;
+
+    &__title {
+      font-size: 42px;
+    }
   }
 }
 
 .my-body {
-  padding-top: 14px;
+  padding-top: 36px;
+  padding-bottom: 40px;
+
+  @media (min-width: 768px) {
+    padding-top: 72px;
+  }
 }
 
 .my-list {
   display: flex;
   flex-direction: column;
-  gap: $ce-gap;
+  gap: 30px;
+  max-width: 860px;
 }
 
 .my-card {
-  padding: 14px;
+  padding: 20px 18px 16px;
+
+  @media (min-width: 768px) {
+    padding: 26px 30px 20px;
+  }
 
   &__head {
     display: flex;
@@ -227,26 +253,28 @@ function formatTime(value) {
 
   &__time {
     font-size: 12px;
-    color: $ce-text-3;
+    color: $cf-ink-3;
   }
 
   &__title {
     display: block;
-    margin-top: 10px;
-    font-size: 16px;
+    margin-top: 12px;
+    @include cf-serif;
+    font-size: 21px;
     font-weight: 600;
     line-height: 1.45;
-    color: $ce-text;
+    color: $cf-ink;
     word-break: break-word;
   }
 
   &__excerpt {
     display: block;
-    margin-top: 6px;
+    margin-top: 8px;
     font-size: 14px;
-    line-height: 1.6;
-    color: $ce-text-2;
+    line-height: 1.75;
+    color: $cf-ink-2;
     word-break: break-word;
+    white-space: pre-line;
     @include ce-two-line;
   }
 
@@ -254,34 +282,41 @@ function formatTime(value) {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
     flex-wrap: wrap;
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px solid $ce-border;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid $cf-hairline;
   }
 
   &__stats {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     font-size: 12px;
-    color: $ce-text-2;
+    color: $cf-ink-3;
   }
 
   &__ops {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 6px;
   }
 }
 
 .my-op {
+  padding: 6px 11px;
+  border-radius: $cf-radius-pill;
   font-size: 13px;
-  color: $ce-primary;
+  color: $cf-clay;
+  transition: background-color 0.2s ease;
+
+  &:active {
+    background: $cf-clay-tint;
+  }
 
   &--danger {
-    color: $ce-danger;
+    color: $cf-danger;
   }
 }
 </style>

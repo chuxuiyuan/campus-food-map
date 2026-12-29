@@ -30,8 +30,9 @@
       <view class="ce-container post-body">
         <!-- 帖子主体 -->
         <view class="ce-card post-main">
+          <text class="cf-eyebrow post-main__eyebrow">COMMUNITY STORY</text>
           <view v-if="post.isPinned || post.isFeatured" class="post-main__flags">
-            <text v-if="post.isPinned" class="ce-tag ce-tag--danger">置顶</text>
+            <text v-if="post.isPinned" class="ce-tag ce-tag--pinned">置顶</text>
             <text v-if="post.isFeatured" class="ce-tag ce-tag--primary">加精</text>
           </view>
           <text class="post-main__title">{{ post.title }}</text>
@@ -57,11 +58,11 @@
             <view class="post-main__owner">
               <template v-if="isOwner">
                 <view class="ce-btn ce-btn--ghost ce-btn--sm" @click="goEdit">
-                  <cf-icon name="edit" :size="13" color="#1F2937" />
+                  <cf-icon name="edit" :size="13"  />
                   <text>编辑</text>
                 </view>
                 <view class="ce-btn ce-btn--danger ce-btn--sm" @click="onDeletePost">
-                  <cf-icon name="trash" :size="13" color="#DC2626" />
+                  <cf-icon name="trash" :size="13"  />
                   <text>删除</text>
                 </view>
               </template>
@@ -71,11 +72,11 @@
                   class="ce-btn ce-btn--ghost ce-btn--sm"
                   @click="startMessage(authorIdOf(post))"
                 >
-                  <cf-icon name="chat" :size="13" color="#1F2937" />
+                  <cf-icon name="chat" :size="13"  />
                   <text>私信</text>
                 </view>
                 <view v-if="isAdmin" class="ce-btn ce-btn--danger ce-btn--sm" @click="onAdminRemovePost">
-                  <cf-icon name="trash" :size="13" color="#DC2626" />
+                  <cf-icon name="trash" :size="13"  />
                   <text>删除</text>
                 </view>
               </template>
@@ -84,11 +85,11 @@
 
           <text class="post-main__content">{{ post.content }}</text>
 
-          <view v-if="post.images && post.images.length" class="post-images">
+          <view v-if="post.images && post.images.length" class="post-media">
             <image
               v-for="(img, idx) in post.images"
               :key="idx"
-              class="post-images__img"
+              class="post-media__img"
               :src="resolveImageUrl(img)"
               mode="aspectFill"
               @click="previewImages(idx)"
@@ -97,13 +98,13 @@
 
           <view v-if="post.shop" class="post-shop-card" @click="goShop">
             <view class="post-shop-card__icon">
-              <cf-icon name="bowl" :size="18" color="#2563EB" />
+              <cf-icon name="bowl" :size="18"  />
             </view>
             <view class="post-shop-card__info">
               <text class="post-shop-card__name">{{ post.shop.name }}</text>
               <text class="post-shop-card__label">关联店铺</text>
             </view>
-            <cf-icon name="arrowRight" :size="15" color="#6B7280" />
+            <cf-icon name="arrowRight" :size="15"  />
           </view>
 
           <view class="post-actions">
@@ -112,15 +113,11 @@
               :class="{ 'is-active': post.likedByMe, 'is-guest': !loggedIn }"
               @click="onToggleLike()"
             >
-              <cf-icon
-                name="heart"
-                :size="17"
-                :color="post.likedByMe ? '#2563EB' : loggedIn ? '#6B7280' : '#9CA3AF'"
-              />
+              <cf-icon name="heart" :size="17" />
               <text class="cf-num">{{ post.likedByMe ? '已点赞' : '点赞' }} {{ post.likeCount }}</text>
             </view>
             <view class="post-action" @click="focusComments">
-              <cf-icon name="clipboard" :size="17" color="#6B7280" />
+              <cf-icon name="clipboard" :size="17"  />
               <text class="cf-num">评论 {{ commentTotal }}</text>
             </view>
             <view
@@ -128,15 +125,11 @@
               :class="{ 'is-active': favorited, 'is-guest': !loggedIn }"
               @click="onToggleFavorite()"
             >
-              <cf-icon
-                name="star"
-                :size="17"
-                :color="favorited ? '#2563EB' : loggedIn ? '#6B7280' : '#9CA3AF'"
-              />
+              <cf-icon name="star" :size="17" />
               <text>{{ favorited ? '已收藏' : '收藏' }}</text>
             </view>
             <view class="post-action" @click="openReport('post', post.id)">
-              <cf-icon name="info" :size="17" color="#6B7280" />
+              <cf-icon name="info" :size="17"  />
               <text>举报</text>
             </view>
           </view>
@@ -176,7 +169,7 @@
                   v-if="poll.myOptionId === option.id"
                   name="check"
                   :size="16"
-                  color="#2563EB"
+                  
                 />
               </view>
             </view>
@@ -261,6 +254,9 @@
             @click="onSubmitComment"
           >
             <text>{{ commentSubmitting ? '发送中' : '发送' }}</text>
+            <view class="comment-bar__pod">
+              <cf-icon name="send" :size="14" />
+            </view>
           </view>
         </view>
         <view v-else class="comment-bar__inner" @click="onLoginForComment">
@@ -269,6 +265,9 @@
           </view>
           <view class="comment-bar__send is-disabled">
             <text>发送</text>
+            <view class="comment-bar__pod">
+              <cf-icon name="send" :size="14" />
+            </view>
           </view>
         </view>
       </view>
@@ -276,7 +275,7 @@
 
     <!-- 举报弹层 -->
     <view v-if="reportVisible" class="report-modal" @click="closeReport">
-      <view class="report-modal__panel" @click.stop>
+      <view class="ce-card report-modal__panel" @click.stop>
         <text class="report-modal__title">举报{{ reportTarget.type === 'post' ? '帖子' : '评论' }}</text>
         <text class="report-modal__hint">请填写举报原因，管理员会尽快处理。</text>
         <textarea
@@ -610,7 +609,7 @@ async function onDeleteComment(item) {
     title: '删除评论',
     content: '确定删除这条评论吗？删除后不可恢复。',
     confirmText: '删除',
-    confirmColor: '#DC2626',
+    confirmColor: '#8e2a20',
     success: async (res) => {
       if (!res.confirm) return
       try {
@@ -702,7 +701,7 @@ function onDeletePost() {
     title: '删除帖子',
     content: '确定删除自己的帖子吗？帖子下的评论也会一并删除。',
     confirmText: '删除',
-    confirmColor: '#DC2626',
+    confirmColor: '#8e2a20',
     success: async (res) => {
       if (!res.confirm) return
       try {
@@ -722,7 +721,7 @@ function onAdminRemovePost() {
     title: '删除违规帖子',
     content: '确定删除（下架）该违规帖子吗？下架后公开页面不再展示，关联投票与待处理举报会一并处理。',
     confirmText: '删除',
-    confirmColor: '#DC2626',
+    confirmColor: '#8e2a20',
     success: async (res) => {
       if (!res.confirm) return
       try {
@@ -786,39 +785,70 @@ function formatTime(value) {
 @import './community.scss';
 
 .page-post.ce-page--detail {
-  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  padding-bottom: calc(102px + env(safe-area-inset-bottom));
 }
 
 .post-state-plain {
-  padding-top: 60px;
+  padding: 80px 0;
   text-align: center;
   font-size: 13px;
-  color: $ce-text-2;
+  color: $cf-ink-3;
 }
 
 .post-body {
-  padding-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: $ce-gap;
+  gap: 32px;
+  max-width: 860px;
+  margin: 0 auto;
+  padding-top: 44px;
+  padding-bottom: 40px;
+
+  @media (min-width: 768px) {
+    gap: 42px;
+    padding-top: 90px;
+    padding-bottom: 72px;
+  }
 }
 
 .post-main {
-  padding: 18px 16px 12px;
+  padding: 22px 18px 14px;
+
+  @media (min-width: 768px) {
+    padding: 34px 38px 20px;
+  }
+
+  &__eyebrow {
+    color: $cf-clay;
+  }
+
+  &__flags {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 10px 0 12px;
+  }
 
   &__title {
     display: block;
-    font-size: 21px;
-    font-weight: 700;
-    line-height: 1.4;
-    color: $ce-text;
+    @include cf-serif;
+    font-size: 27px;
+    line-height: 1.34;
+    letter-spacing: -0.01em;
+    color: $cf-ink;
     word-break: break-word;
+
+    @media (min-width: 768px) {
+      font-size: 34px;
+      line-height: 1.28;
+    }
   }
 
   &__head {
-    margin-top: 14px;
-    padding-bottom: 14px;
-    border-bottom: 1px solid $ce-border;
+    margin-top: 18px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid $cf-hairline;
   }
 
   &__meta {
@@ -839,52 +869,80 @@ function formatTime(value) {
   &__name {
     font-size: 14px;
     font-weight: 600;
-    color: $ce-text;
+    color: $cf-ink;
   }
 
   &__sub {
     font-size: 12px;
-    color: $ce-text-3;
+    color: $cf-ink-3;
   }
 
   &__owner {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: flex-start;
     gap: 8px;
-    margin-top: 10px;
+    flex-wrap: wrap;
+    margin-top: 14px;
   }
 
   &__content {
     display: block;
-    margin-top: 16px;
-    font-size: 17px;
-    line-height: 1.9;
-    color: $ce-text;
+    margin-top: 22px;
+    font-size: 16px;
+    line-height: 1.95;
+    color: $cf-ink;
     white-space: pre-wrap;
     word-break: break-word;
+
+    @media (min-width: 768px) {
+      font-size: 17px;
+    }
+  }
+}
+
+.post-media {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 22px;
+
+  @media (min-width: 600px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  &__img {
+    width: 100%;
+    height: 130px;
+    border-radius: 14px;
+    background: $cf-paper-deep;
+
+    @media (min-width: 768px) {
+      height: 164px;
+    }
   }
 }
 
 .post-shop-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 18px;
-  padding: 10px 12px;
-  border: 1px solid $ce-border;
-  border-radius: $ce-radius-sm;
-  background: #f9fafb;
+  gap: 12px;
+  margin-top: 22px;
+  padding: 12px 16px;
+  border-radius: 20px;
+  background: $cf-olive-tint;
+  color: $cf-olive;
 
   &__icon {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 34px;
+    width: 38px;
+    height: 38px;
     flex-shrink: 0;
-    border-radius: $ce-radius-sm;
-    background: $ce-primary-soft;
+    border-radius: 50%;
+    background: $cf-surface;
+    color: $cf-olive;
   }
 
   &__info {
@@ -898,7 +956,7 @@ function formatTime(value) {
   &__name {
     font-size: 14px;
     font-weight: 600;
-    color: $ce-text;
+    color: $cf-olive-hover;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -906,47 +964,57 @@ function formatTime(value) {
 
   &__label {
     font-size: 11px;
-    color: $ce-text-2;
+    opacity: 0.72;
   }
 }
 
 .post-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
-  margin-top: 18px;
-  padding-top: 10px;
-  border-top: 1px solid $ce-border;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid $cf-hairline;
 }
 
 .post-action {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 10px;
-  border-radius: $ce-radius-sm;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: $cf-radius-pill;
   font-size: 13px;
-  color: $ce-text-2;
+  color: $cf-ink-2;
+  transition: background-color 0.2s ease, color 0.2s ease;
+
+  &:active {
+    background: $cf-paper-deep;
+  }
 
   &.is-active {
-    color: $ce-primary;
+    color: $cf-clay;
+    background: $cf-clay-tint;
   }
 
   &.is-guest {
-    color: $ce-text-3;
-    background: #f3f4f6;
+    color: $cf-ink-3;
   }
 }
 
 .post-polls {
   display: flex;
   flex-direction: column;
-  gap: $ce-gap;
+  gap: 32px;
 }
 
 .vote-card {
-  padding: 14px 16px;
+  padding: 20px 18px;
+
+  @media (min-width: 768px) {
+    padding: 26px 30px 22px;
+  }
 
   &__head {
     display: flex;
@@ -956,16 +1024,17 @@ function formatTime(value) {
   }
 
   &__title {
-    font-size: 15px;
+    @include cf-serif;
+    font-size: 17px;
     font-weight: 600;
     line-height: 1.5;
-    color: $ce-text;
+    color: $cf-ink;
   }
 
   &__total {
     flex-shrink: 0;
     font-size: 12px;
-    color: $ce-text-2;
+    color: $cf-ink-3;
   }
 
   &__foot {
@@ -974,37 +1043,36 @@ function formatTime(value) {
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
-    margin-top: 12px;
+    margin-top: 14px;
     font-size: 12px;
   }
 
   &__hint {
-    color: $ce-text-2;
+    color: $cf-ink-3;
   }
 
   &__link {
-    color: $ce-primary;
-    font-weight: 600;
+    color: $cf-clay;
+    font-weight: 500;
   }
 }
 
 .vote-options {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 10px;
+  margin-top: 16px;
 
   &.is-guest .vote-option {
-    background: #f9fafb;
-    border-color: $ce-border;
+    background: $cf-surface-soft;
 
     .vote-option__bar {
-      background: #e5e7eb;
+      background: $cf-paper-deep;
     }
 
     .vote-option__text,
     .vote-option__count {
-      color: $ce-text-3;
+      color: $cf-ink-3;
     }
   }
 }
@@ -1015,19 +1083,21 @@ function formatTime(value) {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid $ce-border;
-  border-radius: $ce-radius-sm;
-  background: #ffffff;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid $cf-hairline;
+  border-radius: 14px;
+  background: $cf-surface-soft;
+  color: $cf-ink-2;
   overflow: hidden;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 
   &__bar {
     position: absolute;
     top: 0;
     left: 0;
     bottom: 0;
-    background: $ce-primary-soft;
+    background: $cf-clay-tint;
     transition: width 0.3s ease;
   }
 
@@ -1043,36 +1113,38 @@ function formatTime(value) {
 
   &__text {
     font-size: 14px;
-    color: $ce-text;
+    color: $cf-ink;
     word-break: break-word;
   }
 
   &__count {
     flex-shrink: 0;
     font-size: 12px;
-    color: $ce-text-2;
+    color: $cf-ink-2;
     white-space: nowrap;
   }
 
   &.is-voted {
-    border-color: $ce-primary;
-  }
+    border-color: $cf-clay;
+    background: $cf-surface;
+    color: $cf-clay;
 
-  &.is-guest {
-    background: #f9fafb;
-
-    .vote-option__text {
-      color: $ce-text-3;
+    .vote-option__bar {
+      background: $cf-clay-tint;
     }
   }
 
   &.is-disabled {
-    opacity: 0.9;
+    opacity: 0.92;
   }
 }
 
 .comments-card {
-  padding: 14px 16px 6px;
+  padding: 20px 18px 8px;
+
+  @media (min-width: 768px) {
+    padding: 28px 32px 12px;
+  }
 }
 
 .comments-head {
@@ -1080,26 +1152,27 @@ function formatTime(value) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid $ce-border;
+  padding-bottom: 16px;
+  border-bottom: 1px solid $cf-hairline;
 
   &__title {
-    font-size: 16px;
-    font-weight: 700;
-    color: $ce-text;
+    @include cf-serif;
+    font-size: 22px;
+    font-weight: 600;
+    color: $cf-ink;
   }
 
   &__count {
     font-size: 12px;
-    color: $ce-text-2;
+    color: $cf-ink-3;
   }
 }
 
 .comment-state {
-  padding: 28px 0;
+  padding: 34px 0;
   text-align: center;
   font-size: 13px;
-  color: $ce-text-2;
+  color: $cf-ink-3;
 }
 
 .comment-list {
@@ -1108,8 +1181,8 @@ function formatTime(value) {
 }
 
 .comment-item {
-  padding: 14px 0;
-  border-bottom: 1px solid $ce-border;
+  padding: 18px 0;
+  border-bottom: 1px solid $cf-hairline;
 
   &:last-child {
     border-bottom: none;
@@ -1132,7 +1205,7 @@ function formatTime(value) {
   &__name {
     font-size: 13px;
     font-weight: 600;
-    color: $ce-text;
+    color: $cf-ink;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1140,34 +1213,36 @@ function formatTime(value) {
 
   &__time {
     font-size: 11px;
-    color: $ce-text-3;
+    color: $cf-ink-3;
   }
 
   &__ops {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 2px;
     flex-shrink: 0;
   }
 
   &__content {
     display: block;
-    margin-top: 8px;
-    padding-left: 39px;
-    font-size: 14px;
-    line-height: 1.75;
-    color: $ce-text;
+    margin-top: 10px;
+    padding-left: 41px;
+    font-size: 15px;
+    line-height: 1.8;
+    color: $cf-ink;
     word-break: break-word;
     white-space: pre-wrap;
   }
 }
 
 .comment-op {
+  padding: 4px 7px;
+  border-radius: $cf-radius-pill;
   font-size: 12px;
-  color: $ce-text-2;
+  color: $cf-ink-3;
 
   &--danger {
-    color: $ce-danger;
+    color: $cf-danger;
   }
 }
 
@@ -1177,15 +1252,17 @@ function formatTime(value) {
   right: 0;
   bottom: 0;
   z-index: 750;
-  background: #ffffff;
-  border-top: 1px solid $ce-border;
-  padding: 10px $ce-pad-x calc(10px + env(safe-area-inset-bottom));
+  padding: 10px 18px calc(12px + env(safe-area-inset-bottom));
+  background: rgba(246, 241, 231, 0.84);
+  border-top: 1px solid $cf-hairline;
+  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  backdrop-filter: blur(22px) saturate(1.45);
 
   &__inner {
     display: flex;
     align-items: center;
-    gap: 8px;
-    max-width: 820px;
+    gap: 10px;
+    max-width: 860px;
     margin: 0 auto;
   }
 
@@ -1193,17 +1270,17 @@ function formatTime(value) {
   &__fake {
     flex: 1;
     min-width: 0;
-    height: 40px;
-    padding: 0 12px;
-    border: 1px solid $ce-border;
-    border-radius: $ce-radius-sm;
-    background: #f9fafb;
+    height: 44px;
+    padding: 0 16px;
+    border: 1px solid $cf-hairline;
+    border-radius: $cf-radius-pill;
+    background: rgba(255, 253, 248, 0.94);
     font-size: 14px;
-    color: $ce-text;
+    color: $cf-ink;
+    box-shadow: 0 12px 26px -22px rgba(42, 36, 32, 0.38);
   }
 
   &__input {
-    height: 40px;
     font-family: var(--cf-font-sans);
   }
 
@@ -1211,26 +1288,45 @@ function formatTime(value) {
     display: flex;
     align-items: center;
     font-size: 14px;
-    color: $ce-text-3;
+    color: $cf-ink-3;
   }
 
   &__send {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-shrink: 0;
+    height: 44px;
+    padding: 0 5px 0 16px;
+    border-radius: $cf-radius-pill;
+    background: $cf-clay;
+    color: $cf-ink-on-dark;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 14px 26px -18px rgba(181, 70, 44, 0.72);
+
+    &.is-disabled {
+      background: $cf-paper-deep;
+      color: $cf-ink-4;
+      box-shadow: none;
+    }
+  }
+
+  &__pod {
     display: flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
-    height: 40px;
-    padding: 0 16px;
-    border-radius: $ce-radius-sm;
-    background: $ce-primary;
-    color: #ffffff;
-    font-size: 14px;
-    font-weight: 600;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 248, 240, 0.18);
+    color: $cf-ink-on-dark;
+    transition: transform 0.3s $cf-ease-spring;
+  }
 
-    &.is-disabled {
-      background: #e5e7eb;
-      color: #9ca3af;
-    }
+  &__send:not(.is-disabled):hover &__pod {
+    transform: translateX(2px) scale(1.05);
   }
 }
 
@@ -1242,63 +1338,45 @@ function formatTime(value) {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(17, 24, 39, 0.45);
+  background: rgba(42, 36, 32, 0.36);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 
   &__panel {
     width: 100%;
-    max-width: 440px;
-    padding: 20px;
-    border: 1px solid $ce-border;
-    border-radius: $ce-radius;
-    background: #ffffff;
-    box-shadow: 0 8px 24px rgba(17, 24, 39, 0.14);
+    max-width: 460px;
+    padding: 24px;
+    border-radius: $cf-radius-inner;
+    background: $cf-surface;
+    box-shadow: $cf-shadow-float;
   }
 
   &__title {
     display: block;
-    font-size: 16px;
-    font-weight: 700;
-    color: $ce-text;
+    @include cf-serif;
+    font-size: 20px;
+    font-weight: 600;
+    color: $cf-ink;
   }
 
   &__hint {
     display: block;
-    margin-top: 6px;
-    margin-bottom: 12px;
+    margin-top: 8px;
+    margin-bottom: 14px;
     font-size: 12px;
-    color: $ce-text-2;
+    line-height: 1.7;
+    color: $cf-ink-2;
   }
 
   &__input {
-    min-height: 110px;
+    min-height: 120px;
   }
 
   &__actions {
     display: flex;
     justify-content: flex-end;
     gap: 10px;
-    margin-top: 14px;
-  }
-}
-
-.post-main__flags {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-.post-images {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 14px;
-
-  &__img {
-    width: 100%;
-    height: 200rpx;
-    border-radius: $ce-radius-sm;
-    background: #f3f4f6;
+    margin-top: 16px;
   }
 }
 </style>

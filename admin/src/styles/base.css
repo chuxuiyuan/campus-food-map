@@ -339,6 +339,17 @@ select {
   display: none;
 }
 
+.el-table .el-table-fixed-column--left,
+.el-table .el-table-fixed-column--right,
+.el-table th.el-table-fixed-column--left,
+.el-table th.el-table-fixed-column--right {
+  background: var(--cf-card) !important;
+}
+
+.el-table__inner-wrapper {
+  border-radius: 12px;
+}
+
 .el-pagination {
   --el-pagination-bg-color: transparent;
   --el-pagination-button-bg-color: transparent;

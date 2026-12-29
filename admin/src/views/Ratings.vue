@@ -309,8 +309,8 @@ onMounted(load)
   align-items: center;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(185, 28, 28, 0.12);
-  color: #b91c1c;
+  background: var(--cf-danger-soft);
+  color: var(--cf-danger);
   font-size: 12px;
   font-weight: 600;
 }

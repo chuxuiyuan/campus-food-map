@@ -60,10 +60,10 @@
             :header-cell-style="{ padding: '10px 0' }"
             :cell-style="{ padding: '12px 0' }"
           >
-            <el-table-column prop="id" label="ID" width="70">
+            <el-table-column prop="id" label="ID" width="60">
               <template #default="{ row }"><span class="num">{{ row.id }}</span></template>
             </el-table-column>
-            <el-table-column label="帖子" min-width="280">
+            <el-table-column label="帖子" min-width="240">
               <template #default="{ row }">
                 <div class="content-cell">
                   <strong>{{ row.title }}</strong>
@@ -71,12 +71,12 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="作者" width="130">
+            <el-table-column label="作者" width="110">
               <template #default="{ row }">
                 <span>{{ row.author?.nickname || '未设置昵称' }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="互动" width="120">
+            <el-table-column label="互动" width="100">
               <template #default="{ row }">
                 <div class="metrics num">
                   <span>赞 {{ row.likeCount ?? 0 }}</span>
@@ -84,13 +84,13 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="待处理举报" width="104" align="center">
+            <el-table-column label="待处理举报" width="92" align="center">
               <template #default="{ row }">
                 <span v-if="row.pendingReports" class="report-count num">{{ row.pendingReports }}</span>
                 <span v-else class="num muted">0</span>
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="140">
+            <el-table-column label="状态" width="124">
               <template #default="{ row }">
                 <span class="status-tag" :class="row.status === 'published' ? 'status-tag--published' : 'status-tag--offline'">
                   {{ row.status === 'published' ? '正常展示' : '已隐藏 / 删除' }}
@@ -101,10 +101,10 @@
                 <div v-if="row.isFeatured" class="pin-meta">已加精</div>
               </template>
             </el-table-column>
-            <el-table-column label="发布时间" width="148">
+            <el-table-column label="发布时间" width="140">
               <template #default="{ row }"><span class="time-cell num">{{ formatTime(row.createdAt) }}</span></template>
             </el-table-column>
-            <el-table-column label="操作" width="340" fixed="right">
+            <el-table-column label="操作" width="300" fixed="right">
               <template #default="{ row }">
                 <div class="row-actions">
                   <button
@@ -191,7 +191,7 @@
             :header-cell-style="{ padding: '10px 0' }"
             :cell-style="{ padding: '12px 0' }"
           >
-            <el-table-column prop="id" label="ID" width="70">
+            <el-table-column prop="id" label="ID" width="60">
               <template #default="{ row }"><span class="num">{{ row.id }}</span></template>
             </el-table-column>
             <el-table-column label="评论内容" min-width="280">
@@ -209,7 +209,7 @@
             <el-table-column label="作者" width="120">
               <template #default="{ row }">{{ row.author?.nickname || '未设置昵称' }}</template>
             </el-table-column>
-            <el-table-column label="待处理举报" width="104" align="center">
+            <el-table-column label="待处理举报" width="92" align="center">
               <template #default="{ row }">
                 <span v-if="row.pendingReports" class="report-count num">{{ row.pendingReports }}</span>
                 <span v-else class="num muted">0</span>
@@ -222,7 +222,7 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="发布时间" width="148">
+            <el-table-column label="发布时间" width="140">
               <template #default="{ row }"><span class="time-cell num">{{ formatTime(row.createdAt) }}</span></template>
             </el-table-column>
             <el-table-column label="操作" width="150" fixed="right">
@@ -287,7 +287,7 @@
             :header-cell-style="{ padding: '10px 0' }"
             :cell-style="{ padding: '12px 0' }"
           >
-            <el-table-column prop="id" label="ID" width="70">
+            <el-table-column prop="id" label="ID" width="60">
               <template #default="{ row }"><span class="num">{{ row.id }}</span></template>
             </el-table-column>
             <el-table-column label="举报原因" min-width="210">
