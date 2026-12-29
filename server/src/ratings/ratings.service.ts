@@ -8,6 +8,7 @@ import {
 import { DataSource } from 'typeorm';
 import { AccountStatusService } from '../accounts/account-status.service';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../social/notifications.service';
 import {
   AdminRatingDto,
   AdminRatingsQueryDto,
@@ -25,6 +26,7 @@ export class RatingsService {
     private readonly dataSource: DataSource,
     private readonly auditService: AuditService,
     private readonly accountStatus: AccountStatusService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   /* ───────────────────────── 公开 / 用户评分 ───────────────────────── */
@@ -331,6 +333,8 @@ export class RatingsService {
       '评分已被隐藏',
       `您对店铺「${row.shop_name || row.shop_id}」的评分已被管理员隐藏，原因：${reason}`,
       id,
+      Number(row.shop_id),
+      'hide',
     );
     return this.adminGetRating(id);
   }
@@ -357,6 +361,8 @@ export class RatingsService {
       '评分已被删除',
       `您对店铺「${row.shop_name || row.shop_id}」的评分已被管理员删除，原因：${reason}`,
       id,
+      Number(row.shop_id),
+      'delete',
     );
     return this.adminGetRating(id);
   }
@@ -382,6 +388,8 @@ export class RatingsService {
       '评分已恢复',
       `您对店铺「${row.shop_name || row.shop_id}」的评分已恢复展示，原因：${reason}`,
       id,
+      Number(row.shop_id),
+      'restore',
     );
     return this.adminGetRating(id);
   }
@@ -757,16 +765,61 @@ export class RatingsService {
     );
   }
 
-  private async notifyRatingUser(userId: string, title: string, content: string, ratingId: number) {
+  private async notifyRatingUser(
+    userId: string,
+    title: string,
+    content: string,
+    ratingId: number,
+    shopId: number,
+    action: string,
+  ) {
     try {
-      await this.dataSource.query(
-        `INSERT INTO notifications (user_id, type, title, content, related_type, related_id)
-         VALUES ($1, 'rating_moderation', $2, $3, 'shop_rating', $4)`,
-        [userId, title, content, ratingId],
-      );
+      await this.notificationsService.create({
+        userId,
+        type: 'rating_review',
+        title,
+        content,
+        relatedType: 'shop_rating',
+        relatedId: ratingId,
+        extra: { ratingId, shopId, action },
+        eventKey: `rating_review:${ratingId}:${action}:${Date.now()}`,
+      });
     } catch {
       // 通知失败不影响评分审核结果
     }
+  }
+
+  /** 我的评价：仅返回当前登录用户自己的评分与评价 */
+  async listMyRatings(userId: string) {
+    const rows = await this.dataSource.query(
+      `SELECT r.id, r.shop_id AS "shopId", r.user_id AS "userId", r.score, r.review,
+              r.status, r.hidden_reason AS "hiddenReason",
+              r.created_at AS "createdAt", r.updated_at AS "updatedAt",
+              s.name AS "shopName", s.location AS "shopLocation",
+              COALESCE(c.name, '') AS "categoryName"
+       FROM shop_ratings r
+       LEFT JOIN shops s ON s.id = r.shop_id
+       LEFT JOIN categories c ON c.id = s.category_id
+       WHERE r.user_id = $1 AND r.status <> 'deleted'
+       ORDER BY r.updated_at DESC, r.id DESC`,
+      [userId],
+    );
+    return {
+      list: rows.map((row: any) => ({
+        id: Number(row.id),
+        shopId: Number(row.shopId),
+        shopName: row.shopName || `店铺 #${row.shopId}`,
+        shopLocation: row.shopLocation || '',
+        categoryName: row.categoryName || '',
+        score: Number(row.score),
+        review: row.review || '',
+        status: row.status,
+        hiddenReason: row.hiddenReason || '',
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      })),
+      total: rows.length,
+    };
   }
 
   private serializePublicRating(row: any) {

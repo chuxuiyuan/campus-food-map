@@ -21,6 +21,16 @@
 - **数据库与 RLS**：新增迁移 `server/sql/migrations/20261229_v0_9_0_ratings_rankings.sql`（单事务、可重复执行，执行前必须先备份），新增 `shop_ratings / admin_shop_ratings / shop_rating_audit / user_admin_status / admin_operation_logs`，`posts.pin_expires_at`、`shops.view_count`、`profiles.can_rate`、`profiles.last_login_at`；触发器保护 `profiles.role`（管理员角色只能由数据库配置）；RLS 增加账号写权限 / 评分权限校验并移除管理员读私信策略；既有 `shop_reviews`（v0.6 店铺审核记录）保持不覆盖，v0.9 文字评价存于 `shop_ratings.review`；不覆盖现有店铺、榜单、账号、帖子、评论与评价数据
 - **版本号统一 `0.9.0`**（`versionName v0.9.0` / `versionCode 900`）；交付、迁移、测试与部署说明见 [`docs/deploy-status-v0.9.0.md`](docs/deploy-status-v0.9.0.md)（验收 89 项、RLS 57 项全部通过；Trae 预览站点为上一轮构建，修订版需重新构建部署）
 
+**v0.9 功能聚合与消息提醒（当前 v0.9.0 增量）**：
+
+- **四模块聚合**：用户端整合为「首页 / 社区 / 消息 / 我的」四个主要模块，底部悬浮 Double-Bezel 导航显示消息未读数量，超过 99 显示 `99+`，新通知到达时图标轻微提示、角标数字平滑增加；首页含店铺推荐、分类和榜单；社区含帖子、评论、点赞、收藏；消息含私信、通知和互动提醒；我的含个人资料、我的评价、关注和商家认领
+- **消息提醒**：新增 `notification_settings`、`announcements` 表与 `notifications` 增量字段（`event_key / related_uuid / extra / read_at`）；支持评论、点赞、回复、关注、商家认领、评价审核、账号处罚和社区公告通知；同一事件仅一条通知（`uq_notifications_event` + `ON CONFLICT DO NOTHING`），已读不重复提醒；单条已读、全部已读、未读数量接口；用户可关闭评论 / 点赞 / 回复 / 关注 / 认领 / 公告通知，账号处罚与评价审核系统通知不可关闭；游客不能接收或查看个人通知，用户只能查看自己的通知
+- **实时提醒**：登录后通过 SSE `/api/notifications/stream` 建立实时连接（也支持 `?token=` 查询参数），推送通知与私信事件；页面在前台显示轻量提示、在后台尝试系统通知；网络断开后指数退避自动重连并支持轮询降级；未读数量以服务端返回为准
+- **私信增强**：保留原私信能力，第一版仅文本消息；用户只能查看自己参与的会话与消息；`sender_id` 由后端按登录用户生成并忽略前端传入；禁言 / 封禁用户不能发送私信；管理员不能查看普通用户私信（举报记录固定脱敏，RLS 移除管理员读取策略）
+- **管理后台**：新增「公告与通知」页（发布社区公告、公告发布记录、通知发送记录筛选）；保留举报记录、评价审核 / 评价管理、帖子管理、商家认领、榜单管理、用户管理；管理员不能修改用户评分、不能直接指定榜单第一名、不查看私信正文、不显示手机号 / 邮箱 / 密码 / 登录凭证
+- **接口与迁移**：新增/增强 `/api/notifications`、`/api/notifications/unread-count`、`/api/notifications/stream`、`/api/notification-settings`、`/api/conversations` 系列、`/api/ratings/mine`、`/api/admin/notifications`、`/api/admin/notifications/announcements`；迁移 `server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`（执行前备份、可重复执行，不覆盖现有数据）
+- **测试**：`server/scripts/acceptance-v0_9_0-messages.py` 37 项全部通过；`server/scripts/rls-v0_9_0-messages-test.py` 23 项全部通过；三端构建、红线扫描与 `/health` 检查通过
+
 **v0.8 范围**：原计划 v0.8 功能与 v0.9 功能统一合并发布为 **v0.8.0**（不再单独标记 v0.9），在 v0.7 基础上完成社区增强、**私信、关注、站内通知、商家认领与管理后台扩展**：
 
 - **社区增强**：帖子支持图片（`images TEXT[]`，最多 9 张，公开图片上传接口）、分类（`food / shop / help`）、置顶（`isPinned`）与加精（`isFeatured`）；公开列表支持 `category / sort(latest|hot|recommended) / feed(following)`，置顶优先；社区首页新增「关注」内容流（需登录，显示已关注用户发布的帖子）；保留帖子收藏与投票能力（沿用客户端本地收藏状态与既有投票表）

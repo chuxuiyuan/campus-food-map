@@ -52,7 +52,7 @@
                     {{ row.target?.senderNickname || '未设置昵称' }} → {{ row.target?.recipientNickname || '未设置昵称' }}
                     <span v-if="row.target?.status === 'deleted'" class="num muted">（已删除）</span>
                   </span>
-                  <strong>{{ row.target?.content || '（私信内容仅双方可见，管理员不可查看）' }}</strong>
+                  <strong>（私信内容仅双方可见，管理员不可查看）</strong>
                   <span class="num muted">{{ formatTime(row.target?.createdAt) }}</span>
                 </div>
               </template>

@@ -1541,3 +1541,113 @@ BEGIN
              )';
 END
 $$;
+
+-- ================= v0.9.0 增量 · 功能聚合与消息提醒（通知设置 / 社区公告 / 事件去重 / RLS 收紧） =================
+-- 说明：仅新增表、列、索引与 RLS 策略，不删除、不覆盖现有数据；可重复执行。
+ALTER TABLE public.notifications ADD COLUMN IF NOT EXISTS event_key VARCHAR(160) NULL;
+ALTER TABLE public.notifications ADD COLUMN IF NOT EXISTS related_uuid UUID NULL;
+ALTER TABLE public.notifications ADD COLUMN IF NOT EXISTS extra JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.notifications ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_notifications_event
+  ON public.notifications (user_id, type, event_key)
+  WHERE event_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_notifications_user_type_created
+  ON public.notifications (user_id, type, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_read
+  ON public.notifications (user_id, is_read) WHERE is_read = FALSE;
+
+CREATE TABLE IF NOT EXISTS public.notification_settings (
+  user_id               UUID        PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
+  comment_enabled       BOOLEAN     NOT NULL DEFAULT TRUE,
+  like_enabled          BOOLEAN     NOT NULL DEFAULT TRUE,
+  reply_enabled         BOOLEAN     NOT NULL DEFAULT TRUE,
+  follow_enabled        BOOLEAN     NOT NULL DEFAULT TRUE,
+  merchant_claim_enabled BOOLEAN    NOT NULL DEFAULT TRUE,
+  announcement_enabled  BOOLEAN     NOT NULL DEFAULT TRUE,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_notification_settings_updated ON public.notification_settings (updated_at DESC);
+DROP TRIGGER IF EXISTS trg_notification_settings_updated_at ON public.notification_settings;
+CREATE TRIGGER trg_notification_settings_updated_at
+  BEFORE UPDATE ON public.notification_settings
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TABLE IF NOT EXISTS public.announcements (
+  id              SERIAL       PRIMARY KEY,
+  title           VARCHAR(120) NOT NULL,
+  content         TEXT         NOT NULL DEFAULT '',
+  created_by      UUID         NULL REFERENCES public.profiles(id) ON DELETE SET NULL,
+  recipient_count INT          NOT NULL DEFAULT 0,
+  created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_announcements_title_not_blank CHECK (char_length(btrim(title)) > 0),
+  CONSTRAINT chk_announcements_content_not_blank CHECK (char_length(btrim(content)) > 0)
+);
+CREATE INDEX IF NOT EXISTS idx_announcements_created ON public.announcements (created_at DESC, id DESC);
+
+DO $$
+DECLARE
+  has_roles BOOLEAN;
+  has_auth BOOLEAN;
+BEGIN
+  SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')
+     AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') INTO has_roles;
+  SELECT to_regclass('auth.users') IS NOT NULL
+     AND EXISTS (
+       SELECT 1 FROM pg_proc p
+       JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'auth' AND p.proname = 'uid'
+     ) INTO has_auth;
+
+  IF NOT has_roles OR NOT has_auth THEN
+    RAISE NOTICE '未检测到 Supabase anon/authenticated 角色或 auth.uid()，跳过 RLS 策略配置';
+    RETURN;
+  END IF;
+
+  EXECUTE 'ALTER TABLE public.notification_settings ENABLE ROW LEVEL SECURITY';
+  EXECUTE 'REVOKE ALL ON TABLE public.notification_settings FROM anon, authenticated';
+  EXECUTE 'GRANT SELECT, INSERT, UPDATE ON public.notification_settings TO authenticated';
+  EXECUTE 'DROP POLICY IF EXISTS notification_settings_select_own ON public.notification_settings';
+  EXECUTE 'CREATE POLICY notification_settings_select_own ON public.notification_settings
+             FOR SELECT TO authenticated USING (user_id = auth.uid())';
+  EXECUTE 'DROP POLICY IF EXISTS notification_settings_insert_own ON public.notification_settings';
+  EXECUTE 'CREATE POLICY notification_settings_insert_own ON public.notification_settings
+             FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid())';
+  EXECUTE 'DROP POLICY IF EXISTS notification_settings_update_own ON public.notification_settings';
+  EXECUTE 'CREATE POLICY notification_settings_update_own ON public.notification_settings
+             FOR UPDATE TO authenticated USING (user_id = auth.uid())
+             WITH CHECK (user_id = auth.uid())';
+  EXECUTE 'DROP POLICY IF EXISTS notification_settings_admin_select ON public.notification_settings';
+  EXECUTE 'CREATE POLICY notification_settings_admin_select ON public.notification_settings
+             FOR SELECT TO authenticated USING (public.is_admin())';
+
+  EXECUTE 'ALTER TABLE public.announcements ENABLE ROW LEVEL SECURITY';
+  EXECUTE 'REVOKE ALL ON TABLE public.announcements FROM anon, authenticated';
+  EXECUTE 'GRANT SELECT ON public.announcements TO authenticated';
+  EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE public.announcements_id_seq TO authenticated';
+  EXECUTE 'DROP POLICY IF EXISTS announcements_select_authenticated ON public.announcements';
+  EXECUTE 'CREATE POLICY announcements_select_authenticated ON public.announcements
+             FOR SELECT TO authenticated USING (true)';
+  EXECUTE 'DROP POLICY IF EXISTS announcements_admin_all ON public.announcements';
+  EXECUTE 'CREATE POLICY announcements_admin_all ON public.announcements
+             FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
+
+  EXECUTE 'REVOKE ALL ON TABLE public.notifications FROM anon, authenticated';
+  EXECUTE 'GRANT SELECT ON public.notifications TO authenticated';
+  EXECUTE 'GRANT UPDATE (is_read, read_at) ON public.notifications TO authenticated';
+  EXECUTE 'DROP POLICY IF EXISTS notifications_select_own ON public.notifications';
+  EXECUTE 'CREATE POLICY notifications_select_own ON public.notifications
+             FOR SELECT TO authenticated USING (user_id = auth.uid())';
+  EXECUTE 'DROP POLICY IF EXISTS notifications_update_own_read ON public.notifications';
+  EXECUTE 'CREATE POLICY notifications_update_own_read ON public.notifications
+             FOR UPDATE TO authenticated USING (user_id = auth.uid())
+             WITH CHECK (user_id = auth.uid())';
+  EXECUTE 'DROP POLICY IF EXISTS notifications_admin_all ON public.notifications';
+  EXECUTE 'CREATE POLICY notifications_admin_all ON public.notifications
+             FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
+
+  EXECUTE 'DROP POLICY IF EXISTS messages_admin_all ON public.messages';
+  EXECUTE 'DROP POLICY IF EXISTS conversations_admin_all ON public.conversations';
+  EXECUTE 'DROP POLICY IF EXISTS conversation_participants_admin_all ON public.conversation_participants';
+END
+$$;

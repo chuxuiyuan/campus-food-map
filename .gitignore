@@ -3,6 +3,7 @@ node_modules/
 # 构建产物（server / admin / app 均不提交）
 dist/
 app/unpackage/
+*.tsbuildinfo
 
 # 环境变量与本地调试地址（.env.example / .env.production 仅保留模板）
 .env

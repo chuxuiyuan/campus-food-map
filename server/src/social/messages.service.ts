@@ -11,12 +11,14 @@ import {
   PageQueryDto,
   SendMessageDto,
 } from './dto/social.dto';
+import { RealtimeService } from './realtime.service';
 
 @Injectable()
 export class MessagesService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly accountStatus: AccountStatusService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   /** 会话列表：只返回当前登录用户参与的会话 */
@@ -184,6 +186,22 @@ export class MessagesService {
       [Number(inserted[0].id)],
     );
     const message = this.serializeMessage(rows[0], userId);
+    // 实时提醒：向会话其他参与者推送新私信事件（仅包含会话内必要的展示字段）
+    const participants = await this.dataSource.query(
+      `SELECT user_id AS "userId" FROM conversation_participants
+       WHERE conversation_id = $1 AND user_id <> $2`,
+      [conversationId, userId],
+    );
+    for (const participant of participants) {
+      this.realtime.emit(participant.userId, 'message', {
+        conversationId,
+        messageId: message.id,
+        senderId: userId,
+        senderNickname: message.sender?.nickname || '未设置昵称',
+        content: message.content,
+        createdAt: message.createdAt,
+      });
+    }
     return message;
   }
 

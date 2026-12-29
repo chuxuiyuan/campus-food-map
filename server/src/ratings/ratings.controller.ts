@@ -17,6 +17,19 @@ import { RatingQueryDto, SubmitRatingDto, UpdateRatingDto } from './dto/ratings.
 import { RatingsService } from './ratings.service';
 
 @ApiTags('店铺评分与平台测评')
+@ApiBearerAuth()
+@Controller('ratings')
+export class MyRatingsController {
+  constructor(private readonly ratingsService: RatingsService) {}
+
+  @Get('mine')
+  @ApiOperation({ summary: '我的评价列表（需登录，仅返回自己的评分与评价）' })
+  mine(@CurrentUser() user: AuthUser) {
+    return this.ratingsService.listMyRatings(user.id);
+  }
+}
+
+@ApiTags('店铺评分与平台测评')
 @Public()
 @Controller('shops')
 export class RatingsController {

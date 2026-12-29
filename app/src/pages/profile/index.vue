@@ -142,25 +142,36 @@
             <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
           </view>
 
+          <view class="action-row" @click="goMyRatings">
+            <view class="action-row__icon">
+              <cf-icon name="star" :size="18" color="var(--cf-ink-2)" />
+            </view>
+            <view class="action-row__text">
+              <text class="action-row__label">我的评价</text>
+              <text class="action-row__desc">查看自己提交的店铺评分与文字评价</text>
+            </view>
+            <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+          </view>
+
+          <view class="action-row" @click="goFollows">
+            <view class="action-row__icon">
+              <cf-icon name="user" :size="18" color="var(--cf-ink-2)" />
+            </view>
+            <view class="action-row__text">
+              <text class="action-row__label">关注</text>
+              <text class="action-row__desc">查看我的关注列表与粉丝列表</text>
+            </view>
+            <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+          </view>
+
           <view class="action-row" @click="goMessages">
             <view class="action-row__icon">
               <cf-icon name="chat" :size="18" color="var(--cf-ink-2)" />
             </view>
             <view class="action-row__text">
-              <text class="action-row__label">我的私信</text>
-              <text class="action-row__desc">查看自己参与的会话与历史文本消息</text>
-            </view>
-            <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
-          </view>
-
-          <view class="action-row" @click="goNotifications">
-            <view class="action-row__icon">
-              <cf-icon name="bell" :size="18" color="var(--cf-ink-2)" />
-            </view>
-            <view class="action-row__text">
-              <text class="action-row__label">站内通知</text>
+              <text class="action-row__label">消息中心</text>
               <text class="action-row__desc">
-                {{ unreadCount > 0 ? `有 ${unreadCount} 条未读通知` : '关注新帖与商家认领审核结果通知' }}
+                {{ unreadCount > 0 ? `有 ${unreadCount} 条未读消息与通知` : '私信、通知与互动提醒都在这里' }}
               </text>
             </view>
             <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
@@ -190,6 +201,9 @@
         </view>
       </view>
     </view>
+
+    <view class="cf-tabbar-space" />
+    <cf-tabbar active="profile" />
   </view>
 </template>
 
@@ -199,15 +213,20 @@ import { onShow } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
 import CfButton from '../../components/cf-button/cf-button.vue'
+import CfTabbar from '../../components/cf-tabbar/cf-tabbar.vue'
 import { getSession, updateSessionUser } from '../../utils/session.js'
 import { logoutUser, refreshUserProfile, updateUserProfile } from '../../utils/auth.js'
 import { getFavoriteIds } from '../../utils/storage.js'
 import { syncFavoritesFromCloud } from '../../utils/favorites.js'
-import { fetchNotifications } from '../../api/social.js'
+import {
+  refreshUnread,
+  startRealtime,
+  totalUnreadCount
+} from '../../utils/realtime.js'
 
 const user = ref(getSession()?.user || null)
 const favoriteCount = ref(getFavoriteIds().length)
-const unreadCount = ref(0)
+const unreadCount = totalUnreadCount
 const editing = ref(false)
 const nicknameInput = ref('')
 const saving = ref(false)
@@ -229,11 +248,8 @@ onShow(async () => {
     unreadCount.value = 0
     return
   }
-  fetchNotifications({ page: 1, pageSize: 1 })
-    .then((data) => {
-      unreadCount.value = Number(data?.unreadCount) || 0
-    })
-    .catch(() => {})
+  startRealtime()
+  refreshUnread()
   syncFavoritesFromCloud()
     .then(() => {
       favoriteCount.value = getFavoriteIds().length
@@ -315,11 +331,19 @@ function goMyHomepage() {
 }
 
 function goMessages() {
-  uni.navigateTo({ url: '/pages/messages/index' })
+  uni.reLaunch({ url: '/pages/messages/index' })
 }
 
-function goNotifications() {
-  uni.navigateTo({ url: '/pages/notifications/index' })
+function goMyRatings() {
+  uni.navigateTo({ url: '/pages/my-ratings/index' })
+}
+
+function goFollows() {
+  const id = user.value?.id
+  if (!id) return
+  uni.navigateTo({
+    url: `/pages/user/follows?id=${encodeURIComponent(String(id))}&type=following`
+  })
 }
 
 function goShopClaims() {

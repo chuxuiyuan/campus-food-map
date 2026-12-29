@@ -873,3 +873,40 @@ Supabase RLS 加固块（`schema.sql` 末尾以 `DO $$` 块对 8 张业务表 `E
 - **上传约束**：`image_url` / `cover_image` 仅存上传接口返回的 URL；文件落盘在 `server/uploads/`，经 `/uploads/` 静态访问。
 - **备份**：本地部署用 `pg_dump` 每日备份 + `server/uploads/` 归档；Supabase 免费版不提供可靠自动备份，需定期在管理后台「数据」页导出 JSON，并可用 `pg_dump` 手动备份；`/api/admin/data/import` 恢复（按 `id` 更新、无 `id` 新增，重复 `name` 覆盖开关）。
 - **云端连接（Supabase）**：优先使用 `DATABASE_URL`（Session Pooler / Direct，`?sslmode=require`）；远程地址默认开启 SSL（`rejectUnauthorized: false`），可通过 `DB_SSL=false/true` 显式覆盖。完整步骤见 `docs/deploy-free.md`。
+
+---
+
+## 七、v0.9.0 增量 · 功能聚合与消息提醒
+
+迁移文件：`server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`（单事务、可重复执行；执行前必须先备份：`server/scripts/backup-db.sh` 或 `pg_dump -Fc`）。仅新增列 / 表 / 索引 / RLS 策略，不删除、不覆盖现有店铺、榜单、账号、帖子、评论、评价、私信与通知数据。
+
+### 1. `notifications` 增量字段
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `event_key` | `VARCHAR(160) NULL` | 事件去重键；与 `user_id + type` 组成部分唯一索引 `uq_notifications_event (user_id, type, event_key) WHERE event_key IS NOT NULL`，同一事件只生成一条通知 |
+| `related_uuid` | `UUID NULL` | UUID 关联对象（如关注通知关联关注者 `profiles.id`） |
+| `extra` | `JSONB NOT NULL DEFAULT '{}'` | 跳转附加信息（`postId / commentId / shopId / claimId / ratingId / action` 等） |
+| `read_at` | `TIMESTAMPTZ NULL` | 已读时间 |
+
+新增索引：`idx_notifications_user_type_created (user_id, type, created_at DESC)`、`idx_notifications_user_read (user_id, is_read) WHERE is_read = FALSE`。现有通知数据保持不变。
+
+### 2. `notification_settings` 通知设置
+
+`user_id UUID PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE`、`comment_enabled / like_enabled / reply_enabled / follow_enabled / merchant_claim_enabled / announcement_enabled`（默认均 `TRUE`）、`created_at / updated_at`（触发器自动更新）。
+账号处罚（`account_penalty`）与评价审核（`rating_review`）属于系统通知，不提供关闭字段，写入时不受通知设置限制。
+
+### 3. `announcements` 社区公告
+
+`id SERIAL PRIMARY KEY`、`title VARCHAR(120) NOT NULL`、`content TEXT NOT NULL`、`created_by UUID NULL REFERENCES profiles(id) ON DELETE SET NULL`、`recipient_count INT NOT NULL DEFAULT 0`、`created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`；索引 `idx_announcements_created (created_at DESC, id DESC)`。发布公告时同时向符合条件的用户写入 `notifications (type = 'announcement', related_type = 'announcement', event_key = 'announcement:<id>')`。
+
+### 4. RLS 配置（Supabase `anon / authenticated`）
+
+| 表 | RLS | 策略与权限 |
+|---|---|---|
+| `notifications` | 启用 | 仅 `authenticated` 可 `SELECT` 与 `UPDATE(is_read, read_at)`；`notifications_select_own` / `notifications_update_own_read` 限制 `user_id = auth.uid()`；`notifications_admin_all` 允许 `is_admin()` 查看发送记录；`anon` 无权限；普通用户不能直接 `INSERT` 伪造通知 |
+| `notification_settings` | 启用 | `authenticated` 可 `SELECT / INSERT / UPDATE`，策略限制 `user_id = auth.uid()`；`notification_settings_admin_select` 允许管理员只读；`anon` 无权限 |
+| `announcements` | 启用 | `authenticated` 可 `SELECT`（登录用户可看公告）；`announcements_admin_all` 仅管理员可写入；`anon` 无权限 |
+| `conversations / conversation_participants / messages` | 启用 | 收紧私信：删除 `conversations_admin_all`、`conversation_participants_admin_all`、`messages_admin_all` 策略，管理员不能读取普通用户私信、会话与参与者；仅会话参与者可访问自己的会话与消息；`messages` 写入强制 `sender_id = auth.uid()` 且账号未被禁言 / 封禁 |
+
+RLS 本地验证脚本：`server/scripts/rls-v0_9_0-messages-test.py`（23 项全部通过）。

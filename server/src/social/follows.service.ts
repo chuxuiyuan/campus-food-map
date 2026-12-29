@@ -5,10 +5,14 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { AdminFollowsQueryDto, PageQueryDto } from './dto/social.dto';
+import { NotificationsService } from './notifications.service';
 
 @Injectable()
 export class FollowsService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly notificationsService: NotificationsService,
+  ) {}
 
   /** 公开个人主页信息（不暴露邮箱） */
   async getPublicProfile(targetId: string, viewerId?: string | null) {
@@ -40,12 +44,31 @@ export class FollowsService {
   async follow(userId: string, targetId: string) {
     if (userId === targetId) throw new BadRequestException('不能关注自己');
     await this.assertProfile(targetId);
-    await this.dataSource.query(
+    const inserted = await this.dataSource.query(
       `INSERT INTO user_follows (follower_id, following_id, created_at)
        VALUES ($1, $2, NOW())
-       ON CONFLICT (follower_id, following_id) DO NOTHING`,
+       ON CONFLICT (follower_id, following_id) DO NOTHING
+       RETURNING id`,
       [userId, targetId],
     );
+    if (inserted.length > 0) {
+      const rows = await this.dataSource.query(
+        `SELECT COALESCE(NULLIF(btrim(nickname), ''), '未设置昵称') AS nickname
+         FROM profiles WHERE id = $1 LIMIT 1`,
+        [userId],
+      );
+      const nickname = rows[0]?.nickname || '未设置昵称';
+      await this.notificationsService.create({
+        userId: targetId,
+        type: 'follow',
+        title: '有新的关注者',
+        content: `${nickname} 关注了你`,
+        relatedType: 'user',
+        relatedUuid: userId,
+        extra: { userId },
+        eventKey: `follow:${userId}:${targetId}`,
+      });
+    }
     const counts = await this.getCounts(targetId);
     return {
       userId: targetId,

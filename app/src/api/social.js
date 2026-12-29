@@ -56,12 +56,30 @@ export function fetchNotifications(params) {
   return get('/notifications', params || {})
 }
 
+export function fetchNotificationUnreadCount() {
+  return get('/notifications/unread-count')
+}
+
 export function markNotificationRead(id) {
   return request(`/notifications/${encodeURIComponent(String(id))}/read`, { method: 'PATCH' })
 }
 
 export function markAllNotificationsRead() {
   return request('/notifications/read-all', { method: 'PATCH' })
+}
+
+/* ───────────── 通知设置 ───────────── */
+export function fetchNotificationSettings() {
+  return get('/notification-settings')
+}
+
+export function updateNotificationSettings(data) {
+  return request('/notification-settings', { method: 'PATCH', data })
+}
+
+/* ───────────── 我的评价 ───────────── */
+export function fetchMyRatings() {
+  return get('/ratings/mine')
 }
 
 /* ───────────── 商家认领 ───────────── */

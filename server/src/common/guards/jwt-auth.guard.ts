@@ -32,7 +32,17 @@ export class JwtAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const header = String(request.headers?.authorization || '');
     const matched = /^Bearer\s+(.+)$/i.exec(header.trim());
-    const token = matched ? matched[1].trim() : '';
+    let token = matched ? matched[1].trim() : '';
+    // 浏览器 EventSource 无法自定义 Authorization 头：仅实时通知流允许通过查询参数携带 access token
+    if (!token) {
+      const rawPath = String(request.path || request.url || '');
+      if (rawPath.includes('/notifications/stream')) {
+        const queryToken = request.query?.token;
+        if (typeof queryToken === 'string' && queryToken.trim()) {
+          token = queryToken.trim();
+        }
+      }
+    }
 
     // 公开接口：游客可访问；若携带了有效 token，仍解析当前用户，便于返回 likedByMe / hasVoted 等个性化字段
     if (isPublic) {

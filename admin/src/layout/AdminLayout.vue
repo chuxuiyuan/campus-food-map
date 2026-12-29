@@ -123,6 +123,7 @@ const navItems = [
   { key: 'rankings', to: '/rankings', label: '榜单管理', icon: 'award' },
   { key: 'ratings', to: '/ratings', label: '评分审核', icon: 'star' },
   { key: 'platformRatings', to: '/platform-ratings', label: '平台测评', icon: 'edit' },
+  { key: 'notifications', to: '/notifications', label: '公告与通知', icon: 'bell' },
   { key: 'users', to: '/users', label: '用户管理', icon: 'user' },
   { key: 'operationLogs', to: '/operation-logs', label: '操作日志', icon: 'file' },
   { key: 'community', to: '/community', label: '评价与投票', icon: 'chat' },

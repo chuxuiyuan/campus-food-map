@@ -7,6 +7,7 @@ import {
 } from '../api/auth.js'
 import { SUBMISSIONS_KEY } from './constants.js'
 import { clearSession, getSession, saveSession, updateSessionUser } from './session.js'
+import { startRealtime, stopRealtime } from './realtime.js'
 
 /** 邮箱密码登录（Supabase Auth），成功后把会话写入本地 */
 export async function loginUser(email, password) {
@@ -21,6 +22,7 @@ export async function loginUser(email, password) {
   } catch (e) {
     // ignore
   }
+  startRealtime()
   return data.user
 }
 
@@ -33,6 +35,7 @@ export async function registerUser(payload) {
   })
   if (!data.requiresEmailConfirmation && data.session) {
     saveSession(data)
+    startRealtime()
   }
   return data
 }
@@ -45,6 +48,7 @@ export async function logoutUser() {
     // 云端会话已失效或网络异常时仍清理本地
   } finally {
     clearSession()
+    stopRealtime()
     try {
       uni.removeStorageSync(SUBMISSIONS_KEY)
     } catch (e) {

@@ -196,6 +196,9 @@
         </view>
       </view>
     </view>
+
+    <view class="cf-tabbar-space" />
+    <cf-tabbar active="home" />
   </view>
 </template>
 
@@ -205,6 +208,7 @@ import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
 import CfButton from '../../components/cf-button/cf-button.vue'
+import CfTabbar from '../../components/cf-tabbar/cf-tabbar.vue'
 import ShopCard from '../../components/shop-card/shop-card.vue'
 import CategoryTabs from '../../components/category-tabs/category-tabs.vue'
 import SortBar from '../../components/sort-bar/sort-bar.vue'

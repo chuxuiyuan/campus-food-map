@@ -142,6 +142,15 @@
       }
     },
     {
+      "path": "pages/my-ratings/index",
+      "style": {
+        "navigationBarTitleText": "我的评价",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark",
+        "backgroundColor": "#F6F1E7"
+      }
+    },
+    {
       "path": "pages/user/profile",
       "style": {
         "navigationBarTitleText": "个人主页",

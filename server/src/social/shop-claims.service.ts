@@ -9,10 +9,14 @@ import {
   AdminShopClaimsQueryDto,
   CreateShopClaimDto,
 } from './dto/social.dto';
+import { NotificationsService } from './notifications.service';
 
 @Injectable()
 export class ShopClaimsService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly notificationsService: NotificationsService,
+  ) {}
 
   async create(userId: string, dto: CreateShopClaimDto) {
     const shopId = Number(dto.shopId);
@@ -153,24 +157,32 @@ export class ShopClaimsService {
         && Array.isArray(rejectedResult[0])
         ? rejectedResult[0]
         : rejectedResult;
-      await manager.query(
-        `INSERT INTO notifications (user_id, type, title, content, related_type, related_id, is_read, created_at)
-         VALUES ($1, 'shop_claim', '商家认领审核通过', $2, 'shop', $3, FALSE, NOW())`,
-        [
-          claim.applicantId,
-          `你认领的店铺「${claim.shopName}」已通过审核，现在可以维护店铺基础信息。`,
-          claim.shopId,
-        ],
+      await this.notificationsService.create(
+        {
+          userId: claim.applicantId,
+          type: 'merchant_claim',
+          title: '商家认领审核通过',
+          content: `你认领的店铺「${claim.shopName}」已通过审核，现在可以维护店铺基础信息。`,
+          relatedType: 'shop_claim',
+          relatedId: id,
+          extra: { shopId: claim.shopId, claimId: id, status: 'approved' },
+          eventKey: `merchant_claim:${id}:approved`,
+        },
+        manager,
       );
       for (const row of rejectedOthers) {
-        await manager.query(
-          `INSERT INTO notifications (user_id, type, title, content, related_type, related_id, is_read, created_at)
-           VALUES ($1, 'shop_claim', '商家认领未通过', $2, 'shop', $3, FALSE, NOW())`,
-          [
-            row.applicant_id,
-            `你认领的店铺「${claim.shopName}」未通过审核：该店铺已由其他申请人认领。`,
-            claim.shopId,
-          ],
+        await this.notificationsService.create(
+          {
+            userId: row.applicant_id,
+            type: 'merchant_claim',
+            title: '商家认领未通过',
+            content: `你认领的店铺「${claim.shopName}」未通过审核：该店铺已由其他申请人认领。`,
+            relatedType: 'shop_claim',
+            relatedId: id,
+            extra: { shopId: claim.shopId, claimantId: id, status: 'rejected' },
+            eventKey: `merchant_claim:${id}:other_rejected:${row.applicant_id}`,
+          },
+          manager,
         );
       }
     });
@@ -191,14 +203,18 @@ export class ShopClaimsService {
          WHERE id = $1 AND status = 'pending'`,
         [id, adminId, note.slice(0, 500)],
       );
-      await manager.query(
-        `INSERT INTO notifications (user_id, type, title, content, related_type, related_id, is_read, created_at)
-         VALUES ($1, 'shop_claim', '商家认领审核未通过', $2, 'shop', $3, FALSE, NOW())`,
-        [
-          claim.applicantId,
-          `你认领的店铺「${claim.shopName}」未通过审核：${note.slice(0, 500)}`,
-          claim.shopId,
-        ],
+      await this.notificationsService.create(
+        {
+          userId: claim.applicantId,
+          type: 'merchant_claim',
+          title: '商家认领审核未通过',
+          content: `你认领的店铺「${claim.shopName}」未通过审核：${note.slice(0, 500)}`,
+          relatedType: 'shop_claim',
+          relatedId: id,
+          extra: { shopId: claim.shopId, claimId: id, status: 'rejected' },
+          eventKey: `merchant_claim:${id}:rejected`,
+        },
+        manager,
       );
     });
     return this.getClaimDetail(id);
@@ -217,14 +233,18 @@ export class ShopClaimsService {
          WHERE id = $1 AND status = 'approved'`,
         [id, adminId],
       );
-      await manager.query(
-        `INSERT INTO notifications (user_id, type, title, content, related_type, related_id, is_read, created_at)
-         VALUES ($1, 'shop_claim', '商家认领已解除', $2, 'shop', $3, FALSE, NOW())`,
-        [
-          claim.applicantId,
-          `你认领的店铺「${claim.shopName}」已由管理员解除认领关系。`,
-          claim.shopId,
-        ],
+      await this.notificationsService.create(
+        {
+          userId: claim.applicantId,
+          type: 'merchant_claim',
+          title: '商家认领已解除',
+          content: `你认领的店铺「${claim.shopName}」已由管理员解除认领关系。`,
+          relatedType: 'shop_claim',
+          relatedId: id,
+          extra: { shopId: claim.shopId, claimId: id, status: 'revoked' },
+          eventKey: `merchant_claim:${id}:revoked`,
+        },
+        manager,
       );
     });
     return this.getClaimDetail(id);

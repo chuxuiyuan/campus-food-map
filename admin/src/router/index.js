@@ -93,6 +93,12 @@ const routes = [
         meta: { title: '操作日志', requiresAuth: true }
       },
       {
+        path: 'notifications',
+        name: 'notifications',
+        component: () => import('../views/Notifications.vue'),
+        meta: { title: '公告与通知', requiresAuth: true }
+      },
+      {
         path: 'users',
         name: 'users',
         component: () => import('../views/Users.vue'),

@@ -21,6 +21,7 @@ import { UpdatePostDto } from './dto/update-post.dto';
 import { AccountStatusService } from '../accounts/account-status.service';
 import { AuditService } from '../audit/audit.service';
 import { ProfilesService } from '../profiles/profiles.service';
+import { NotificationsService } from '../social/notifications.service';
 import { PostComment } from './entities/post-comment.entity';
 import { PostLike } from './entities/post-like.entity';
 import { Post } from './entities/post.entity';
@@ -43,6 +44,7 @@ export class PostsService {
     private readonly profilesService: ProfilesService,
     private readonly auditService: AuditService,
     private readonly accountStatus: AccountStatusService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   /* ───────────────────────── 帖子公开接口 ───────────────────────── */
@@ -301,15 +303,28 @@ export class PostsService {
   }
 
   async like(userId: string, postId: number) {
-    await this.assertPublishedPost(postId);
-    await this.likeRepository
-      .createQueryBuilder()
-      .insert()
-      .into(PostLike)
-      .values({ postId, userId })
-      .orIgnore()
-      .execute();
+    const post = await this.assertPublishedPost(postId);
+    const inserted = await this.dataSource.query(
+      `INSERT INTO post_likes (post_id, user_id, created_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (post_id, user_id) DO NOTHING
+       RETURNING id`,
+      [postId, userId],
+    );
     const count = await this.likeRepository.count({ where: { postId } });
+    if (inserted.length > 0 && post.userId !== userId) {
+      const likerName = await this.getNicknameOrFallback(userId);
+      await this.notificationsService.create({
+        userId: post.userId,
+        type: 'like',
+        title: '有人赞了你的帖子',
+        content: `${likerName} 赞了你的帖子《${post.title}》`,
+        relatedType: 'post',
+        relatedId: postId,
+        extra: { postId },
+        eventKey: `like:${postId}:${userId}`,
+      });
+    }
     return { postId, liked: true, likeCount: count };
   }
 
@@ -322,9 +337,10 @@ export class PostsService {
 
   async createComment(userId: string, postId: number, dto: CreateCommentDto) {
     await this.accountStatus.assertCanWrite(userId, '评论');
-    await this.assertPublishedPost(postId);
+    const post = await this.assertPublishedPost(postId);
+    let parent: PostComment | null = null;
     if (dto.parentId !== undefined && dto.parentId !== null) {
-      const parent = await this.commentRepository.findOne({ where: { id: Number(dto.parentId) } });
+      parent = await this.commentRepository.findOne({ where: { id: Number(dto.parentId) } });
       if (!parent || parent.postId !== postId || parent.status !== 'published') {
         throw new BadRequestException('父评论不存在或不属于该帖子');
       }
@@ -341,6 +357,34 @@ export class PostsService {
         status: 'published',
       }),
     );
+
+    // 评论 / 回复通知：同一评论事件只生成一条通知
+    const excerpt = String(dto.content || '').replace(/\s+/g, ' ').slice(0, 80);
+    if (parent) {
+      if (parent.userId !== userId) {
+        await this.notificationsService.create({
+          userId: parent.userId,
+          type: 'reply',
+          title: '有人回复了你的评论',
+          content: `${authorName} 回复了你在《${post.title}》下的评论：${excerpt}`,
+          relatedType: 'post',
+          relatedId: postId,
+          extra: { postId, commentId: saved.id, parentCommentId: parent.id },
+          eventKey: `reply:${saved.id}`,
+        });
+      }
+    } else if (post.userId !== userId) {
+      await this.notificationsService.create({
+        userId: post.userId,
+        type: 'comment',
+        title: '有人评论了你的帖子',
+        content: `${authorName} 评论了你的帖子《${post.title}》：${excerpt}`,
+        relatedType: 'post',
+        relatedId: postId,
+        extra: { postId, commentId: saved.id },
+        eventKey: `comment:${saved.id}`,
+      });
+    }
     return this.findCommentById(saved.id);
   }
 
@@ -981,14 +1025,34 @@ export class PostsService {
       .slice(0, 9);
   }
 
-  /** 发布帖子后，向粉丝生成站内通知 */
+  /** 发布帖子后，向粉丝生成站内通知（同一帖子对同一粉丝只通知一次） */
   private async notifyFollowers(authorId: string, authorName: string, title: string, postId: number) {
-    await this.dataSource.query(
-      `INSERT INTO notifications (user_id, type, title, content, related_type, related_id)
-       SELECT follower_id, 'follow_post', '你关注的同学发布了新帖子', $2, 'post', $3
-       FROM user_follows WHERE following_id = $1`,
-      [authorId, `${authorName} 发布了《${title}》`.slice(0, 300), postId],
+    const followers = await this.dataSource.query(
+      `SELECT follower_id AS "userId" FROM user_follows WHERE following_id = $1`,
+      [authorId],
     );
+    for (const row of followers) {
+      if (!row.userId || row.userId === authorId) continue;
+      await this.notificationsService.create({
+        userId: row.userId,
+        type: 'follow',
+        title: '你关注的同学发布了新帖子',
+        content: `${authorName} 发布了《${title}》`.slice(0, 300),
+        relatedType: 'post',
+        relatedId: postId,
+        extra: { postId, authorId },
+        eventKey: `new_post:${postId}`,
+      });
+    }
+  }
+
+  private async getNicknameOrFallback(userId: string): Promise<string> {
+    const rows = await this.dataSource.query(
+      `SELECT COALESCE(NULLIF(btrim(nickname), ''), '未设置昵称') AS nickname
+       FROM profiles WHERE id = $1 LIMIT 1`,
+      [userId],
+    );
+    return rows[0]?.nickname || '未设置昵称';
   }
 
   private async assertPublishedShop(shopId: number) {

@@ -1221,3 +1221,56 @@
 - 管理员不能修改用户密码、不能查看私信正文、不能导出用户敏感数据；历史帖子 / 评论 / 评分默认保留，如需处理违规内容需单独调用帖子 / 评论 / 评分管理接口。
 - 禁言 / 封禁状态为 `muted` 且 `muted_until` 已过期时自动按 `active` 处理（无需手工解除）；封禁 / 禁言校验在服务层、JWT 守卫与 RLS `is_account_write_allowed / is_account_rating_allowed` 同时生效。
 - 管理员角色只能由数据库配置（`UPDATE profiles SET role='super_admin' WHERE id='...'`），`profiles.role` 受数据库触发器 `trg_profiles_role_guard` 与列权限保护，前端不能提交 `role / status`。
+
+---
+
+## v0.9.0 增量 · 功能聚合与消息提醒（2026-12-29）
+
+统一响应仍为 `{ "code": 0, "message": "ok", "data": ... }`；未登录访问个人接口返回 `401`，普通用户访问 `/api/admin/**` 返回 `403`。
+
+### 1. 站内通知与未读
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/notifications?page=&pageSize=&unreadOnly=&group=&type=` | 登录 | 仅返回自己的通知；`group = all / interaction / system`（默认 `all`），`type` 可按类型筛选；返回 `list / total / page / pageSize / totalPages / unreadCount / notificationUnreadCount / messageUnreadCount / totalUnreadCount` |
+| GET | `/api/notifications/unread-count` | 登录 | 返回 `{ unreadCount, notificationUnreadCount, messageUnreadCount, totalUnreadCount }`，未读数量以服务端数据库计算为准 |
+| PATCH | `/api/notifications/:id/read` | 登录 | 单条已读；仅能操作自己的通知，他人通知返回 `404` |
+| PATCH | `/api/notifications/read-all` | 登录 | 全部已读，返回 `{ updatedCount }` |
+| GET | `/api/notifications/stream?token=<accessToken>` | 登录 | 实时提醒 SSE 连接（也支持 `Authorization: Bearer`），推送 `connected / notification / message / unread` 事件；心跳 15 秒，断线由客户端自动重连 |
+| GET | `/api/notification-settings` | 登录 | 获取通知设置（首次访问自动初始化默认开启） |
+| PATCH | `/api/notification-settings` | 登录 | 可更新 `commentEnabled / likeEnabled / replyEnabled / followEnabled / merchantClaimEnabled / announcementEnabled`；`ratingReviewEnabled / accountPenaltyEnabled` 为系统通知，传入 `false` 返回 `400`（不可关闭） |
+
+- 通知类型：`comment` 评论、`like` 点赞、`reply` 回复、`follow` 关注 / 关注对象新帖、`merchant_claim` 商家认领、`rating_review` 评价审核、`account_penalty` 账号处罚、`announcement` 社区公告；历史 v0.8 通知（`follow_post / shop_claim / rating_moderation`）保持可读。
+- 通知字段：`id / userId / type / title / content / relatedType / relatedId / relatedUuid / extra / isRead / readAt / createdAt`；`extra` 携带跳转所需附加信息（如 `{ postId, commentId }`、`{ shopId, claimId, status }`、`{ ratingId, shopId, action }`）。
+- 点击跳转：`relatedType = post` → 帖子详情；`shop` → 店铺详情；`shop_rating` → 我的评价并定位评分；`shop_claim` → 商家认领记录；`user` → 用户主页；`announcement` → 展示公告正文。
+- 同一事件只生成一条通知：`notifications(user_id, type, event_key)` 唯一索引（`event_key IS NOT NULL`）配合 `ON CONFLICT DO NOTHING`；同一用户重复点赞 / 关注不会重复生成，已读通知不会重复提醒；用户关闭对应类型后不再写入；账号处罚 / 评价审核始终写入。
+- 游客不能接收或读取个人通知；用户只能查看和操作自己的通知；管理员通过 `/api/admin/notifications` 查看通知发送记录（不含手机号、邮箱、密码与登录凭证）。
+
+### 2. 私信（保留并增强实时提醒）
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/conversations` | 登录 | 仅返回自己参与的会话（对方昵称、最后消息、未读数） |
+| POST | `/api/conversations` | 登录 | `{ userId? / recipientId? }` 创建或获取会话；禁止向自己发起 |
+| GET | `/api/conversations/:id/messages?page=&pageSize=` | 登录 | 仅会话参与者可读；非参与者返回 `403 / 404`；管理员不能查看 |
+| POST | `/api/conversations/:id/messages` | 登录 | 第一版仅文本 `content`（1–2000 字）；`sender_id / senderId` 由后端按当前登录用户生成，前端传入一律忽略；禁言 / 封禁用户返回 `403` |
+
+- 新私信通过已建立的 SSE 连接向对方推送 `message` 事件（含会话 ID、消息 ID、发送者昵称与文本摘要），移动端 / H5 刷新会话列表、聊天记录与底部未读角标；未读数通过 `GET /api/notifications/unread-count` 重新以服务端结果校准。
+- 管理员无会话 / 私信查询接口；举报记录中的私信正文固定脱敏为「私信内容仅双方可见，管理员不可查看」；数据库 RLS 已移除管理员读取 `conversations / conversation_participants / messages` 的策略。
+
+### 3. 我的评价
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/ratings/mine` | 登录 | 仅返回当前登录用户自己的评分与评价（含店铺名、状态、隐藏原因），用于「我的 → 我的评价」页面 |
+
+### 4. 管理后台公告与通知记录（需 `admin / super_admin`）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/notifications?type=&userId=&keyword=&page=&pageSize=` | 通知发送记录（仅昵称、通知内容、已读状态、时间；不含敏感信息） |
+| GET | `/api/admin/notifications/announcements?page=&pageSize=` | 社区公告发布记录（标题、内容、发布人昵称、送达人数、时间） |
+| POST | `/api/admin/notifications/announcements` | 发布社区公告：`{ title(1–120), content(1–1000) }`；向未关闭公告通知的普通用户写入 `announcement` 通知（每用户每条公告仅一条），返回 `{ id, title, content, createdBy, createdAt, recipientCount }` |
+
+- 管理后台新增「公告与通知」页面；保留举报记录、评价审核、帖子管理、商家认领、榜单管理、用户管理；管理员不能修改用户评分分值、不能直接指定榜单第一名、不能查看普通用户私信、不显示手机号 / 邮箱 / 密码 / 登录凭证。
+- 实时连接客户端规则：登录后建立 SSE，断线指数退避自动重连（最长 30 秒）并提供 15 秒轮询降级；前台显示轻量 toast，后台尝试系统通知（需浏览器授权）；未读角标 > 99 显示 `99+`，新通知到达时消息图标轻微提示并平滑增加数字。

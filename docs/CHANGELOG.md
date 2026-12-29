@@ -4,6 +4,16 @@
 
 > 当前版本：`v0.9.0`（`versionName v0.9.0` / `versionCode 900`）；在保留 v0.8.0 全部能力与既有数据的前提下新增以下内容。
 
+### 功能聚合与消息提醒（当前 v0.9.0 增量 · 2026-12-29）
+
+- **用户端四模块聚合**：整合为首页 / 社区 / 消息 / 我的；新增底部悬浮导航 `cf-tabbar`（Double-Bezel、1.5px 线性 SVG 图标、未读角标 >99 显示 `99+`、数字平滑增加、新通知图标轻提示）；首页保留店铺推荐 / 分类 / 榜单，社区含帖子 / 评论 / 点赞 / 收藏，消息含私信 / 通知 / 互动提醒，我的新增「我的评价」「关注」入口并保留商家认领
+- **消息中心**：`pages/messages/index.vue` 改为私信 / 通知 / 互动提醒三 Tab，支持通知设置开关、单条已读、全部已读、点击跳转帖子 / 店铺 / 评价 / 认领记录 / 用户主页 / 公告弹层；通知卡片轻微进入、已读降低饱和度；`pages/messages/chat.vue` 支持实时刷新、发送成功细线勾选与低饱和红色网络异常提示；新增 `pages/my-ratings/index.vue` 我的评价页
+- **实时提醒**：新增 `app/src/utils/realtime.js`（单例）：登录后建立 SSE `/api/notifications/stream?token=`，断线指数退避重连（最长 30s）+ 轮询降级 + 可见性恢复刷新；前台轻量 toast、后台系统通知；未读数以 `GET /api/notifications/unread-count` 服务端结果为准
+- **通知与设置后端**：`notifications` 新增 `event_key / related_uuid / extra / read_at` 与事件唯一索引；新增 `notification_settings`、`announcements` 表；统一 `NotificationsService.create` 校验设置、事件去重并推送实时事件；新增 `GET /api/notifications/unread-count`、`GET/PATCH /api/notification-settings`、`GET /api/notifications/stream`、`GET /api/ratings/mine`、`GET /api/admin/notifications`、`GET/POST /api/admin/notifications/announcements`；评论 / 点赞 / 回复 / 关注 / 认领 / 评价审核 / 账号处罚 / 公告全部接入；系统通知不可关闭（传入 false 返回 400）
+- **私信**：保留仅文本私信；发送成功向会话对方推送 `message` 实时事件；`sender_id` 始终由后端生成并忽略前端传入；禁言 / 封禁用户不能发送；管理员不能查看普通用户私信（移除 conversations / conversation_participants / messages 管理员 RLS 策略，私信举报正文固定脱敏）
+- **管理后台**：新增「公告与通知」页 `/notifications`（发布公告、公告记录、通知发送记录筛选）与导航入口；私信举报页固定脱敏提示；保留评价 / 帖子 / 认领 / 举报 / 榜单 / 用户管理
+- **迁移与验证**：新增 `server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`（执行前备份，可重复执行，不覆盖现有数据）；`server/scripts/acceptance-v0_9_0-messages.py` 37 项全部通过；`server/scripts/rls-v0_9_0-messages-test.py` 23 项全部通过；三端构建与红线扫描通过
+
 ### 修订版补充（关闭匿名展示、暂无评分语义、后台用户管理）
 
 - **关闭匿名展示**：帖子 / 评论 / 评分 / 评价统一显示当前登录账号 `profiles.nickname`，未设置时显示「未设置昵称」；全部移除「匿名用户 / 匿名同学」文案与匿名发布选项；昵称由后端写入，前端传入 `author_name / author_id` 被忽略或白名单拒绝；未设置昵称时客户端与后端均引导先完善资料；昵称修改后新内容使用新昵称；游客可浏览公开内容但不能发帖、评论、评分、投票、关注或发送私信；不公开手机号 / 邮箱

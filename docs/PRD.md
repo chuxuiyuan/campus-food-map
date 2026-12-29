@@ -21,6 +21,18 @@
 - **测试与验收**：`server/scripts/acceptance-v0_9_0.py` 89 项检查全部通过；`server/scripts/rls-v0_9_0-test.py` 57 项通过；三端构建、`/health`、`/api/shops`、`/api/rankings` 与红线扫描通过
 - **第一版暂不实现**：评分评论回复、评价图片、榜单手动置顶 / 指定名次；APK 云打包需在 HBuilderX 使用线上 HTTPS 后端执行
 
+
+### v0.9.0 增量（功能聚合与消息提醒，2026-12-29）
+
+- **四模块聚合**：用户端整合为首页、社区、消息、我的四个主要模块，底部导航显示消息未读数量并在超过 99 时显示 `99+`，新通知到达时消息图标轻微提示
+- **消息提醒**：`notifications` 增量字段 + `notification_settings` + `announcements`；支持评论、点赞、回复、关注、商家认领、评价审核、账号处罚与社区公告通知；通知含类型、标题、内容、关联对象、已读状态与创建时间；点击跳转对应帖子 / 店铺 / 评价 / 认领记录；支持单条已读、全部已读、未读数量；同一事件仅一条通知，已读不重复提醒；用户可关闭评论 / 点赞 / 回复 / 关注 / 认领 / 公告通知，账号处罚与评价审核等系统通知不可关闭；游客不能接收个人通知，用户只能查看自己的通知；管理接口校验 admin（普通用户 403、未登录 401）
+- **私信**：保留现有私信，第一版仅文本；新增 `conversations / messages` 结构沿用 v0.8.0；用户只能查看自己参与的会话；`sender_id` 由后端生成并忽略前端传入；禁止查看他人私信；禁言 / 封禁用户不能发私信；管理员不能查看普通用户私信
+- **实时提醒**：登录后建立 SSE 实时连接；收到新消息更新列表与底部未读；页面在前台显示轻量提示、后台使用系统通知；网络断开自动重连；未读数量以服务端为准；不重复生成通知
+- **管理后台**：管理员可发布社区公告、查看通知发送记录与举报记录、处理评价 / 帖子 / 商家认领、管理榜单与用户；不能查看私信、不能修改用户评分、不能指定榜单第一名；不显示手机号 / 邮箱 / 密码 / 登录凭证
+- **UI**：延续暖纸白背景、深自然暗色文字、赭石主色与低饱和橄榄绿辅助色；标题 Noto Serif SC、正文 Plus Jakarta Sans / Noto Sans SC、时间与数量 `tabular-nums`；Double-Bezel 卡片与超细线性 SVG 图标；不使用 Emoji 代替功能图标与蓝紫渐变科技风；通知卡片轻微进入、已读降低饱和度、私信发送成功显示细线勾选、网络异常低饱和红色提示
+- **接口**：`GET /api/notifications`、`GET /api/notifications/unread-count`、`PATCH /api/notifications/:id/read`、`PATCH /api/notifications/read-all`、`GET/PATCH /api/notification-settings`、`GET /api/conversations`、`GET/POST /api/conversations/:id/messages`、`POST /api/conversations`；统一响应 `{ code, message, data }`
+- **迁移与备份**：`server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`（执行前必须备份，单事务、可重复执行，不删除现有数据）；验收脚本 `acceptance-v0_9_0-messages.py` 37 项与 `rls-v0_9_0-messages-test.py` 23 项全部通过
+
 ### v0.8.0（历史版本，原 v0.8 + 原 v0.9 合并）
 
 > 版本说明：原计划 v0.8 功能已经实现；原计划 v0.9 功能并入 **v0.8.0**，不再将以下功能标记为 v0.9，当前目标版本统一为 `v0.8.0`。

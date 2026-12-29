@@ -15,10 +15,12 @@ import { PostsController } from './posts.controller';
 import { PostsService } from './posts.service';
 import { ReportsController } from './reports.controller';
 import { ProfilesModule } from '../profiles/profiles.module';
+import { NotificationsModule } from '../social/notifications.module';
 
 @Module({
   imports: [
     ProfilesModule,
+    NotificationsModule,
     TypeOrmModule.forFeature([
       Post,
       PostComment,

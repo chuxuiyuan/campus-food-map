@@ -347,6 +347,9 @@
         <cf-icon name="edit" :size="16" />
       </view>
     </view>
+
+    <view class="cf-tabbar-space" />
+    <cf-tabbar active="community" />
   </view>
 </template>
 
@@ -355,6 +358,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
+import CfTabbar from '../../components/cf-tabbar/cf-tabbar.vue'
 import { fetchPosts, likePost, unlikePost } from '../../api/community-posts.js'
 import { hasSession } from '../../utils/session.js'
 import { requireLogin } from '../../utils/auth-guard.js'
@@ -1587,7 +1591,7 @@ onUnmounted(() => {
 .community-fab {
   position: fixed;
   right: 18px;
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  bottom: calc(94px + env(safe-area-inset-bottom));
   z-index: 700;
   display: flex;
   align-items: center;

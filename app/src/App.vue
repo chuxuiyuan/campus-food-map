@@ -1,15 +1,22 @@
 <script setup>
-import { onLaunch } from '@dcloudio/uni-app'
+import { onLaunch, onShow } from '@dcloudio/uni-app'
 import { ensureInitialized } from './utils/storage.js'
 import { syncFavoritesFromCloud } from './utils/favorites.js'
 import { getSession } from './utils/session.js'
+import { startRealtime, stopRealtime } from './utils/realtime.js'
 
 onLaunch(() => {
   ensureInitialized()
   // 已登录时后台同步云端收藏，失败保留本地缓存
   if (getSession()) {
     syncFavoritesFromCloud().catch(() => {})
+    startRealtime()
   }
+})
+
+onShow(() => {
+  if (getSession()) startRealtime()
+  else stopRealtime()
 })
 </script>
 

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../social/notifications.service';
 import {
   AdminUsersQueryDto,
   UserMuteDto,
@@ -17,6 +18,7 @@ export class AdminUsersService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly auditService: AuditService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async list(query: AdminUsersQueryDto) {
@@ -462,6 +464,14 @@ export class AdminUsersService {
       targetId: id,
       reason,
     });
+    if (!allowed) {
+      await this.notifyPenalty(
+        id,
+        'rating_restricted',
+        '评分权限受限',
+        `你的账号评分权限已被限制，原因：${reason}`,
+      );
+    }
     return { ...(await this.getOne(id)), canRate: allowed, ratingAllowed: allowed };
   }
 
@@ -503,6 +513,12 @@ export class AdminUsersService {
       targetId: id,
       reason,
     });
+    await this.notifyPenalty(
+      id,
+      'mute',
+      '账号已被禁言',
+      `你的账号已被禁言${mutedUntil ? `至 ${mutedUntil.toISOString()}` : ''}，原因：${reason}`,
+    );
     return this.getOne(id);
   }
 
@@ -551,6 +567,7 @@ export class AdminUsersService {
       targetId: id,
       reason,
     });
+    await this.notifyPenalty(id, 'ban', '账号已被封禁', `你的账号已被封禁，原因：${reason}`);
     return this.getOne(id);
   }
 
@@ -576,6 +593,29 @@ export class AdminUsersService {
       reason,
     });
     return this.getOne(id);
+  }
+
+  /** 账号处罚系统通知：不可被用户关闭 */
+  private async notifyPenalty(
+    userId: string,
+    action: string,
+    title: string,
+    content: string,
+  ) {
+    try {
+      await this.notificationsService.create({
+        userId,
+        type: 'account_penalty',
+        title,
+        content,
+        relatedType: 'user',
+        relatedUuid: userId,
+        extra: { action },
+        eventKey: `account_penalty:${action}:${userId}:${Date.now()}`,
+      });
+    } catch {
+      // 通知失败不影响处罚结果
+    }
   }
 
   private requireReason(raw: string | undefined): string {
