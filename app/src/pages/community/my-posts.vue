@@ -64,7 +64,6 @@
 
       <view v-else class="ce-card ce-state">
         <text class="ce-state__title">还没有发布过帖子</text>
-        <text class="ce-state__desc">去社区分享你的校园美食体验吧</text>
         <view class="ce-state__action">
           <view class="ce-btn ce-btn--primary ce-btn--sm" @click="goCreate">发布帖子</view>
         </view>

@@ -3,202 +3,328 @@
     <cf-nav active="settings" />
 
     <view class="cf-container settings-head">
-      <text class="cf-eyebrow">SETTINGS</text>
-      <text class="cf-display settings-head__title">设置</text>
-      <text class="cf-lead settings-head__desc">
-        店铺来自线上接口并缓存到本机；离线时自动读取缓存，登录后收藏会同步到云端并保留本地缓存。
-      </text>
+      <text class="settings-head__title">设置</text>
     </view>
 
-    <view class="cf-container cf-section settings-body">
-      <view class="settings-body__main">
-        <!-- 账号 -->
-        <view class="group">
-          <view class="group__bezel">
-            <view class="group__inner">
-              <text class="group__title">账号</text>
-
-              <view class="action-row" :class="{ 'action-row--last': !loggedIn }" @click="goAccount">
-                <view class="action-row__icon">
-                  <cf-icon name="spark" :size="18" color="var(--cf-ink-2)" />
-                </view>
-                <view class="action-row__text">
-                  <text class="action-row__label">
-                    {{ loggedIn ? (user.nickname || '个人中心') : '登录 / 注册' }}
-                  </text>
-                  <text class="action-row__desc">
-                    {{ loggedIn ? `${user.email || ''} · ${roleLabel}` : '登录后可上传店铺、查看我的提交并同步收藏到云端' }}
-                  </text>
-                </view>
-                <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
-              </view>
-
-              <view v-if="loggedIn" class="action-row action-row--last" @click="onLogout">
-                <view class="action-row__icon action-row__icon--danger">
-                  <cf-icon name="arrowLeft" :size="18" color="var(--cf-danger)" />
-                </view>
-                <view class="action-row__text">
-                  <text class="action-row__label action-row__label--danger">退出登录</text>
-                  <text class="action-row__desc">撤销云端会话，本机收藏缓存保留</text>
-                </view>
-                <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+    <view class="cf-container settings-body">
+      <!-- 账号资料 -->
+      <view class="group">
+        <view class="group__bezel">
+          <view class="group__inner">
+            <view class="group__head">
+              <text class="group__title">账号资料</text>
+              <view class="group__mark">
+                <cf-icon name="user" :size="17" color="var(--cf-clay)" />
               </view>
             </view>
-          </view>
-        </view>
 
-        <!-- 线上数据 -->
-        <view class="group">
-          <view class="group__bezel">
-            <view class="group__inner">
-              <text class="group__title">线上数据</text>
+            <view v-if="!loggedIn" class="action-row action-row--last" @click="goLogin">
+              <view class="action-row__icon">
+                <cf-icon name="user" :size="18" color="var(--cf-ink-2)" />
+              </view>
+              <view class="action-row__text">
+                <text class="action-row__label">登录 / 注册</text>
+                <text class="action-row__desc">登录后管理账号资料</text>
+              </view>
+              <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+            </view>
 
-              <view class="status">
-                <view class="status__dot" :class="`is-${statusTone}`" />
-                <view class="status__text">
-                  <text class="status__label">{{ statusLabel }}</text>
-                  <text class="status__desc">{{ statusDesc }}</text>
+            <template v-else>
+              <view class="account-summary">
+                <view class="account-avatar">
+                  <image
+                    v-if="avatarPreview"
+                    class="account-avatar__img"
+                    :src="avatarPreview"
+                    mode="aspectFill"
+                  />
+                  <text v-else class="account-avatar__initial cf-serif">{{ initial }}</text>
+                </view>
+                <view class="account-summary__info">
+                  <text class="account-summary__name">{{ user.nickname || '未设置昵称' }}</text>
+                  <text class="account-summary__meta cf-num">{{ user.email || '—' }}</text>
+                  <text v-if="bioDisplay" class="account-summary__bio">{{ bioDisplay }}</text>
                 </view>
               </view>
 
-              <view class="action-row" @click="onRefresh">
+              <!-- 修改昵称 -->
+              <view
+                class="action-row"
+                :class="{ 'action-row--last': !editingNickname, 'is-open': editingNickname }"
+                @click="toggleNickname"
+              >
                 <view class="action-row__icon">
-                  <cf-icon name="refresh" :size="18" color="var(--cf-ink-2)" />
+                  <cf-icon name="edit" :size="18" color="var(--cf-ink-2)" />
                 </view>
                 <view class="action-row__text">
-                  <text class="action-row__label">{{ syncing ? '正在同步…' : '刷新线上数据' }}</text>
-                  <text class="action-row__desc">重新拉取全部已上架店铺并更新本地缓存</text>
+                  <text class="action-row__label">修改昵称</text>
+                  <text class="action-row__desc">{{ user.nickname || '未设置昵称' }}</text>
                 </view>
                 <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
               </view>
-
-              <view class="action-row" :class="{ 'action-row--last': !editingApi }" @click="toggleApiPanel">
-                <view class="action-row__icon">
-                  <cf-icon name="link" :size="18" color="var(--cf-ink-2)" />
-                </view>
-                <view class="action-row__text">
-                  <text class="action-row__label">设置接口地址</text>
-                  <text class="action-row__desc cf-num">{{ apiBaseText }}</text>
-                </view>
-                <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
-              </view>
-
-              <view v-if="editingApi" class="api-panel">
+              <view v-if="editingNickname" class="edit-panel">
                 <input
-                  v-model="apiInput"
-                  class="cf-input api-panel__input"
+                  v-model="nicknameInput"
+                  class="cf-input"
                   type="text"
-                  placeholder="https://your-backend.onrender.com/api"
-                  confirm-type="done"
-                  @confirm="onSaveApi"
+                  maxlength="20"
+                  placeholder="输入新的昵称（1–20 个字符）"
                 />
-                <text class="api-panel__hint">
-                  接口地址由环境变量 VITE_API_BASE_URL 配置（当前：{{ envApiBase || '未配置' }}）；正式版本仅支持
-                  https:// 接口地址，开发调试时可填写电脑局域网地址。
-                </text>
-                <view class="api-panel__actions">
-                  <cf-button label="恢复默认" icon="refresh" variant="ghost" size="sm" @tap="onResetApi" />
-                  <cf-button label="保存并同步" icon="check" variant="primary" size="sm" @tap="onSaveApi" />
+                <view class="edit-panel__actions">
+                  <cf-button label="取消" icon="close" variant="ghost" size="sm" @tap="editingNickname = false" />
+                  <cf-button
+                    label="保存昵称"
+                    icon="check"
+                    variant="primary"
+                    size="sm"
+                    :disabled="savingNickname"
+                    @tap="saveNickname"
+                  />
                 </view>
               </view>
-            </view>
-          </view>
-        </view>
 
-        <!-- 本地数据 -->
-        <view class="group">
-          <view class="group__bezel">
-            <view class="group__inner">
-              <text class="group__title">本地数据</text>
-
-              <view class="action-row" @click="onExportFavorites">
-                <view class="action-row__icon">
-                  <cf-icon name="download" :size="18" color="var(--cf-ink-2)" />
-                </view>
-                <view class="action-row__text">
-                  <text class="action-row__label">导出收藏 JSON</text>
-                  <text class="action-row__desc">将 {{ favoriteCount }} 家收藏店铺导出为 JSON 备份</text>
-                </view>
-                <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
-              </view>
-
-              <view class="action-row" @click="onChooseFile">
+              <!-- 修改头像 -->
+              <view
+                class="action-row"
+                :class="{ 'action-row--last': !editingAvatar, 'is-open': editingAvatar }"
+                @click="toggleAvatar"
+              >
                 <view class="action-row__icon">
                   <cf-icon name="upload" :size="18" color="var(--cf-ink-2)" />
                 </view>
                 <view class="action-row__text">
-                  <text class="action-row__label">导入 JSON 文件</text>
-                  <text class="action-row__desc">合并到本地缓存，重复 id 自动覆盖；线上同步后以线上为准</text>
+                  <text class="action-row__label">修改头像</text>
+                  <text class="action-row__desc">{{ user.avatarUrl ? '已设置头像' : '未设置头像' }}</text>
                 </view>
                 <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+              </view>
+              <view v-if="editingAvatar" class="edit-panel">
+                <view class="avatar-panel">
+                  <view class="account-avatar account-avatar--lg">
+                    <image
+                      v-if="avatarPreview"
+                      class="account-avatar__img"
+                      :src="avatarPreview"
+                      mode="aspectFill"
+                    />
+                    <text v-else class="account-avatar__initial cf-serif">{{ initial }}</text>
+                  </view>
+                  <view class="avatar-panel__actions">
+                    <cf-button
+                      :label="uploadingAvatar ? '上传中…' : '选择图片上传'"
+                      icon="upload"
+                      variant="olive"
+                      size="sm"
+                      :disabled="uploadingAvatar"
+                      @tap="onChooseAvatar"
+                    />
+                    <text class="avatar-panel__hint">支持 JPG / PNG / WebP，单张不超过 5MB</text>
+                  </view>
+                </view>
+                <input
+                  v-model="avatarInput"
+                  class="cf-input"
+                  type="text"
+                  maxlength="500"
+                  placeholder="或粘贴头像图片地址 https://…"
+                />
+                <view class="edit-panel__actions">
+                  <cf-button label="取消" icon="close" variant="ghost" size="sm" @tap="editingAvatar = false" />
+                  <cf-button
+                    label="保存头像"
+                    icon="check"
+                    variant="primary"
+                    size="sm"
+                    :disabled="savingAvatar"
+                    @tap="saveAvatarUrl"
+                  />
+                </view>
               </view>
 
-              <view class="action-row action-row--last" @click="onClearCache">
-                <view class="action-row__icon action-row__icon--danger">
-                  <cf-icon name="trash" :size="18" color="var(--cf-danger)" />
+              <!-- 编辑个人简介 -->
+              <view
+                class="action-row"
+                :class="{ 'action-row--last': !editingBio, 'is-open': editingBio }"
+                @click="toggleBio"
+              >
+                <view class="action-row__icon">
+                  <cf-icon name="edit" :size="18" color="var(--cf-ink-2)" />
                 </view>
                 <view class="action-row__text">
-                  <text class="action-row__label action-row__label--danger">清除店铺缓存</text>
-                  <text class="action-row__desc">清除店铺缓存与同步信息，收藏保留</text>
+                  <text class="action-row__label">编辑个人简介</text>
+                  <text class="action-row__desc">{{ bioDisplay || '尚未填写' }}</text>
                 </view>
                 <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
               </view>
+              <view v-if="editingBio" class="edit-panel">
+                <textarea
+                  v-model="bioInput"
+                  class="cf-textarea bio-textarea"
+                  maxlength="120"
+                  placeholder="用一两句话介绍你的口味偏好…"
+                />
+                <view class="bio-foot">
+                  <text class="bio-foot__hint">简介保存在本机</text>
+                  <text class="bio-foot__count cf-num">{{ bioInput.length }}/120</text>
+                </view>
+                <view class="edit-panel__actions">
+                  <cf-button label="取消" icon="close" variant="ghost" size="sm" @tap="editingBio = false" />
+                  <cf-button
+                    label="保存简介"
+                    icon="check"
+                    variant="primary"
+                    size="sm"
+                    @tap="saveBio"
+                  />
+                </view>
+              </view>
+            </template>
+          </view>
+        </view>
+      </view>
+
+      <!-- 消息通知 -->
+      <view class="group">
+        <view class="group__bezel">
+          <view class="group__inner">
+            <view class="group__head">
+              <text class="group__title">消息通知</text>
+              <view class="group__mark">
+                <cf-icon name="bell" :size="17" color="var(--cf-clay)" />
+              </view>
+            </view>
+
+            <view v-if="!loggedIn" class="settings-lock">
+              <text class="settings-lock__text">登录后管理通知开关</text>
+              <cf-button label="去登录" icon="arrowRight" variant="primary" size="sm" @tap="goLogin" />
+            </view>
+
+            <view v-else class="switch-list">
+              <view
+                v-for="item in notificationItems"
+                :key="item.key"
+                class="action-row switch-row"
+              >
+                <view class="action-row__icon">
+                  <cf-icon :name="item.icon" :size="18" color="var(--cf-ink-2)" />
+                </view>
+                <view class="action-row__text">
+                  <text class="action-row__label">{{ item.label }}</text>
+                </view>
+                <view
+                  class="switch"
+                  :class="{
+                    'is-on': Boolean(notificationSettings[item.key]),
+                    'is-disabled': updatingKey === item.key
+                  }"
+                  role="switch"
+                  :aria-checked="Boolean(notificationSettings[item.key])"
+                  @click="onToggleNotification(item)"
+                >
+                  <view class="switch__dot" />
+                </view>
+              </view>
+              <text class="switch-note">账号处罚与评价审核为系统通知，始终开启。</text>
             </view>
           </view>
         </view>
       </view>
 
-      <view class="settings-body__side">
-        <!-- 粘贴 JSON 导入 -->
-        <view class="group">
-          <view class="group__bezel">
-            <view class="group__inner">
-              <text class="group__title">粘贴 JSON 导入</text>
-              <text class="group__hint">Android 端如无法直接选取文件，可复制 JSON 内容到此处导入</text>
-              <textarea
-                v-model="importText"
-                class="cf-textarea import-textarea"
-                placeholder='[{"id":"shop_001","name":"示例店铺","price":12,"rating":4.5}]'
-              />
-              <view class="import-actions">
-                <cf-button
-                  label="读取剪贴板"
-                  icon="clipboard"
-                  variant="ghost"
-                  size="sm"
-                  @tap="onPasteFromClipboard"
-                />
-                <cf-button label="导入" icon="check" variant="primary" size="sm" @tap="onImportText" />
+      <!-- 隐私与安全 -->
+      <view class="group">
+        <view class="group__bezel">
+          <view class="group__inner">
+            <view class="group__head">
+              <text class="group__title">隐私与安全</text>
+              <view class="group__mark">
+                <cf-icon name="shield" :size="17" color="var(--cf-olive)" />
               </view>
+            </view>
+
+            <view class="permission-card">
+              <view class="permission-card__icon">
+                <cf-icon name="shield" :size="17" color="var(--cf-olive)" />
+              </view>
+              <view class="permission-card__body">
+                <text class="permission-card__label">账号权限说明</text>
+                <text class="permission-card__text">
+                  当前角色：{{ roleLabel }}。仅可查看与修改本人资料、通知、评价与私信。
+                </text>
+              </view>
+            </view>
+
+            <view v-if="loggedIn" class="action-row action-row--last action-row--danger" @click="onLogout">
+              <view class="action-row__icon action-row__icon--danger">
+                <cf-icon name="arrowLeft" :size="18" color="var(--cf-danger)" />
+              </view>
+              <view class="action-row__text">
+                <text class="action-row__label action-row__label--danger">退出登录</text>
+                <text class="action-row__desc">退出当前账号</text>
+              </view>
+              <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+            </view>
+            <view v-else class="action-row action-row--last" @click="goLogin">
+              <view class="action-row__icon">
+                <cf-icon name="arrowRight" :size="18" color="var(--cf-ink-2)" />
+              </view>
+              <view class="action-row__text">
+                <text class="action-row__label">登录账号</text>
+              </view>
+              <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
             </view>
           </view>
         </view>
+      </view>
 
-        <!-- 关于 -->
-        <view class="group">
-          <view class="group__bezel">
-            <view class="group__inner">
+      <!-- 关于 -->
+      <view class="group">
+        <view class="group__bezel">
+          <view class="group__inner">
+            <view class="group__head">
               <text class="group__title">关于</text>
-              <view class="info-row">
-                <text class="info-row__label">当前版本</text>
-                <text class="info-row__value cf-num">{{ version }}</text>
+              <view class="group__mark">
+                <cf-icon name="info" :size="17" color="var(--cf-clay)" />
               </view>
-              <view class="info-row">
-                <text class="info-row__label">接入方式</text>
-                <text class="info-row__value">REST API + Supabase Auth + 本地缓存</text>
+            </view>
+
+            <view class="action-row">
+              <view class="action-row__icon">
+                <cf-icon name="info" :size="18" color="var(--cf-ink-2)" />
               </view>
-              <view class="info-row">
-                <text class="info-row__label">接口地址</text>
-                <text class="info-row__value cf-num">{{ apiBaseText }}</text>
+              <view class="action-row__text">
+                <text class="action-row__label">版本号</text>
               </view>
-              <view class="info-row">
-                <text class="info-row__label">最后同步</text>
-                <text class="info-row__value cf-num">{{ syncedAtText }}</text>
+              <text class="action-row__value cf-num">{{ version }}</text>
+            </view>
+
+            <view class="action-row" @click="showAgreement">
+              <view class="action-row__icon">
+                <cf-icon name="clipboard" :size="18" color="var(--cf-ink-2)" />
               </view>
-              <view class="info-row info-row--last">
-                <text class="info-row__label">收藏数量</text>
-                <text class="info-row__value cf-num">{{ favoriteCount }} 家</text>
+              <view class="action-row__text">
+                <text class="action-row__label">用户协议</text>
               </view>
+              <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+            </view>
+
+            <view class="action-row" @click="showPrivacy">
+              <view class="action-row__icon">
+                <cf-icon name="shield" :size="18" color="var(--cf-ink-2)" />
+              </view>
+              <view class="action-row__text">
+                <text class="action-row__label">隐私政策</text>
+              </view>
+              <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+            </view>
+
+            <view class="action-row action-row--last" @click="showFeedback">
+              <view class="action-row__icon">
+                <cf-icon name="chat" :size="18" color="var(--cf-ink-2)" />
+              </view>
+              <view class="action-row__text">
+                <text class="action-row__label">联系反馈</text>
+              </view>
+              <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
             </view>
           </view>
         </view>
@@ -208,35 +334,27 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
 import CfButton from '../../components/cf-button/cf-button.vue'
-import {
-  getMeta,
-  getFavoriteIds,
-  getVersion,
-  clearShopsCache
-} from '../../utils/storage.js'
-import { getApiBase, getEnvApiBase, setApiBase, validateApiBase } from '../../api/request.js'
-import { syncShops } from '../../utils/sync.js'
+import { getVersion, resolveImageUrl } from '../../utils/storage.js'
 import { getSession } from '../../utils/session.js'
-import { logoutUser, refreshUserProfile } from '../../utils/auth.js'
-import { exportFavoritesJson, importFromText, readFileAsText } from '../../utils/export.js'
-import { formatDateTime } from '../../utils/format.js'
+import { logoutUser, refreshUserProfile, updateUserProfile } from '../../utils/auth.js'
+import {
+  fetchNotificationSettings,
+  updateNotificationSettings
+} from '../../api/social.js'
+import { uploadCoverImage } from '../../api/submit.js'
+import {
+  getProfileBio,
+  setProfileBio,
+  isMessageReminderEnabled,
+  setMessageReminderEnabled
+} from '../../utils/user-preferences.js'
 
 const version = getVersion()
-const envApiBase = getEnvApiBase()
-
-const meta = ref(getMeta())
-const apiBase = ref(getApiBase())
-const apiBaseText = computed(() => apiBase.value || '未配置（使用缓存 / 示例数据）')
-const apiInput = ref(getApiBase())
-const editingApi = ref(false)
-const syncing = ref(false)
-const importText = ref('')
-const favoriteCount = ref(getFavoriteIds().length)
 const user = ref(getSession()?.user || null)
 const loggedIn = computed(() => Boolean(user.value))
 const roleLabel = computed(() => {
@@ -245,197 +363,262 @@ const roleLabel = computed(() => {
   if (role === 'admin') return '管理员'
   return '普通用户'
 })
+const initial = computed(() => {
+  const name = user.value?.nickname || user.value?.email || '同'
+  return String(name).slice(0, 1).toUpperCase()
+})
+const avatarPreview = computed(() => resolveImageUrl(user.value?.avatarUrl || ''))
 
-const SOURCE_LABELS = {
-  api: '线上数据',
-  sample: '内置示例数据',
-  import: '本地导入数据'
+/* 账号资料 */
+const editingNickname = ref(false)
+const nicknameInput = ref('')
+const savingNickname = ref(false)
+const editingAvatar = ref(false)
+const avatarInput = ref('')
+const savingAvatar = ref(false)
+const uploadingAvatar = ref(false)
+const editingBio = ref(false)
+const bioInput = ref('')
+const savedBio = ref('')
+const bioDisplay = computed(() => savedBio.value)
+
+/* 消息通知 */
+const notificationSettings = ref({
+  commentEnabled: true,
+  likeEnabled: true,
+  replyEnabled: true,
+  followEnabled: true,
+  merchantClaimEnabled: true,
+  announcementEnabled: true,
+  messageEnabled: isMessageReminderEnabled()
+})
+const updatingKey = ref('')
+const notificationItems = [
+  { key: 'commentEnabled', label: '评论通知', icon: 'chat' },
+  { key: 'likeEnabled', label: '点赞通知', icon: 'heart' },
+  { key: 'replyEnabled', label: '回复通知', icon: 'send' },
+  { key: 'followEnabled', label: '关注通知', icon: 'user' },
+  { key: 'merchantClaimEnabled', label: '商家认领通知', icon: 'shop' },
+  { key: 'announcementEnabled', label: '系统公告', icon: 'bell' },
+  { key: 'messageEnabled', label: '私信提醒', icon: 'send' }
+]
+
+function syncLocalProfile() {
+  user.value = getSession()?.user || null
+  savedBio.value = getProfileBio()
+  bioInput.value = savedBio.value
+  notificationSettings.value.messageEnabled = isMessageReminderEnabled()
 }
 
-const statusLabel = computed(() => SOURCE_LABELS[meta.value.source] || '尚未同步')
-const statusTone = computed(() => {
-  if (meta.value.source === 'api') return 'online'
-  if (meta.value.source) return 'warn'
-  return 'idle'
-})
-const statusDesc = computed(() => {
-  const current = meta.value
-  if (current.source === 'api') {
-    return `最后同步 ${formatDateTime(current.syncedAt) || '—'}`
+async function loadNotificationSettings() {
+  try {
+    const data = await fetchNotificationSettings()
+    notificationSettings.value = {
+      ...notificationSettings.value,
+      commentEnabled: data?.commentEnabled !== false,
+      likeEnabled: data?.likeEnabled !== false,
+      replyEnabled: data?.replyEnabled !== false,
+      followEnabled: data?.followEnabled !== false,
+      merchantClaimEnabled: data?.merchantClaimEnabled !== false,
+      announcementEnabled: data?.announcementEnabled !== false
+    }
+  } catch (e) {
+    // 网络异常时保留当前开关状态
   }
-  if (current.source === 'sample') return '尚未同步线上数据，当前展示内置示例'
-  if (current.source === 'import') return `最近导入 ${formatDateTime(current.syncedAt) || '—'}`
-  return '点击「刷新线上数据」从接口拉取'
-})
-const syncedAtText = computed(() => formatDateTime(meta.value.syncedAt) || '—')
-
-function refreshState() {
-  meta.value = getMeta()
-  apiBase.value = getApiBase()
-  favoriteCount.value = getFavoriteIds().length
-  user.value = getSession()?.user || null
 }
 
 onShow(() => {
-  refreshState()
-  if (getSession()) {
-    refreshUserProfile()
-      .then(() => refreshState())
-      .catch(() => {})
-  }
+  syncLocalProfile()
+  if (!getSession()) return
+  refreshUserProfile()
+    .then(() => syncLocalProfile())
+    .catch(() => {})
+  loadNotificationSettings()
 })
 
-function goAccount() {
-  if (loggedIn.value) {
-    uni.reLaunch({ url: '/pages/profile/index' })
+function goLogin() {
+  uni.navigateTo({ url: `/pages/login/index?redirect=${encodeURIComponent('/pages/settings/settings')}` })
+}
+
+function toggleNickname() {
+  editingNickname.value = !editingNickname.value
+  if (editingNickname.value) {
+    nicknameInput.value = user.value?.nickname || ''
+    editingAvatar.value = false
+    editingBio.value = false
+  }
+}
+
+async function saveNickname() {
+  if (savingNickname.value) return
+  const nickname = String(nicknameInput.value || '').trim()
+  if (!nickname) {
+    uni.showToast({ title: '请输入昵称', icon: 'none' })
     return
   }
-  uni.navigateTo({ url: `/pages/login/index?redirect=${encodeURIComponent('/pages/settings/settings')}` })
+  if (nickname.length > 20) {
+    uni.showToast({ title: '昵称最多 20 个字符', icon: 'none' })
+    return
+  }
+  savingNickname.value = true
+  try {
+    const profile = await updateUserProfile({ nickname })
+    user.value = profile
+    editingNickname.value = false
+    uni.showToast({ title: '昵称已更新', icon: 'none' })
+  } catch (error) {
+    uni.showToast({ title: (error && error.message) || '保存失败，请稍后重试', icon: 'none' })
+  } finally {
+    savingNickname.value = false
+  }
+}
+
+function toggleAvatar() {
+  editingAvatar.value = !editingAvatar.value
+  if (editingAvatar.value) {
+    avatarInput.value = user.value?.avatarUrl || ''
+    editingNickname.value = false
+    editingBio.value = false
+  }
+}
+
+async function applyAvatar(url) {
+  const profile = await updateUserProfile({ avatarUrl: url })
+  user.value = profile
+  editingAvatar.value = false
+  avatarInput.value = profile?.avatarUrl || ''
+  uni.showToast({ title: '头像已更新', icon: 'none' })
+}
+
+function onChooseAvatar() {
+  if (uploadingAvatar.value) return
+  uni.chooseImage({
+    count: 1,
+    sizeType: ['compressed'],
+    sourceType: ['album', 'camera'],
+    success: async (res) => {
+      const path = res.tempFilePaths && res.tempFilePaths[0]
+      if (!path) return
+      uploadingAvatar.value = true
+      try {
+        const uploaded = await uploadCoverImage(path)
+        if (!uploaded || !uploaded.url) {
+          throw new Error('图片上传失败')
+        }
+        await applyAvatar(uploaded.url)
+      } catch (error) {
+        uni.showToast({ title: (error && error.message) || '头像上传失败', icon: 'none' })
+      } finally {
+        uploadingAvatar.value = false
+      }
+    }
+  })
+}
+
+async function saveAvatarUrl() {
+  if (savingAvatar.value) return
+  const url = String(avatarInput.value || '').trim()
+  if (!url) {
+    uni.showToast({ title: '请选择图片或填写头像地址', icon: 'none' })
+    return
+  }
+  if (!/^(https?:\/\/|\/uploads\/)/i.test(url)) {
+    uni.showToast({ title: '头像地址需以 https:// 或 /uploads/ 开头', icon: 'none' })
+    return
+  }
+  savingAvatar.value = true
+  try {
+    await applyAvatar(url)
+  } catch (error) {
+    uni.showToast({ title: (error && error.message) || '保存失败，请稍后重试', icon: 'none' })
+  } finally {
+    savingAvatar.value = false
+  }
+}
+
+function toggleBio() {
+  editingBio.value = !editingBio.value
+  if (editingBio.value) {
+    bioInput.value = savedBio.value
+    editingNickname.value = false
+    editingAvatar.value = false
+  }
+}
+
+function saveBio() {
+  savedBio.value = setProfileBio(bioInput.value)
+  bioInput.value = savedBio.value
+  editingBio.value = false
+  uni.showToast({ title: '个人简介已保存', icon: 'none' })
+}
+
+async function onToggleNotification(item) {
+  if (updatingKey.value) return
+  if (!loggedIn.value) {
+    goLogin()
+    return
+  }
+  const current = Boolean(notificationSettings.value[item.key])
+  const next = !current
+  if (item.key === 'messageEnabled') {
+    notificationSettings.value.messageEnabled = setMessageReminderEnabled(next)
+    uni.showToast({ title: next ? '已开启私信提醒' : '已关闭私信提醒', icon: 'none' })
+    return
+  }
+  notificationSettings.value[item.key] = next
+  updatingKey.value = item.key
+  try {
+    const data = await updateNotificationSettings({ [item.key]: next })
+    notificationSettings.value[item.key] = data?.[item.key] !== false
+  } catch (error) {
+    notificationSettings.value[item.key] = current
+    uni.showToast({ title: (error && error.message) || '设置保存失败', icon: 'none' })
+  } finally {
+    updatingKey.value = ''
+  }
 }
 
 function onLogout() {
   uni.showModal({
     title: '退出登录',
-    content: '退出后会撤销云端会话；本机收藏缓存与已缓存数据会保留。确定退出吗？',
+    content: '确定退出当前账号吗？',
     confirmText: '退出登录',
     cancelText: '取消',
     confirmColor: '#B5462C',
     success: async (res) => {
       if (!res.confirm) return
       await logoutUser()
-      refreshState()
+      syncLocalProfile()
       uni.showToast({ title: '已退出登录', icon: 'none' })
       setTimeout(() => uni.reLaunch({ url: '/pages/login/index' }), 250)
     }
   })
 }
 
-async function onRefresh() {
-  if (syncing.value) return
-  syncing.value = true
-  const result = await syncShops()
-  syncing.value = false
-  refreshState()
-  if (result.ok) {
-    uni.showToast({ title: `已同步 ${result.count} 家店铺`, icon: 'success' })
-  } else {
-    uni.showModal({
-      title: '同步失败',
-      content: `${result.message}。当前继续使用本地缓存数据。`,
-      showCancel: false,
-      confirmText: '知道了'
-    })
-  }
-}
-
-function toggleApiPanel() {
-  editingApi.value = !editingApi.value
-  if (editingApi.value) apiInput.value = apiBase.value
-}
-
-function onSaveApi() {
-  const check = validateApiBase(apiInput.value)
-  if (!check.valid) {
-    uni.showToast({ title: check.message, icon: 'none' })
-    return
-  }
-  setApiBase(check.value)
-  refreshState()
-  apiInput.value = apiBase.value
-  editingApi.value = false
-  onRefresh()
-}
-
-function onResetApi() {
-  setApiBase('')
-  refreshState()
-  apiInput.value = apiBase.value
-  onRefresh()
-}
-
-function onExportFavorites() {
-  if (!favoriteCount.value) {
-    uni.showToast({ title: '还没有收藏的店铺', icon: 'none' })
-    return
-  }
-  const result = exportFavoritesJson()
-  uni.showToast({ title: result.message, icon: result.success ? 'success' : 'none', duration: 2500 })
-}
-
-function applyImport(result) {
-  if (result.success) {
-    uni.showToast({ title: `成功导入 ${result.count} 家店铺`, icon: 'success' })
-    importText.value = ''
-    refreshState()
-  } else {
-    const detail = result.errors.slice(0, 3).join('；')
-    const more = result.errors.length > 3 ? ` 等共 ${result.errors.length} 处错误` : ''
-    uni.showModal({ title: '导入失败', content: `${detail}${more}`, showCancel: false, confirmText: '知道了' })
-  }
-}
-
-/** H5 通过动态创建原生文件输入框选择 JSON 文件 */
-function onChooseFile() {
-  // #ifdef H5
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = '.json,application/json'
-  input.onchange = async () => {
-    const file = input.files && input.files[0]
-    if (!file) return
-    try {
-      const text = await readFileAsText(file)
-      applyImport(importFromText(text))
-    } catch (e) {
-      uni.showModal({ title: '导入失败', content: e.message, showCancel: false, confirmText: '知道了' })
-    }
-  }
-  input.click()
-  // #endif
-
-  // #ifndef H5
+function showAgreement() {
   uni.showModal({
-    title: '导入 JSON',
-    content: '请将 JSON 内容粘贴到「粘贴 JSON 导入」文本框，或使用「读取剪贴板」后点击导入。',
-    showCancel: false
-  })
-  // #endif
-}
-
-function onImportText() {
-  if (!importText.value.trim()) {
-    uni.showToast({ title: '请先粘贴 JSON 内容', icon: 'none' })
-    return
-  }
-  applyImport(importFromText(importText.value))
-}
-
-function onPasteFromClipboard() {
-  uni.getClipboardData({
-    success: (res) => {
-      if (!res.data) {
-        uni.showToast({ title: '剪贴板为空', icon: 'none' })
-        return
-      }
-      importText.value = res.data
-      uni.showToast({ title: '已读取剪贴板', icon: 'success' })
-    }
+    title: '用户协议',
+    content: '使用校园食集即表示遵守社区规范：发布真实内容，不冒充他人，不发布违规信息。',
+    showCancel: false,
+    confirmText: '知道了'
   })
 }
 
-function onClearCache() {
+function showPrivacy() {
   uni.showModal({
-    title: '清除店铺缓存',
-    content: '将清除本地店铺缓存与同步信息，收藏会保留；下次进入会重新从线上拉取。确定继续吗？',
-    cancelText: '取消',
-    confirmText: '清除缓存',
-    confirmColor: '#B5462C',
-    success: (res) => {
-      if (!res.confirm) return
-      clearShopsCache()
-      refreshState()
-      uni.showToast({ title: '缓存已清除，收藏已保留', icon: 'none' })
-    }
+    title: '隐私政策',
+    content: '仅收集账号昵称、头像与必要的使用数据；不公开展示手机号、邮箱与密码。',
+    showCancel: false,
+    confirmText: '知道了'
+  })
+}
+
+function showFeedback() {
+  uni.showModal({
+    title: '联系反馈',
+    content: '欢迎在社区中通过私信向管理员反馈问题与建议。',
+    showCancel: false,
+    confirmText: '知道了'
   })
 }
 </script>
@@ -446,48 +629,28 @@ function onClearCache() {
 .page-settings {
   min-height: 100vh;
   background: var(--cf-paper);
-  padding-top: calc(var(--status-bar-height, 0px) + 84px);
-  padding-bottom: 64px;
+  padding-top: calc(var(--status-bar-height, 0px) + 88px);
+  padding-bottom: 72px;
 }
 
 .settings-head {
-  padding-top: 28px;
+  max-width: 760px;
+  padding-top: 12px;
 
   &__title {
     display: block;
-    margin-top: 16px;
-  }
-
-  &__desc {
-    display: block;
-    margin-top: 14px;
-    max-width: 32em;
-  }
-
-  @media (min-width: 768px) {
-    padding-top: 56px;
+    @include cf-serif;
+    font-size: 24px;
+    color: var(--cf-ink);
   }
 }
 
 .settings-body {
-  padding-top: 32px;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px;
-
-  &__main,
-  &__side {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  @media (min-width: 768px) {
-    padding-top: 48px;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    gap: 24px 64px;
-    align-items: start;
-  }
+  max-width: 760px;
+  margin: 24px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 
 .group {
@@ -497,82 +660,102 @@ function onClearCache() {
 
   &__inner {
     @include cf-bezel-inner('lg');
-    padding: 26px 22px 22px;
+    padding: 22px 20px 18px;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--cf-hairline);
   }
 
   &__title {
-    display: block;
     @include cf-serif;
     font-size: 18px;
     color: var(--cf-ink);
-    margin-bottom: 8px;
   }
 
-  &__hint {
-    display: block;
-    margin-bottom: 14px;
-    font-size: 13px;
-    line-height: 1.7;
-    color: var(--cf-ink-3);
+  &__mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--cf-paper-deep);
   }
 }
 
-.status {
+.account-summary {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 6px 0 8px;
-  padding: 14px 16px;
-  border-radius: $cf-radius-inner-sm;
-  background: var(--cf-paper);
+  gap: 14px;
+  padding: 16px 0 12px;
 
-  &__dot {
-    width: 10px;
-    height: 10px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    background: var(--cf-ink-4);
-
-    &.is-online {
-      background: var(--cf-olive);
-    }
-
-    &.is-warn {
-      background: var(--cf-amber);
-    }
-
-    &.is-idle {
-      background: var(--cf-ink-4);
-    }
-  }
-
-  &__text {
+  &__info {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 3px;
-    flex: 1;
-    min-width: 0;
   }
 
-  &__label {
-    font-size: 14px;
-    font-weight: 500;
+  &__name {
+    @include cf-serif;
+    font-size: 18px;
     color: var(--cf-ink);
   }
 
-  &__desc {
+  &__meta {
     font-size: 12px;
-    line-height: 1.6;
     color: var(--cf-ink-3);
-    @include cf-num;
+    word-break: break-all;
+  }
+
+  &__bio {
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--cf-ink-2);
+  }
+}
+
+.account-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--cf-clay-tint);
+  color: var(--cf-clay);
+
+  &--lg {
+    width: 72px;
+    height: 72px;
+  }
+
+  &__img {
+    width: 100%;
+    height: 100%;
+  }
+
+  &__initial {
+    font-size: 22px;
+    font-weight: 600;
   }
 }
 
 .action-row {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 16px 0;
+  gap: 12px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--cf-hairline);
   transition: opacity 0.2s ease;
 
@@ -581,16 +764,20 @@ function onClearCache() {
     padding-bottom: 4px;
   }
 
+  &--danger {
+    margin-top: 6px;
+  }
+
   &:active {
-    opacity: 0.62;
+    opacity: 0.66;
   }
 
   &__icon {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     flex-shrink: 0;
     border-radius: 50%;
     background: var(--cf-paper-deep);
@@ -603,7 +790,7 @@ function onClearCache() {
   &__text {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
     flex: 1;
     min-width: 0;
   }
@@ -618,31 +805,28 @@ function onClearCache() {
   }
 
   &__desc {
-    font-size: 13px;
+    font-size: 12px;
+    line-height: 1.5;
     color: var(--cf-ink-3);
-    word-break: break-all;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__value {
+    font-size: 13px;
+    color: var(--cf-ink-2);
   }
 }
 
-.api-panel {
+.edit-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin: 4px 0 10px;
-  padding: 16px;
+  gap: 10px;
+  padding: 12px;
+  margin: 2px 0 10px;
   border-radius: $cf-radius-inner-sm;
   background: var(--cf-paper);
-
-  &__input {
-    font-size: 14px;
-  }
-
-  &__hint {
-    font-size: 12px;
-    line-height: 1.7;
-    color: var(--cf-ink-3);
-    overflow-wrap: break-word;
-  }
 
   &__actions {
     display: flex;
@@ -651,42 +835,151 @@ function onClearCache() {
   }
 }
 
-.import-textarea {
-  font-size: 13px;
-}
-
-.import-actions {
+.avatar-panel {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 14px;
-}
+  align-items: center;
+  gap: 14px;
 
-.info-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--cf-hairline);
-
-  &--last {
-    border-bottom: none;
-    padding-bottom: 2px;
+  &__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-start;
   }
 
-  &__label {
-    width: 72px;
-    flex-shrink: 0;
-    font-size: 13px;
+  &__hint {
+    font-size: 11px;
+    color: var(--cf-ink-3);
+  }
+}
+
+.bio-textarea {
+  min-height: 76px;
+  font-size: 14px;
+}
+
+.bio-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  &__hint {
+    font-size: 11px;
     color: var(--cf-ink-3);
   }
 
-  &__value {
-    flex: 1;
+  &__count {
+    font-size: 11px;
+    color: var(--cf-ink-3);
+  }
+}
+
+.switch-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.switch-row {
+  border-bottom: 1px solid var(--cf-hairline);
+
+  &:last-of-type {
+    border-bottom: none;
+  }
+}
+
+.switch-note {
+  display: block;
+  padding-top: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--cf-ink-3);
+}
+
+.switch {
+  position: relative;
+  width: 46px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--cf-ink-4);
+  transition: background-color 0.24s ease;
+
+  &__dot {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--cf-surface);
+    box-shadow: 0 2px 6px rgba(42, 36, 32, 0.18);
+    transition: transform 0.24s $cf-ease-out;
+  }
+
+  &.is-on {
+    background: var(--cf-clay);
+  }
+
+  &.is-on &__dot {
+    transform: translateX(18px);
+  }
+
+  &.is-disabled {
+    opacity: 0.55;
+  }
+}
+
+.settings-lock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 0 6px;
+
+  &__text {
     font-size: 13px;
-    line-height: 1.7;
     color: var(--cf-ink-2);
-    word-break: break-all;
+  }
+}
+
+.permission-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: $cf-radius-inner-sm;
+  background: var(--cf-paper);
+
+  &__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--cf-olive-tint);
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__label {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--cf-ink);
+  }
+
+  &__text {
+    font-size: 12px;
+    line-height: 1.65;
+    color: var(--cf-ink-2);
   }
 }
 </style>

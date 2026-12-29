@@ -3,15 +3,12 @@
     <cf-nav :back="true" active="" />
 
     <view class="ce-container my-ratings-head">
-      <text class="cf-eyebrow">MY REVIEWS · 我的评价</text>
-      <text class="my-ratings-head__title">我写下的校园味道</text>
-      <text class="my-ratings-head__desc">仅展示自己提交的店铺评分与文字评价，管理员不会修改你的评分分值。</text>
+      <text class="my-ratings-head__title">我的评价</text>
     </view>
 
     <view class="ce-container my-ratings-body">
       <view v-if="!loggedIn" class="ce-card my-ratings-state">
         <text class="my-ratings-state__title">登录后查看我的评价</text>
-        <text class="my-ratings-state__desc">游客可以浏览公开评价，但查看个人评价需要登录账号。</text>
         <view class="my-ratings-state__action">
           <view class="ce-btn ce-btn--primary ce-btn--sm" @click="goLogin">
             <text>去登录</text>
@@ -26,7 +23,6 @@
 
       <view v-else-if="!list.length" class="ce-card my-ratings-state">
         <text class="my-ratings-state__title">还没有评价</text>
-        <text class="my-ratings-state__desc">在店铺详情页点击星级即可提交 1～5 的整数评分与文字评价。</text>
       </view>
 
       <view v-else class="my-ratings-list">

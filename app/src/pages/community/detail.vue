@@ -19,7 +19,6 @@
     <view v-else-if="!post" class="ce-container">
       <view class="ce-card ce-state">
         <text class="ce-state__title">帖子不存在或已删除</text>
-        <text class="ce-state__desc">该帖子可能已被作者或管理员删除，去社区看看其他内容吧</text>
         <view class="ce-state__action">
           <view class="ce-btn ce-btn--primary ce-btn--sm" @click="goCommunity">返回社区</view>
         </view>
@@ -30,7 +29,6 @@
       <view class="ce-container post-body">
         <!-- 帖子主体 -->
         <view class="ce-card post-main">
-          <text class="cf-eyebrow post-main__eyebrow">COMMUNITY STORY</text>
           <view v-if="post.isPinned || post.isFeatured" class="post-main__flags">
             <text v-if="post.isPinned" class="ce-tag ce-tag--pinned">置顶</text>
             <text v-if="post.isFeatured" class="ce-tag ce-tag--primary">加精</text>

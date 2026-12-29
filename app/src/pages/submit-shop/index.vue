@@ -4,11 +4,7 @@
 
     <!-- ── 页头 ─────────────────────────────────────────── -->
     <view class="cf-container submit-hero">
-      <text class="cf-eyebrow">SUBMIT · 上传店铺</text>
-      <text class="cf-display submit-hero__title">上传你发现的好店</text>
-      <text class="cf-lead submit-hero__desc">
-        登录后提交，管理员审核通过才会出现在店铺目录里；驳回原因会在下方「我的提交」中显示。
-      </text>
+      <text class="submit-hero__title">上传店铺</text>
     </view>
 
 
@@ -17,9 +13,6 @@
       <view class="cf-bezel submit-guest">
         <view class="cf-bezel__inner submit-guest__inner">
           <text class="cf-title">登录后才能上传店铺</text>
-          <text class="cf-lead submit-guest__desc">
-            游客可以浏览公开店铺与榜单；登录后提交的店铺会记录在当前账号下，并可在「我的提交」中查看审核状态与驳回原因。
-          </text>
           <view class="submit-guest__actions">
             <cf-button label="去登录" icon="check" variant="primary" size="md" @tap="goLogin" />
             <cf-button label="先逛逛" icon="arrowLeft" variant="ghost" size="md" @tap="goHome" />
@@ -32,7 +25,6 @@
     <view v-if="loggedIn && submitSuccess" class="cf-container submit-success">
       <cf-icon name="check" :size="16" color="var(--cf-olive)" />
       <text class="submit-success__text">提交成功，等待审核</text>
-      <text class="submit-success__hint">审核结果会在下方「我的提交」中更新</text>
     </view>
 
     <!-- ── 表单 ─────────────────────────────────────────── -->
@@ -484,7 +476,9 @@ onShow(() => {
 
   &__title {
     display: block;
-    margin: 10px 0 12px;
+    @include cf-serif;
+    font-size: 24px;
+    color: var(--cf-ink);
   }
 
   &__desc {

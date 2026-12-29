@@ -3,11 +3,7 @@
     <cf-nav :back="true" />
 
     <view class="cf-container register-hero">
-      <text class="cf-eyebrow">CREATE ACCOUNT · 注册</text>
-      <text class="cf-display register-hero__title">注册一个校园食集账号</text>
-      <text class="cf-lead register-hero__desc">
-        使用邮箱与密码注册普通用户账号；注册后可上传店铺、查看审核进度，并让收藏在多台设备之间同步。
-      </text>
+      <text class="register-hero__title">注册账号</text>
     </view>
 
     <view class="cf-container register-body">
@@ -23,7 +19,6 @@
               maxlength="20"
             />
             <text v-if="errors.nickname" class="cf-field__error">{{ errors.nickname }}</text>
-            <text v-else class="cf-field__hint">昵称会显示在你的帖子和评论中，注册后也可以随时在个人中心修改。</text>
           </view>
 
           <view class="cf-field">
@@ -48,7 +43,6 @@
               maxlength="64"
             />
             <text v-if="errors.password" class="cf-field__error">{{ errors.password }}</text>
-            <text v-else class="cf-field__hint">密码由 Supabase Auth 加密保存，我们不会看到你的密码。</text>
           </view>
 
           <view class="cf-field">
@@ -206,7 +200,9 @@ function goLogin() {
 
   &__title {
     display: block;
-    margin: 12px 0;
+    @include cf-serif;
+    font-size: 24px;
+    color: var(--cf-ink);
   }
 
   &__desc {

@@ -4,13 +4,11 @@
 
     <view class="ce-container claim-head">
       <text class="claim-head__title">商家认领</text>
-      <text class="claim-head__desc">认领已上架店铺后由管理员审核，通过后会显示「已认证商家」标识</text>
     </view>
 
     <view class="ce-container claim-body">
       <view v-if="!loggedIn" class="ce-card ce-state">
         <text class="ce-state__title">登录后提交认领申请</text>
-        <text class="ce-state__desc">游客可以浏览店铺，但提交商家认领必须登录账号</text>
         <view class="ce-state__action">
           <view class="ce-btn ce-btn--primary ce-btn--sm" @click="goLogin">去登录</view>
         </view>
@@ -19,7 +17,6 @@
       <template v-else>
         <view class="ce-card claim-form">
           <text class="claim-form__title">申请认领店铺</text>
-          <text class="claim-form__hint">每个店铺只能有一个有效认领者；同一账号可以申请认领多个店铺。</text>
 
           <view class="ce-field">
             <text class="ce-field__label">选择已有店铺</text>
@@ -59,7 +56,7 @@
 
           <view class="claim-form__notice">
             <cf-icon name="info" :size="14" color="#6B7280" />
-            <text>认领通过后可维护店铺名称、位置、价格、营业时间、标签、简介与封面等基础信息；公开状态仍由管理员控制，商家不能修改。</text>
+            <text>认领通过后可维护店铺基础信息，公开状态仍由管理员控制。</text>
           </view>
 
           <view
@@ -79,7 +76,6 @@
         </view>
         <view v-else-if="!claims.length" class="ce-card ce-state">
           <text class="ce-state__title">还没有认领申请</text>
-          <text class="ce-state__desc">选择一家已上架店铺并填写联系方式与说明即可提交</text>
         </view>
         <view v-else class="claim-list">
           <view v-for="item in claims" :key="item.id" class="ce-card claim-item">

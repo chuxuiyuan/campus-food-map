@@ -22,7 +22,6 @@
 
       <view v-else-if="!list.length" class="ce-card ce-state">
         <text class="ce-state__title">{{ type === 'following' ? '还没有关注任何人' : '还没有粉丝' }}</text>
-        <text class="ce-state__desc">公开的关注与粉丝列表会展示在这里</text>
       </view>
 
       <view v-else class="follow-list">

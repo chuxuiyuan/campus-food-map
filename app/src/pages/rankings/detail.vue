@@ -46,11 +46,8 @@
         </view>
 
         <view class="ranking-hero__info">
-          <text class="cf-eyebrow">RANKING · 校园榜单</text>
-          <text class="cf-display ranking-hero__title">{{ ranking.title }}</text>
-          <text class="ranking-hero__desc">
-            {{ ranking.description || '这份榜单还没有简介，按推荐顺序往下看吧。' }}
-          </text>
+          <text class="ranking-hero__title">{{ ranking.title }}</text>
+          <text v-if="ranking.description" class="ranking-hero__desc">{{ ranking.description }}</text>
           <text v-if="ranking.calculationNote" class="ranking-hero__rule">
             计算规则：{{ ranking.calculationNote }}
           </text>
@@ -353,7 +350,10 @@ onPullDownRefresh(async () => {
 
   &__title {
     display: block;
-    margin-top: 14px;
+    @include cf-serif;
+    font-size: 24px;
+    line-height: 1.35;
+    color: var(--cf-ink);
     max-width: 15em;
   }
 

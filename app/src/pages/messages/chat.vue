@@ -5,7 +5,6 @@
     <view class="ce-container chat-wrap">
       <view v-if="!loggedIn" class="ce-card ce-state">
         <text class="ce-state__title">登录后查看私信</text>
-        <text class="ce-state__desc">游客不能发送或查看私信，登录后仅可查看自己参与的会话</text>
         <view class="ce-state__action">
           <view class="ce-btn ce-btn--primary ce-btn--sm" @click="goLogin">去登录</view>
         </view>
@@ -14,7 +13,6 @@
       <template v-else>
         <view class="chat-head">
           <text class="chat-head__name">{{ otherName || '私信聊天' }}</text>
-          <text class="chat-head__hint">长按对方消息可举报违规内容</text>
         </view>
 
         <view v-if="errorMessage" class="chat-alert">
@@ -33,7 +31,6 @@
         </view>
         <view v-else-if="!messages.length" class="ce-card ce-state">
           <text class="ce-state__title">还没有消息</text>
-          <text class="ce-state__desc">发送第一条文本消息，开始聊天吧</text>
         </view>
         <view v-else id="chat-bottom" class="chat-list">
           <view

@@ -17,8 +17,7 @@
 
     <template v-else>
       <view class="cf-container vote-head">
-        <text class="cf-eyebrow">POLL · 投票详情</text>
-        <text class="cf-display vote-head__title">{{ poll.title }}</text>
+        <text class="vote-head__title">{{ poll.title }}</text>
         <view class="vote-head__meta">
           <text>{{ poll.author?.nickname || '未设置昵称' }}</text>
           <text class="cf-num">· 共 {{ poll.totalVotes }} 人参与</text>
@@ -62,7 +61,7 @@
 
               <view class="vote-foot">
                 <text class="cf-muted">
-                  {{ poll.hasVoted ? '你已投票，感谢参与' : loggedIn ? '选择一个选项完成投票，每个投票只能投一次' : '登录后即可参与投票' }}
+                  {{ poll.hasVoted ? '你已投票' : loggedIn ? '每个投票只能投一次' : '登录后参与投票' }}
                 </text>
                 <cf-button label="刷新结果" icon="refresh" variant="ghost" size="sm" @tap="load" />
               </view>
@@ -72,7 +71,7 @@
 
         <view v-if="!poll.hasVoted" class="vote-tip">
           <cf-icon name="info" :size="15" color="var(--cf-clay)" />
-          <text>{{ loggedIn ? '同一用户对同一投票只能投票一次，提交后不可修改。' : '游客可以查看投票结果，点击选项会先跳转登录。' }}</text>
+          <text>{{ loggedIn ? '每个投票只能投一次' : '登录后参与投票' }}</text>
         </view>
       </view>
     </template>
@@ -179,7 +178,10 @@ function goVotes() {
 
   &__title {
     display: block;
-    margin-top: 14px;
+    @include cf-serif;
+    font-size: 24px;
+    line-height: 1.35;
+    color: var(--cf-ink);
     max-width: 22em;
   }
 

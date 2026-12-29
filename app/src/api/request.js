@@ -108,7 +108,7 @@ function cleanQuery(data) {
 }
 
 function noApiBaseError() {
-  const error = new Error('未配置接口地址，请在「设置」中填写，或配置 VITE_API_BASE_URL')
+  const error = new Error('未配置接口地址，请稍后重试')
   error.network = true
   error.code = 'NO_API_BASE'
   return error

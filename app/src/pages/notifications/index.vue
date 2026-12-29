@@ -21,7 +21,6 @@
     <view class="ce-container notif-body">
       <view v-if="!loggedIn" class="ce-card ce-state">
         <text class="ce-state__title">登录后查看站内通知</text>
-        <text class="ce-state__desc">新帖发布、商家认领审核结果等通知仅登录后可见</text>
         <view class="ce-state__action">
           <view class="ce-btn ce-btn--primary ce-btn--sm" @click="goLogin">去登录</view>
         </view>
@@ -33,7 +32,6 @@
 
       <view v-else-if="!list.length" class="ce-card ce-state">
         <text class="ce-state__title">还没有站内通知</text>
-        <text class="ce-state__desc">关注同学发布新帖或商家认领审核结果会在这里通知你</text>
       </view>
 
       <view v-else class="notif-list">

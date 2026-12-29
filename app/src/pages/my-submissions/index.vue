@@ -3,11 +3,7 @@
     <cf-nav :back="true" />
 
     <view class="cf-container submissions-hero">
-      <text class="cf-eyebrow">MY SUBMISSIONS · 我的提交</text>
-      <text class="cf-display submissions-hero__title">我提交的店铺</text>
-      <text class="cf-lead submissions-hero__desc">
-        新提交的店铺默认「待审核」，审核通过后才会出现在公开列表；被驳回时会显示原因与审核记录。
-      </text>
+      <text class="submissions-hero__title">我的提交</text>
     </view>
 
     <!-- 未登录 -->
@@ -17,7 +13,6 @@
           <empty-state
             icon="clipboard"
             title="登录后查看我的提交"
-            description="我的提交按账号隔离，退出登录或更换账号后不会看到他人的提交记录"
             action-text="去登录"
             @action="goLogin"
           />
@@ -61,7 +56,6 @@
           <empty-state
             icon="clipboard"
             title="还没有提交记录"
-            description="发现好吃的窗口或小店？上传后等待管理员审核，通过后会展示在店铺目录中"
             action-text="上传店铺"
             @action="goSubmitShop"
           />
@@ -218,7 +212,9 @@ function goSubmitShop() {
 
   &__title {
     display: block;
-    margin: 12px 0;
+    @include cf-serif;
+    font-size: 24px;
+    color: var(--cf-ink);
   }
 
   &__desc {

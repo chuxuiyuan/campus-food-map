@@ -3,11 +3,7 @@
     <cf-nav active="rankings" />
 
     <view class="cf-container rankings-hero">
-      <text class="cf-eyebrow rankings-hero__eyebrow">RANKINGS · 校园榜单</text>
-      <text class="cf-display rankings-hero__title">跟着榜单吃，少走弯路</text>
-      <text class="cf-lead rankings-hero__desc">
-        由管理员挑选并审核通过的校园好味，按推荐顺序排列。数据同步到本机，断网也能翻看上次加载的榜单。
-      </text>
+      <text class="rankings-hero__title">校园榜单</text>
       <view class="rankings-hero__meta">
         <text class="rankings-hero__count cf-num">共 {{ total || rankings.length }} 个榜单</text>
         <view class="rankings-hero__source">
@@ -316,15 +312,13 @@ onUnmounted(() => {
 }
 
 .rankings-hero {
-  padding-top: 28px;
-
-  &__eyebrow {
-    margin-bottom: 16px;
-  }
+  padding-top: 16px;
 
   &__title {
     display: block;
-    max-width: 14em;
+    @include cf-serif;
+    font-size: 24px;
+    color: var(--cf-ink);
   }
 
   &__desc {

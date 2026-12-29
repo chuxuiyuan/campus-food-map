@@ -3,9 +3,7 @@
     <cf-nav active="favorite" />
 
     <view class="cf-container favorite-head">
-      <text class="cf-eyebrow">COLLECTION</text>
-      <text class="cf-display favorite-head__title">我的收藏</text>
-      <text class="cf-lead favorite-head__desc">把想再吃一次的店铺收在这里，随时翻出来。</text>
+      <text class="favorite-head__title">我的收藏</text>
       <text class="favorite-head__count cf-num">{{ favorites.length }} 家店铺</text>
       <view class="favorite-head__sync">
         <text class="cf-muted">{{ syncHint }}</text>
@@ -127,11 +125,13 @@ function goHome() {
 }
 
 .favorite-head {
-  padding-top: 28px;
+  padding-top: 16px;
 
   &__title {
     display: block;
-    margin-top: 16px;
+    @include cf-serif;
+    font-size: 24px;
+    color: var(--cf-ink);
   }
 
   &__desc {

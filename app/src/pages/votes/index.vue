@@ -3,11 +3,7 @@
     <cf-nav active="votes" />
 
     <view class="cf-container votes-hero">
-      <text class="cf-eyebrow">POLLS · 校园投票</text>
-      <text class="cf-display votes-hero__title">今天吃什么，大家来投票</text>
-      <text class="cf-lead votes-hero__desc">
-        游客可以查看投票和实时结果；登录后可以发起投票并参与投票，每个投票每人只能投一次。
-      </text>
+      <text class="votes-hero__title">校园投票</text>
       <view class="votes-hero__actions">
         <cf-button
           :label="showCreate ? '收起发起表单' : '发起投票'"
@@ -280,11 +276,13 @@ onPullDownRefresh(async () => {
 }
 
 .votes-hero {
-  padding-top: 24px;
+  padding-top: 16px;
 
   &__title {
     display: block;
-    margin-top: 14px;
+    @include cf-serif;
+    font-size: 24px;
+    color: var(--cf-ink);
   }
 
   &__desc {

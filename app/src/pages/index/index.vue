@@ -2,104 +2,54 @@
   <view class="page-index">
     <cf-nav active="home" />
 
-    <!-- ── 首屏：左核心大字 + 右定制视觉（非对称构图）── -->
-    <view class="cf-container hero">
-      <view class="hero__grid">
-        <view class="hero__lead">
-          <text class="cf-eyebrow hero__eyebrow">CAMPUS EATS · 线上版</text>
-          <text class="cf-display hero__title">把校园里的好味道，排成一张地图</text>
-          <text class="cf-lead hero__desc">
-            收录食堂窗口、校内小吃与周边小馆。数据来自线上接口并缓存到本机，搜索、筛选、收藏，或者干脆交给「今天吃什么」替你决定。
-          </text>
-
-          <!-- 搜索：双层边框 + 内嵌图标 -->
-          <view class="search">
-            <view class="search__bezel">
-              <view class="search__inner">
-                <cf-icon name="search" :size="18" color="var(--cf-ink-3)" />
-                <input
-                  v-model="keyword"
-                  class="search__input"
-                  type="text"
-                  placeholder="搜索店名、位置、推荐菜或标签"
-                  confirm-type="search"
-                  placeholder-class="search__placeholder"
-                />
-                <view v-if="keyword" class="search__clear" @click="keyword = ''">
-                  <cf-icon name="close" :size="16" color="var(--cf-ink-3)" />
-                </view>
-              </view>
-            </view>
-          </view>
-
-          <view class="hero__actions">
-            <cf-button label="今天吃什么" icon="shuffle" variant="primary" size="lg" @tap="onRandom" />
-            <cf-button label="上传店铺" icon="upload" variant="olive" size="lg" @tap="goSubmitShop" />
-            <cf-button
-              :label="syncing ? '同步中…' : '刷新数据'"
-              icon="refresh"
-              variant="ghost"
-              size="lg"
-              :disabled="syncing"
-              @tap="onRefreshTap"
+    <!-- ── 首页：直接搜索 + 快捷入口 ── -->
+    <view class="cf-container home-top">
+      <view class="search">
+        <view class="search__bezel">
+          <view class="search__inner">
+            <cf-icon name="search" :size="18" color="var(--cf-ink-3)" />
+            <input
+              v-model="keyword"
+              class="search__input"
+              type="text"
+              placeholder="搜索店名、位置、推荐菜或标签"
+              confirm-type="search"
+              placeholder-class="search__placeholder"
             />
+            <view v-if="keyword" class="search__clear" @click="keyword = ''">
+              <cf-icon name="close" :size="16" color="var(--cf-ink-3)" />
+            </view>
           </view>
         </view>
+      </view>
 
-        <!-- 定制视觉：餐盘 + 碗筷线性插画 + 数据脚注 -->
-        <view class="hero__visual">
-          <view class="plate">
-            <view class="plate__bezel">
-              <view class="plate__inner">
-                <svg
-                  class="plate__art"
-                  viewBox="0 0 320 320"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="160" cy="160" r="128" stroke="rgba(42,36,32,0.12)" />
-                  <circle cx="160" cy="160" r="96" stroke="rgba(42,36,32,0.16)" />
-                  <circle cx="160" cy="160" r="60" fill="rgba(181,70,44,0.12)" stroke="none" />
-                  <!-- 碗 -->
-                  <path d="M92 168h136a68 68 0 0 1-136 0z" />
-                  <path d="M124 168h72" stroke="rgba(42,36,32,0.28)" />
-                  <!-- 热气 -->
-                  <path d="M136 132c0 12 12 12 12 24" />
-                  <path d="M160 124c0 12 12 12 12 24" />
-                  <path d="M184 132c0 12 12 12 12 24" />
-                  <!-- 筷子 -->
-                  <path d="M196 96L268 228" />
-                  <path d="M212 92L284 224" />
-                  <!-- 碗底 -->
-                  <path d="M140 236h40" />
-                </svg>
+      <view class="home-top__actions">
+        <cf-button label="今天吃什么" icon="shuffle" variant="primary" size="md" @tap="onRandom" />
+        <cf-button label="上传店铺" icon="upload" variant="olive" size="md" @tap="goSubmitShop" />
+      </view>
 
-                <view class="plate__caption">
-                  <text class="plate__caption-num cf-num">{{ shops.length }}</text>
-                  <text class="plate__caption-label">家店铺在册</text>
-                </view>
-              </view>
+      <!-- 榜单入口 -->
+      <view class="ranking-entry" @click="goRankings">
+        <view class="ranking-entry__bezel">
+          <view class="ranking-entry__inner">
+            <view class="ranking-entry__icon">
+              <cf-icon name="star" :size="18" color="var(--cf-clay)" />
             </view>
-          </view>
-
-          <view class="hero__note">
-            <view class="hero__note-dot" :class="`is-${sourceTone}`" />
-            <text class="hero__note-text">{{ sourceText }}</text>
+            <view class="ranking-entry__text">
+              <text class="ranking-entry__title">校园榜单</text>
+              <text class="ranking-entry__sub">高分榜 · 人气榜 · 好评榜</text>
+            </view>
+            <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
           </view>
         </view>
       </view>
     </view>
 
-    <!-- ── 目录区：分类 + 排序 + 重点大卡 / 次级卡片 ── -->
+    <!-- ── 店铺推荐区：分类 + 排序 + 重点大卡 / 次级卡片 ── -->
     <view class="cf-container cf-section catalog">
       <view class="catalog__head">
         <view class="catalog__title-block">
-          <text class="cf-eyebrow">DIRECTORY</text>
-          <text class="cf-title catalog__title">店铺目录</text>
+          <text class="cf-title catalog__title">店铺推荐</text>
         </view>
         <text class="catalog__count cf-num">共 {{ filteredShops.length }} 家</text>
       </view>
@@ -135,12 +85,8 @@
         v-else
         :icon="shops.length === 0 ? 'bowl' : 'search'"
         :title="shops.length === 0 ? '还没有店铺数据' : '没有找到匹配的店铺'"
-        :description="
-          shops.length === 0
-            ? '点击刷新从线上获取店铺，或在设置中检查接口地址'
-            : '试试更换关键词或分类筛选'
-        "
-        action-text="刷新线上数据"
+        :description="shops.length === 0 ? '' : '换个关键词或分类试试'"
+        :action-text="shops.length === 0 ? '重新加载' : ''"
         @action="onRefreshTap"
       />
     </view>
@@ -218,7 +164,7 @@ import { getShops, getMeta, getCategories } from '../../utils/storage.js'
 import { toggleFavoriteSynced } from '../../utils/favorites.js'
 import { hasSession } from '../../utils/session.js'
 import { syncShops } from '../../utils/sync.js'
-import { formatShortTime, formatShopRating } from '../../utils/format.js'
+import { formatShopRating } from '../../utils/format.js'
 import { filterAndSortShops } from '../../utils/filter.js'
 import { pickRandomShop } from '../../utils/random.js'
 import { rhythmClass } from '../../utils/rhythm.js'
@@ -249,19 +195,6 @@ const filteredShops = computed(() =>
     sort: sort.value
   })
 )
-
-const sourceTone = computed(() => (meta.value.source === 'api' && !offline.value ? 'online' : 'offline'))
-
-const sourceText = computed(() => {
-  const current = meta.value
-  const time = formatShortTime(current.syncedAt)
-  if (current.source === 'api') {
-    if (offline.value) return time ? `离线缓存 · 最后同步 ${time}` : '离线缓存'
-    return time ? `线上数据 · 同步于 ${time}` : '线上数据'
-  }
-  if (current.source === 'import') return time ? `本地导入 · ${time}` : '本地导入'
-  return '内置示例数据 · 尚未连接线上'
-})
 
 function loadShops() {
   shops.value = getShops()
@@ -360,6 +293,10 @@ function goDetail(id) {
   uni.navigateTo({ url: `/pages/detail/detail?id=${encodeURIComponent(id)}` })
 }
 
+function goRankings() {
+  uni.navigateTo({ url: '/pages/rankings/index' })
+}
+
 /** 上传店铺：未登录先登录；登录后返回上传页（pending 等待审核） */
 function goSubmitShop() {
   if (!hasSession()) {
@@ -390,87 +327,72 @@ onPullDownRefresh(async () => {
   padding-top: calc(var(--status-bar-height, 0px) + 84px);
 }
 
-/* ── 首屏 ───────────────────────────────────────────────── */
-.hero {
-  padding-top: 28px;
-
-  &__grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 40px;
-    align-items: center;
-  }
-
-  &__eyebrow {
-    margin-bottom: 18px;
-  }
-
-  &__title {
-    display: block;
-    max-width: 15em;
-  }
-
-  &__desc {
-    display: block;
-    max-width: 30em;
-    margin-top: 20px;
-  }
+/* ── 首页顶部 ───────────────────────────────────────────── */
+.home-top {
+  padding-top: 18px;
 
   &__actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 28px;
-  }
-
-  &__note {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
+    gap: 10px;
     margin-top: 16px;
   }
 
-  &__note-dot {
-    width: 7px;
-    height: 7px;
+  @media (min-width: 768px) {
+    padding-top: 26px;
+  }
+}
+
+.ranking-entry {
+  margin-top: 18px;
+  max-width: 560px;
+
+  &__bezel {
+    @include cf-bezel-outer('sm');
+  }
+
+  &__inner {
+    @include cf-bezel-inner('sm');
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  &__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
     flex-shrink: 0;
     border-radius: 50%;
-    background: var(--cf-ink-4);
-
-    &.is-online {
-      background: var(--cf-olive);
-    }
-
-    &.is-offline {
-      background: var(--cf-amber);
-    }
+    background: var(--cf-clay-tint);
   }
 
-  &__note-text {
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__title {
+    @include cf-serif;
+    font-size: 16px;
+    color: var(--cf-ink);
+  }
+
+  &__sub {
     font-size: 12px;
     color: var(--cf-ink-3);
-    letter-spacing: 0.04em;
-  }
-
-  @media (min-width: 768px) {
-    padding-top: 56px;
-
-    &__grid {
-      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-      gap: 72px;
-    }
-
-    &__actions {
-      margin-top: 36px;
-    }
   }
 }
 
 /* ── 搜索 ───────────────────────────────────────────────── */
 .search {
-  margin-top: 28px;
-  max-width: 520px;
+  max-width: 560px;
 
   &__bezel {
     @include cf-bezel-outer('lg');

@@ -5,9 +5,7 @@
     <view class="ce-container msg-head">
       <view class="msg-head__row">
         <view>
-          <text class="cf-eyebrow">MESSAGES · 消息中心</text>
-          <text class="msg-head__title">私信、通知与互动提醒</text>
-          <text class="msg-head__desc">未读数量以服务端为准；新消息到达时底部消息角标会轻微提示。</text>
+          <text class="msg-head__title">消息</text>
         </view>
         <view v-if="loggedIn" class="msg-head__sync">
           <view class="msg-head__sync-dot" :class="{ 'is-offline': realtimeOffline }" />
@@ -47,7 +45,7 @@
       <!-- 游客 -->
       <view v-if="!loggedIn" class="ce-card msg-state">
         <text class="msg-state__title">登录后查看消息</text>
-        <text class="msg-state__desc">游客不能查看个人通知或发送私信；登录后仅可查看自己参与的会话与自己的通知。</text>
+        <text class="msg-state__desc">查看通知、互动提醒与私信</text>
         <view class="msg-state__action">
           <view class="ce-btn ce-btn--primary ce-btn--sm" @click="goLogin">
             <text>去登录</text>
@@ -65,7 +63,6 @@
 
           <view v-else-if="!conversations.length" class="ce-card msg-state">
             <text class="msg-state__title">还没有私信会话</text>
-            <text class="msg-state__desc">可以在同学的个人主页点击「私信」发起聊天，第一版仅支持文本消息。</text>
           </view>
 
           <view v-else class="conversation-list">
@@ -132,7 +129,6 @@
             <view class="settings-panel__head">
               <view>
                 <text class="settings-panel__title">通知设置</text>
-                <text class="settings-panel__desc">账号处罚与评价审核属于系统通知，始终开启且不可关闭。</text>
               </view>
               <view class="settings-panel__close" @click="settingsVisible = false">
                 <cf-icon name="close" :size="16" color="var(--cf-ink-3)" />
@@ -167,9 +163,6 @@
           <view v-else-if="!notifications.length" class="ce-card msg-state">
             <text class="msg-state__title">
               {{ activeTab === 'interactions' ? '暂时没有互动提醒' : '还没有站内通知' }}
-            </text>
-            <text class="msg-state__desc">
-              评论、点赞、回复、关注、商家认领审核结果与社区公告都会出现在这里。
             </text>
           </view>
 

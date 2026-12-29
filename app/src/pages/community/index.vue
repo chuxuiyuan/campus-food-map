@@ -5,11 +5,7 @@
     <view class="ce-container community-head">
       <view class="community-head__masthead">
         <view class="community-head__title-block">
-          <text class="cf-eyebrow">CAMPUS EATS · COMMUNITY</text>
-          <text class="community-head__title">同学们的味道笔记</text>
-          <text class="community-head__desc">
-            把食堂窗口、街角小馆和深夜加餐写下来，让每一口真实体验都有迹可循。
-          </text>
+          <text class="community-head__title">社区</text>
         </view>
         <view class="community-head__links">
           <view class="ce-pill-link" @click="goMyPosts">
@@ -786,9 +782,8 @@ onUnmounted(() => {
 
   &__title {
     display: block;
-    margin-top: 12px;
     @include cf-serif;
-    font-size: 34px;
+    font-size: 24px;
     line-height: 1.2;
     letter-spacing: -0.01em;
     color: $cf-ink;

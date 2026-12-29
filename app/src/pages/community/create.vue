@@ -3,11 +3,7 @@
     <cf-nav :back="true" active="community" />
 
     <view class="ce-container edit-head">
-      <text class="cf-eyebrow">{{ postId ? 'EDIT NOTE' : 'WRITE A NOTE' }}</text>
       <text class="edit-head__title">{{ postId ? '编辑帖子' : '发布帖子' }}</text>
-      <text class="edit-head__desc">
-        {{ postId ? '修改标题、正文、分类或关联店铺' : '分享校园美食体验，与同学一起交流' }}
-      </text>
     </view>
 
     <view class="ce-container edit-body">
@@ -459,16 +455,11 @@ function goBack() {
 
   &__title {
     display: block;
-    margin-top: 12px;
     @include cf-serif;
-    font-size: 34px;
+    font-size: 24px;
     line-height: 1.22;
     letter-spacing: -0.01em;
     color: $cf-ink;
-
-    @media (min-width: 768px) {
-      font-size: 44px;
-    }
   }
 
   &__desc {

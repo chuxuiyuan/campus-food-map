@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { getApiBase } from '../api/request.js'
 import { fetchNotificationUnreadCount } from '../api/social.js'
 import { getAccessToken, hasSession } from './session.js'
+import { isMessageReminderEnabled } from './user-preferences.js'
 
 /**
  * 实时提醒与未读状态中心（单例）：
@@ -125,6 +126,7 @@ function handleNotificationEvent(data) {
 function handleMessageEvent(data) {
   refreshUnread()
   dispatch('message', data)
+  if (!isMessageReminderEnabled()) return
   const nickname = (data && data.senderNickname) || '同学'
   const content = (data && data.content) || '发来一条新私信'
   showLightHint('收到新的私信', `${nickname}：${content}`)

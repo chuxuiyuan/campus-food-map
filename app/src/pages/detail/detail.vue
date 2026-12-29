@@ -19,8 +19,7 @@
       <!-- ── 标题区：非对称（左大字 + 右数据栏）── -->
       <view class="cf-container detail-head">
         <view class="detail-head__main">
-          <text class="cf-eyebrow">SHOP · {{ shop.category }}</text>
-          <text class="cf-display detail-head__name">{{ shop.name }}</text>
+          <text class="detail-head__name">{{ shop.name }}</text>
           <view v-if="shop.isVerifiedMerchant" class="detail-verified">
             <cf-icon name="shield" :size="14" color="#2563EB" />
             <text>已认证商家</text>
@@ -218,11 +217,10 @@
                   <view class="rating-card__inner">
                     <view class="rating-card__head">
                       <view class="rating-card__head-copy">
-                        <text class="cf-eyebrow rating-card__eyebrow">YOUR RATING</text>
                         <text class="rating-card__title">
                           {{ currentUserRating ? '修改我的评分与评价' : '写评分与评价' }}
                         </text>
-                        <text class="rating-card__hint">点击第 1–5 颗星，立即提交对应整数评分</text>
+                        <text class="rating-card__hint">点击星星评分</text>
                       </view>
                       <view class="rating-card__aside">
                         <view
@@ -279,7 +277,7 @@
                       v-model="form.review"
                       class="cf-textarea rating-card__textarea"
                       maxlength="1000"
-                      placeholder="可以填写文字评价：菜品、分量、出餐速度…（选填，最多 1000 字）"
+                      placeholder="填写文字评价（选填）"
                       :disabled="submittingReview"
                     />
 
@@ -306,9 +304,7 @@
                       </view>
                     </view>
 
-                    <text v-if="!loggedIn" class="rating-card__login-tip">
-                      游客可浏览评分与评价；登录后点击星星即可提交 1–5 整数评分
-                    </text>
+                    <text v-if="!loggedIn" class="rating-card__login-tip">登录后可提交评分</text>
                   </view>
                 </view>
               </view>
@@ -1062,7 +1058,10 @@ function goShopClaim() {
 
   &__name {
     display: block;
-    margin-top: 16px;
+    @include cf-serif;
+    font-size: 28px;
+    line-height: 1.25;
+    color: var(--cf-ink);
     max-width: 14em;
   }
 

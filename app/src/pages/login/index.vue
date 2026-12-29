@@ -3,11 +3,7 @@
     <cf-nav :back="canBack" />
 
     <view class="cf-container login-hero">
-      <text class="cf-eyebrow">SIGN IN · 登录</text>
-      <text class="cf-display login-hero__title">回到你的校园食集</text>
-      <text class="cf-lead login-hero__desc">
-        登录后可以发帖、评论、点赞、投票、收藏和上传店铺；游客也可以直接浏览公开店铺、榜单、社区帖子与评论。
-      </text>
+      <text class="login-hero__title">登录</text>
     </view>
 
     <view class="cf-container login-body">
@@ -186,7 +182,9 @@ function goGuest() {
 
   &__title {
     display: block;
-    margin: 12px 0;
+    @include cf-serif;
+    font-size: 24px;
+    color: var(--cf-ink);
   }
 
   &__desc {

@@ -4,7 +4,6 @@
 
     <view class="ce-container manage-head">
       <text class="manage-head__title">维护店铺信息</text>
-      <text class="manage-head__desc">仅已通过认领的商家可维护基础信息；分类与公开状态仍由管理员控制</text>
     </view>
 
     <view class="ce-container manage-body">
