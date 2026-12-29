@@ -353,3 +353,14 @@
 - **迁移幂等**：本地库连续执行两次 `20261230_v0_9_2_messages_test_accounts.sql` 通过，原有 `notifications / messages` 数据保留；生产迁移前备份保存至本地 `server/backups/prod-supabase-before-v0_9_2-*.json`（不提交），迁移后 `messages = 6 / shops = 15 / profiles = 12` 与备份一致。
 - **构建与红线**：`server npm run build`、`admin npm run build`、`app npm run build:h5` 通过；源码无 `<web-view>`，无本地地址作为正式接口；管理后台构建产物中 `localhost` 仅来自第三方依赖字符串。
 - **交付截图**：`/workspace/campus-food-map-screenshots/v2/{messages,sms-detail,unread,deletion-confirm}.png`。
+
+## 七、v0.9.3 社区投票举报验证（2026-12-29）
+
+- **权限与校验**：游客创建投票 / 投票 / 提交举报均返回 `401`；普通用户访问 `/api/admin/poll-reports`、删除 / 隐藏接口返回 `403`；未登录访问管理接口返回 `401`；提交举报附带 `status / handleNote / handledBy` 等字段返回 `400`；`reasonType = other` 未填说明返回 `400`；同一用户对同一对象重复有效举报返回 `409`。
+- **举报对象**：验证整个投票、投票选项、所属帖子、投票评论（关联帖子评论）四类对象均可举报；`GET /api/votes/reports/mine` 仅返回当前用户自己的举报。
+- **后台处理**：验证受理（可选说明）、驳回（必填原因，空原因 `400`）、隐藏投票（必填原因，公开详情 `404`）、恢复投票（公开详情恢复 `200`）、删除投票（缺 `confirm` 返回 `400`）、删除单个选项、删除所属帖子（软下架）与影响范围接口。
+- **事务与数据**：删除选项同步删除该选项投票记录；删除投票同步删除选项与投票记录，不删除所属帖子（帖子保持 `published`）；删除所属帖子仅将帖子与关联投票置为 `hidden`，不物理删除帖子、评论与历史投票；删除后 `poll_reports` 保留并标记 `resolved`，`poll_id / option_id` 置空；本地库与生产迁移前的 `posts / post_comments / shops / shop_ratings / messages` 计数一致。
+- **站内短信与日志**：受理、驳回、隐藏 / 删除投票、删除选项、删除所属帖子均在事务内写入 `poll_report_result` 站内短信（含举报对象、处理结果、原因、处理时间、详情入口），进入「消息 → 站内短信」；相同动作不重复发送；`admin_operation_logs` 记录 `poll_report_accept / poll_report_reject / poll_hide / poll_restore / poll_delete / poll_option_delete / poll_post_delete`。
+- **生产迁移**：迁移前备份至本地 `server/backups/prod-supabase-before-v0_9_3-20261229-195703.json`（未提交）；迁移后 `polls = 1 / poll_options = 2 / poll_votes = 2` 与旧 `votes / vote_options / vote_records` 一致；四张新表 RLS 与策略、授权均已验证（`poll_reports` 仅本人可读 / 可插入 `pending` 工单，管理员可查看更新，`anon` 无权限）。
+- **构建与部署**：`server npm run build`、`admin npm run build`、`app npm run build:h5` 通过；三端已部署；源码无 `<web-view>`，无本地地址作为生产接口。
+- **交付截图**：`/workspace/campus-food-map-screenshots/v3/poll-report-entry.png`、`poll-report-modal.png`、`admin-poll-reports.png`、`poll-delete-confirm.png`、`poll-report-sms.png`。

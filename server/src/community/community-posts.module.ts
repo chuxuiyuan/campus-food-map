@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminModerationController } from './admin-moderation.controller';
+import { AdminPollsController } from './admin-polls.controller';
 import { CommentsController } from './comments.controller';
 import { Poll } from './entities/poll.entity';
+import { PollReport } from './entities/poll-report.entity';
 import { PostComment } from './entities/post-comment.entity';
 import { PostLike } from './entities/post-like.entity';
 import { Post } from './entities/post.entity';
@@ -26,6 +28,7 @@ import { NotificationsModule } from '../social/notifications.module';
       PostComment,
       PostLike,
       Poll,
+      PollReport,
       VoteOption,
       VoteRecord,
       Report,
@@ -37,6 +40,7 @@ import { NotificationsModule } from '../social/notifications.module';
     PollsController,
     ReportsController,
     AdminModerationController,
+    AdminPollsController,
   ],
   providers: [PostsService, PollsService],
   exports: [PostsService, PollsService],

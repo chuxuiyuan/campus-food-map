@@ -6,14 +6,14 @@ import {
   Unique,
 } from 'typeorm';
 
-@Entity('vote_records')
-@Unique('uq_vote_record_user_vote', ['userId', 'voteId'])
+@Entity('poll_votes')
+@Unique('uq_poll_vote_user_poll', ['userId', 'pollId'])
 export class VoteRecord {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ name: 'vote_id', type: 'int' })
-  voteId: number;
+  @Column({ name: 'poll_id', type: 'int' })
+  pollId: number;
 
   @Column({ name: 'option_id', type: 'int' })
   optionId: number;

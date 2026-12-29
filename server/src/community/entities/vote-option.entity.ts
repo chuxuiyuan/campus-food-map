@@ -5,13 +5,13 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 
-@Entity('vote_options')
+@Entity('poll_options')
 export class VoteOption {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ name: 'vote_id', type: 'int' })
-  voteId: number;
+  @Column({ name: 'poll_id', type: 'int' })
+  pollId: number;
 
   @Column({ type: 'varchar', length: 200 })
   text: string;

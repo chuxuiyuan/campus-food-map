@@ -945,3 +945,30 @@ RLS 本地验证脚本：`server/scripts/rls-v0_9_0-messages-test.py`（23 项�
 - 互动：`comment / like / reply / follow / follow_post`；
 - 站内短信：`shop_review / merchant_claim / shop_claim / report_result / rating_review / rating_moderation / rating_appeal / account_penalty / announcement`；
 - 结构化字段保存在 `extra`：`itemType / itemTypeLabel / status / result / reason / relatedLabel / detailPath / detailLabel`；事件去重沿用 `uq_notifications_event`。
+
+## v0.9.3 增量 · 社区投票举报
+
+迁移文件：`server/sql/migrations/20261230_v0_9_3_poll_reports.sql`（执行前备份；单事务、可重复执行；不删除旧的 `votes / vote_options / vote_records` 与现有帖子、评论、店铺、评价数据）。
+
+### 1. 新增表
+
+- **`polls`**：`id / post_id / user_id / title / status (published|hidden) / created_at / updated_at`；索引 `post_id`、`(status, created_at DESC)`、`user_id`。
+- **`poll_options`**：`id / poll_id (FK polls ON DELETE CASCADE) / text / sort / created_at`；索引 `(poll_id, sort, id)`。
+- **`poll_votes`**：`id / poll_id / option_id / user_id / created_at`；唯一约束 `(user_id, poll_id)`；索引 `poll_id`、`option_id`。
+- **`poll_reports`**：`id / poll_id (FK polls ON DELETE SET NULL) / option_id (FK poll_options ON DELETE SET NULL) / target_type (poll|option|post|comment) / target_id / reporter_id / reason_type / reason / status (pending|accepted|resolved|rejected) / handle_note / handled_by / handled_at / target_snapshot JSONB / created_at / updated_at`。
+  - 部分唯一索引 `uq_poll_reports_active_user_target (reporter_id, target_type, target_id) WHERE status IN ('pending','accepted')`：同一用户对同一对象仅一条有效举报。
+  - 约束 `chk_poll_reports_reason`：`reason_type = 'other'` 时必须填写说明。
+  - 索引 `(status, created_at DESC, id DESC)`、`poll_id`、`(reporter_id, created_at DESC)`、`(target_type, target_id)`。
+  - `target_snapshot` 保存举报时的投票标题、选项内容、帖子 / 评论快照；删除投票或选项后仍保留历史工单展示。
+  - 举报工单、管理员操作日志（`admin_operation_logs`）与站内短信（`notifications`）分别保存。
+
+### 2. 旧数据兼容
+
+已有 `votes / vote_options / vote_records` 表与数据不删除、不改写；迁移事务内将旧投票数据按原 ID 幂等复制到 `polls / poll_options / poll_votes`（`ON CONFLICT DO NOTHING`），并重置序列。
+
+### 3. RLS 配置（Supabase `anon / authenticated`）
+
+- `polls`：游客仅可读 `published`；登录用户可读 `published` 与自己的投票；仅本人可写自己的投票；管理员全部。
+- `poll_options`：游客仅可读公开投票的选项；本人 / 管理员可写。
+- `poll_votes`：`anon` 无写权限；登录用户仅可读自己的投票记录、仅可为公开投票插入自己的投票；管理员全部。
+- `poll_reports`：`anon` 无权限；`authenticated` 仅可 `SELECT` 自己的举报（`reporter_id = auth.uid()`），`INSERT` 必须满足 `reporter_id = auth.uid() AND status = 'pending' AND handle_note = '' AND handled_by IS NULL AND handled_at IS NULL`（不能伪造状态、处理结果或管理员字段）；管理员通过 `public.is_admin()` 可查看与更新全部。

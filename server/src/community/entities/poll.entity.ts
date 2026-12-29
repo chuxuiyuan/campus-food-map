@@ -8,8 +8,8 @@ import {
 
 export type PollStatus = 'published' | 'hidden';
 
-/** 帖子投票（数据库表名 votes；旧店铺人气投票已迁至 shop_votes） */
-@Entity('votes')
+/** 社区投票（v0.9.3 起使用 polls；旧 votes 表保留历史数据） */
+@Entity('polls')
 export class Poll {
   @PrimaryGeneratedColumn()
   id: number;

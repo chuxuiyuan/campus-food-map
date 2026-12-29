@@ -534,7 +534,7 @@ export class PostsService {
         isPinned: false,
         pinExpiresAt: null as any,
       });
-      await manager.query(`UPDATE votes SET status = 'hidden' WHERE post_id = $1`, [id]);
+      await manager.query(`UPDATE polls SET status = 'hidden', updated_at = NOW() WHERE post_id = $1`, [id]);
       await this.notifyPendingReportersForTarget(
         manager,
         'post',
@@ -571,7 +571,10 @@ export class PostsService {
     post.isPinned = false;
     post.pinExpiresAt = null as any;
     await this.postRepository.save(post);
-    await this.dataSource.query(`UPDATE votes SET status = 'published' WHERE post_id = $1 AND status = 'hidden'`, [id]);
+    await this.dataSource.query(
+      `UPDATE polls SET status = 'published', updated_at = NOW() WHERE post_id = $1 AND status = 'hidden'`,
+      [id],
+    );
     await this.auditService.logOperation({
       operatorId: operator?.id || null,
       operatorRole: operator?.role || 'admin',
@@ -984,7 +987,7 @@ export class PostsService {
              ) END AS "likedByMe",
              (SELECT s.name FROM shops s JOIN categories c ON c.id = s.category_id
                WHERE s.id = p.shop_id AND s.status = 'published' AND c.status = 'active') AS "shopName",
-             EXISTS (SELECT 1 FROM votes v WHERE v.post_id = p.id AND v.status = 'published') AS "hasVote"
+             EXISTS (SELECT 1 FROM polls v WHERE v.post_id = p.id AND v.status = 'published') AS "hasVote"
              ${adminExtra}
       FROM posts p
       LEFT JOIN profiles pr ON pr.id = p.user_id

@@ -80,6 +80,16 @@ export function createReport(data) {
   return request('/reports', { method: 'POST', data })
 }
 
+/** 举报投票 / 投票选项 / 所属帖子 / 投票评论（需登录，不提交状态或管理员字段） */
+export function createPollReport(data) {
+  return request('/votes/reports', { method: 'POST', data })
+}
+
+/** 我的投票举报记录（仅返回当前登录用户自己的举报） */
+export function fetchMyPollReports(params) {
+  return request('/votes/reports/mine', { method: 'GET', data: params || {} })
+}
+
 /** 管理员下架违规帖子（需管理员角色，沿用现有管理接口） */
 export function adminRemovePost(id) {
   return request(`/admin/posts/${id}`, { method: 'DELETE' })

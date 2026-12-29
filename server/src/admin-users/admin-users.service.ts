@@ -719,7 +719,7 @@ export class AdminUsersService {
          (SELECT COUNT(*)::int FROM user_follows WHERE follower_id = $1 OR following_id = $1) AS follows,
          (SELECT COUNT(*)::int FROM shop_claims WHERE applicant_id = $1) AS claims,
          (SELECT COUNT(*)::int FROM shops WHERE submitted_by = $1) AS "submittedShops",
-         (SELECT COUNT(*)::int FROM votes WHERE user_id = $1) AS polls,
+         (SELECT COUNT(*)::int FROM polls WHERE user_id = $1) AS polls,
          (SELECT COUNT(*)::int FROM rating_appeals WHERE user_id = $1) AS "ratingAppeals"`,
       [id],
     );
@@ -967,6 +967,9 @@ export class AdminUsersService {
       [id],
     );
     await manager.query(`DELETE FROM shop_claims WHERE applicant_id = $1`, [id]);
+    await manager.query(`DELETE FROM poll_reports WHERE reporter_id = $1`, [id]);
+    await manager.query(`DELETE FROM poll_votes WHERE user_id = $1`, [id]);
+    await manager.query(`DELETE FROM polls WHERE user_id = $1`, [id]);
     await manager.query(`DELETE FROM vote_records WHERE user_id = $1`, [id]);
     await manager.query(`DELETE FROM votes WHERE user_id = $1`, [id]);
     await manager.query(`DELETE FROM user_admin_status WHERE user_id = $1`, [id]);
@@ -1053,6 +1056,9 @@ export class AdminUsersService {
       shopClaims: await q(`SELECT * FROM shop_claims WHERE applicant_id = $1`),
       votes: await q(`SELECT * FROM votes WHERE user_id = $1`),
       voteRecords: await q(`SELECT * FROM vote_records WHERE user_id = $1`),
+      polls: await q(`SELECT * FROM polls WHERE user_id = $1`),
+      pollVotes: await q(`SELECT * FROM poll_votes WHERE user_id = $1`),
+      pollReports: await q(`SELECT * FROM poll_reports WHERE reporter_id = $1`),
     };
   }
 

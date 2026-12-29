@@ -19,6 +19,7 @@ import { Poll } from '../community/entities/poll.entity';
 import { VoteOption } from '../community/entities/vote-option.entity';
 import { VoteRecord } from '../community/entities/vote-record.entity';
 import { Report } from '../community/entities/report.entity';
+import { PollReport } from '../community/entities/poll-report.entity';
 
 // 本地开发读取 server/.env；Render 等平台通过环境变量注入，不会覆盖已有变量
 dotenv.config({ path: join(__dirname, '..', '..', '.env') });
@@ -38,6 +39,7 @@ export const entities = [
   PostComment,
   PostLike,
   Poll,
+  PollReport,
   VoteOption,
   VoteRecord,
   Report,

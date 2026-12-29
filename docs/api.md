@@ -1315,3 +1315,44 @@
 
 - 正式内容判定：`publishedPosts / publishedComments / activeRatings / submittedShops > 0` 时禁止物理删除，提示使用停用或注销；正式用户（`is_test_account = false`）与管理员账号禁止物理删除。
 - 现有停用（封禁 / 禁言）、评分权限限制、注销（退出登录）功能保留；现有接口字段不变（仅新增字段与接口）。
+
+---
+
+## v0.9.3 增量 · 社区投票举报与后台处理（2026-12-29）
+
+### 1. 用户端投票与举报（`/api/votes`）
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/votes` | 公开 | 投票列表（游客可浏览；返回投票、选项、票数、百分比、是否已投） |
+| GET | `/api/votes/:id` | 公开 | 投票详情与结果（新增 `post: { id, title, status }` 字段，原字段保持不变） |
+| POST | `/api/votes` | 登录 | 创建投票（可关联自己的帖子；至少 2 个、最多 10 个选项） |
+| POST | `/api/votes/:id/options/:optionId` | 登录 | 投票（同一用户同一投票只能投一次；游客 `401`） |
+| POST | `/api/votes/reports` | 登录 | 举报投票 / 投票选项 / 所属帖子 / 投票评论；`body: { targetType: poll \| option \| post \| comment, targetId, pollId?, reasonType, reason? }` |
+| GET | `/api/votes/reports/mine?pollId=` | 登录 | 仅返回当前登录用户自己的举报记录与状态（不返回他人举报） |
+
+举报规则：
+- 举报原因 `reasonType`：`spam` 垃圾广告 / `false_info` 虚假信息 / `violation` 违规内容 / `malicious_inducement` 恶意诱导 / `personal_attack` 人身攻击 / `other` 其他；选择 `other` 时必须填写 `reason`（≤500 字）。
+- 同一用户对同一举报对象（`reporter_id + target_type + target_id`）仅允许一条 `pending / accepted` 有效举报，重复提交返回 `409`；已驳回 / 已处理后允许重新提交。
+- 举报对象校验：`option` 必须属于所属投票；`post` / `comment` 必须属于该投票关联帖子且处于公开状态。
+- 前端请求仅接受上述字段（全局白名单校验），传入 `status / handleNote / handledBy` 等管理员字段返回 `400`。
+- 游客仅可浏览：创建投票、投票、提交举报均返回 `401`。
+
+### 2. 管理后台投票举报（仅 `admin / super_admin`）
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/admin/poll-reports?status=&targetType=&pollId=&keyword=&page=&pageSize=` | 管理员 | 举报工单列表与分页；返回投票、选项（含票数）、所属帖子、举报人、举报状态、举报原因、处理说明、处理人与时间 |
+| PATCH | `/api/admin/poll-reports/:id` | 管理员 | `{ status: 'accepted' \| 'rejected', reason? }`；受理可填可选说明，驳回必须填写原因；同一事务更新举报工单并发送 `poll_report_result` 站内短信 |
+| POST | `/api/admin/polls/:id/hide` | 管理员 | `{ reason }`（必填）；隐藏投票，关联待处理举报统一标记为 `resolved` 并发送站内短信 |
+| POST | `/api/admin/polls/:id/restore` | 管理员 | `{ reason? }`；恢复投票展示并写入操作日志 |
+| DELETE | `/api/admin/polls/:id` | 管理员 | `{ reason (必填), confirm: true }`；事务内同步删除投票选项、投票记录并处理举报记录，不删除所属帖子 |
+| DELETE | `/api/admin/polls/:pollId/options/:optionId` | 管理员 | `{ reason (必填), confirm: true }`；同步删除该选项对应的投票记录并处理针对该选项的举报，不删除投票本身 |
+| DELETE | `/api/admin/polls/:pollId/post` | 管理员 | `{ reason (必填), confirm: true }`；下架所属帖子并隐藏关联投票，不物理删除帖子、评论与投票历史数据 |
+| GET | `/api/admin/polls/delete-impact?targetType=poll\|option\|post&pollId=&optionId=&postId=` | 管理员 | 删除前影响范围：投票选项、投票记录、待处理举报、关联举报、关联帖子、帖子评论与清理说明 |
+
+- 权限：未登录返回 `401`，普通用户返回 `403`。
+- 管理员不能修改票数，也不能替用户投票（无相关接口）。
+- 删除操作必须传 `confirm: true` 与原因，否则返回 `400`；管理员仅可处理举报、隐藏 / 恢复 / 删除投票等管理动作。
+- 事务与通知：处理举报、隐藏投票、删除投票 / 选项 / 所属帖子均在事务内更新 `poll_reports` 并写入 `notifications (type = 'poll_report_result')`；短信包含举报对象、处理结果、原因、时间与详情入口，进入「消息 → 站内短信」，并沿用 `event_key` 防重复。
+- 所有处理动作写入 `admin_operation_logs`：`poll_report_accept / poll_report_reject / poll_hide / poll_restore / poll_delete / poll_option_delete / poll_post_delete`。

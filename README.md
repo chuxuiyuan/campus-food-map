@@ -31,6 +31,13 @@
 - **接口与迁移**：新增/增强 `/api/notifications`、`/api/notifications/unread-count`、`/api/notifications/stream`、`/api/notification-settings`、`/api/conversations` 系列、`/api/ratings/mine`、`/api/admin/notifications`、`/api/admin/notifications/announcements`；迁移 `server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`（执行前备份、可重复执行，不覆盖现有数据）
 - **测试**：`server/scripts/acceptance-v0_9_0-messages.py` 37 项全部通过；`server/scripts/rls-v0_9_0-messages-test.py` 23 项全部通过；三端构建、红线扫描与 `/health` 检查通过
 
+**v0.9.3 社区投票举报与后台处理（2026-12-29）**：
+
+- 新增投票 / 投票选项 / 所属帖子 / 投票评论举报入口与「我的举报」；游客仅可浏览（投票、举报返回 `401`）；同一用户对同一对象仅一条有效举报（`409`）；举报原因包含垃圾广告 / 虚假信息 / 违规内容 / 恶意诱导 / 人身攻击 / 其他
+- 管理后台新增「投票举报」：查看投票、选项、所属帖子、举报人与状态；支持受理、驳回（必填原因）、隐藏 / 恢复投票、删除投票、删除单个选项、删除所属帖子；删除前展示影响范围、必填原因并二次确认；不修改票数、不替用户投票；所有动作写入管理员操作日志
+- 删除投票在事务内同步处理选项、投票记录与举报工单，不删除所属帖子；删除单个选项同步清理对应投票记录；处理完成后同一事务更新工单并发送 `poll_report_result` 站内短信（举报对象、处理结果、原因、时间、详情入口），进入「消息 → 站内短信」
+- 新增迁移 `server/sql/migrations/20261230_v0_9_3_poll_reports.sql`（`polls / poll_options / poll_votes / poll_reports` + RLS，执行前备份，不删除现有帖子、评论、店铺、评价与旧投票数据），接口与表结构见 [`docs/api.md`](docs/api.md)、[`docs/database.md`](docs/database.md)
+
 **v0.9.2 站内短信与测试账号删除（2026-12-29）**：
 
 - **站内短信**：管理员完成店铺审核、商家认领、举报处理、评价隐藏 / 删除 / 恢复、评价申诉、账号处罚后由后端自动生成站内短信；消息页分为「全部 / 互动 / 站内短信 / 私信」四 Tab；短信包含事项类型、状态、关联对象、处理结果、原因、时间与详情入口；驳回必填原因，通过可填可选说明；新增 `GET /api/notifications/:id` 与未读分组统计；底部未读角标 >99 显示 `99+`；站内短信与账号处罚等必要消息不可关闭，互动消息可在设置中开关

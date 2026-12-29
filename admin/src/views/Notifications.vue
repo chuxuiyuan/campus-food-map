@@ -184,6 +184,7 @@ const typeOptions = [
   { value: 'report_result', label: '举报处理' },
   { value: 'rating_review', label: '评价处理' },
   { value: 'rating_appeal', label: '评价申诉' },
+  { value: 'poll_report_result', label: '投票举报' },
   { value: 'account_penalty', label: '账号处罚' },
   { value: 'announcement', label: '社区公告' }
 ]

@@ -57,6 +57,12 @@ const routes = [
         meta: { title: '社区管理', requiresAuth: true }
       },
       {
+        path: 'poll-reports',
+        name: 'pollReports',
+        component: () => import('../views/PollReports.vue'),
+        meta: { title: '投票举报管理', requiresAuth: true }
+      },
+      {
         path: 'message-reports',
         name: 'messageReports',
         component: () => import('../views/MessageReports.vue'),
