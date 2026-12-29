@@ -20,6 +20,7 @@ import { VoteOption } from '../community/entities/vote-option.entity';
 import { VoteRecord } from '../community/entities/vote-record.entity';
 import { Report } from '../community/entities/report.entity';
 import { PollReport } from '../community/entities/poll-report.entity';
+import { SlowQueryLogger } from '../common/metrics/slow-query.logger';
 
 // 本地开发读取 server/.env；Render 等平台通过环境变量注入，不会覆盖已有变量
 dotenv.config({ path: join(__dirname, '..', '..', '.env') });
@@ -95,7 +96,9 @@ function normalizeDatabaseUrl(url: string, useSsl: boolean): string {
 function buildDataSourceOptions(): DataSourceOptions {
   const databaseUrl = (process.env.DATABASE_URL || '').trim();
   const sslFlag = parseBoolean(process.env.DB_SSL);
-  const poolMax = Number(process.env.DB_POOL_MAX) || 5;
+  const poolMax = Number(process.env.DB_POOL_MAX) || 10;
+  const idleTimeout = Number(process.env.DB_POOL_IDLE_MS) || 30000;
+  const slowQueryMs = Number(process.env.DB_SLOW_MS) || 200;
 
   const shared = {
     type: 'postgres' as const,
@@ -103,9 +106,16 @@ function buildDataSourceOptions(): DataSourceOptions {
     migrations: [join(__dirname, 'migrations', '*{.ts,.js}')],
     synchronize: false,
     logging: false,
+    // 只记录超过阈值的 SQL（不记录全部查询与参数），供性能诊断读取
+    maxQueryExecutionTime: slowQueryMs,
+    logger: new SlowQueryLogger(),
     extra: {
       max: poolMax,
+      min: Math.min(2, poolMax),
+      idleTimeoutMillis: idleTimeout,
       connectionTimeoutMillis: 10000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 5000,
     },
   };
 

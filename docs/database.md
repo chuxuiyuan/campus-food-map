@@ -972,3 +972,35 @@ RLS 本地验证脚本：`server/scripts/rls-v0_9_0-messages-test.py`（23 项�
 - `poll_options`：游客仅可读公开投票的选项；本人 / 管理员可写。
 - `poll_votes`：`anon` 无写权限；登录用户仅可读自己的投票记录、仅可为公开投票插入自己的投票；管理员全部。
 - `poll_reports`：`anon` 无权限；`authenticated` 仅可 `SELECT` 自己的举报（`reporter_id = auth.uid()`），`INSERT` 必须满足 `reporter_id = auth.uid() AND status = 'pending' AND handle_note = '' AND handled_by IS NULL AND handled_at IS NULL`（不能伪造状态、处理结果或管理员字段）；管理员通过 `public.is_admin()` 可查看与更新全部。
+
+## v0.9.4 增量 · 评分汇总预计算与索引（性能）
+
+迁移文件：`server/sql/migrations/20261230_v0_9_4_perf_rating_stats_indexes.sql`（执行前备份；可重复执行；不删除或改写业务数据）。
+
+### 1. `shop_rating_stats`（评分汇总预计算）
+
+`shop_id`（主键，FK `shops` ON DELETE CASCADE）/ `rating_count` / `average_score NUMERIC(4,2)` / `distribution JSONB`（1–5 星桶计数）/ `updated_at`。
+
+- 由 `trg_shop_ratings_stats`（`shop_ratings` 的 AFTER INSERT / UPDATE / DELETE）调用 `refresh_shop_rating_stats(shop_id)` 增量维护；
+- 迁移内对全部店铺执行一次回填，保证历史数据一致；
+- 店铺列表、店铺详情、评分汇总接口改为读取该表，避免每次请求对 `shop_ratings` 做 `COUNT + AVG + GROUP BY`。
+
+### 2. 新增索引
+
+| 索引 | 表 | 用途 |
+|---|---|---|
+| `idx_notifications_user_read_type` | `notifications (user_id, is_read, type) WHERE is_read = FALSE` | 未读分组统计 |
+| `idx_notifications_user_type_created_at` | `notifications (user_id, type, created_at DESC)` | 按类型分页 |
+| `idx_messages_unread_sender` | `messages (conversation_id, sender_id, is_read) WHERE is_read = FALSE` | 私信未读数 |
+| `idx_shop_votes_shop_date` | `shop_votes (shop_id, vote_date)` | 今日人气票统计 |
+| `idx_reviews_shop_status` | `reviews (shop_id, status)` | 店铺评价聚合 |
+| `idx_poll_reports_status_poll` | `poll_reports (status, poll_id) WHERE status IN ('pending','accepted')` | 待处理投票举报 |
+| `idx_rating_appeals_status_created` | `rating_appeals (status, created_at DESC)` | 待处理评价申诉 |
+| `idx_post_likes_post` | `post_likes (post_id)` | 帖子点赞数 |
+| `idx_post_comments_post_created_pub` | `post_comments (post_id, created_at ASC) WHERE status = 'published'` | 帖子评论列表 |
+
+### 3. 说明
+
+- 线上诊断显示单次 SQL 执行多在 0.1ms 内、仅 13 个共享块命中，说明「慢」主要来自**远程数据库往返（约 180ms/次）**与**每请求多次串行查询**，而非缺索引或全表扫描；
+- 业务表数据量很小（店铺 17 行、帖子 2 行），PostgreSQL 选择顺序扫描是正确决策；本次索引主要覆盖数据量增长后的高频过滤条件；
+- RLS 对后端连接不生效（后端使用表 owner 角色，绕过 RLS），逐行校验不是本次慢的原因；RLS 仍只作用于 Supabase `anon / authenticated` 客户端直连场景。

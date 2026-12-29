@@ -81,6 +81,11 @@
         </view>
       </view>
 
+      <view v-else-if="syncing && !shops.length" class="catalog__loading">
+        <view class="catalog__loading-dot" />
+        <text>正在加载店铺…</text>
+      </view>
+
       <empty-state
         v-else
         :icon="shops.length === 0 ? 'bowl' : 'search'"
@@ -816,6 +821,25 @@ onPullDownRefresh(async () => {
     min-width: 0;
   }
 
+  &__loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 28px;
+    padding: 48px 0;
+    font-size: 13px;
+    color: var(--cf-ink-3);
+  }
+
+  &__loading-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--cf-clay);
+    animation: cf-loading-pulse 1.1s ease-in-out infinite;
+  }
+
   @media (min-width: 768px) {
     &__grid {
       grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -947,6 +971,18 @@ onPullDownRefresh(async () => {
     justify-content: flex-end;
     gap: 10px;
     margin-top: 24px;
+  }
+}
+
+@keyframes cf-loading-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
   }
 }
 

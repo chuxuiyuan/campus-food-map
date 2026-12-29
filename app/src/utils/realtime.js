@@ -240,11 +240,13 @@ function connect() {
 function startPolling() {
   if (pollTimer) return
   realtimeConnected.value = true
+  // 降级轮询：SSE 不可用时才按 60 秒校准一次未读数，避免高频轮询放大后端压力
   pollTimer = setInterval(() => {
     if (!hasSession()) return
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
     refreshUnread()
     dispatch('poll', null)
-  }, 15000)
+  }, 60000)
 }
 
 export function startRealtime() {
@@ -271,10 +273,12 @@ export function startRealtime() {
     })
   }
   if (!heartbeatTimer) {
-    // 定期校准未读数，避免长时间断线后显示过期角标
+    // 兜底校准未读数：SSE 正常时无需高频轮询，3 分钟一次即可
     heartbeatTimer = setInterval(() => {
-      if (hasSession()) refreshUnread()
-    }, 60000)
+      if (!hasSession()) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      refreshUnread()
+    }, 180000)
   }
 }
 

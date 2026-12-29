@@ -615,28 +615,24 @@ export class RatingsService {
   }
 
   private async computeSummary(shopId: number, viewerId?: string) {
-    const rows = await this.dataSource.query(
-      `SELECT score, COUNT(*)::int AS count
-       FROM shop_ratings
-       WHERE shop_id = $1 AND status = 'active'
-       GROUP BY score`,
+    // 读取 shop_rating_stats 预计算汇总（触发器在评分增删改时维护），避免每次请求聚合 shop_ratings
+    const statsRows = await this.dataSource.query(
+      `SELECT rating_count, average_score, distribution
+       FROM shop_rating_stats WHERE shop_id = $1 LIMIT 1`,
       [shopId],
     );
+    const stats = statsRows[0] || { rating_count: 0, average_score: null, distribution: {} };
+    const rawDistribution: Record<string, any> =
+      stats.distribution && typeof stats.distribution === 'object' ? stats.distribution : {};
     const distribution: Record<string, number> = {};
     for (const level of RATING_LEVELS) {
-      distribution[String(level)] = 0;
+      distribution[String(level)] = Number(rawDistribution[String(level)] || 0);
     }
-    let ratingCount = 0;
-    let totalScore = 0;
-    for (const row of rows) {
-      const score = Number(row.score);
-      const count = Number(row.count || 0);
-      ratingCount += count;
-      totalScore += score * count;
-      const bucket = Math.min(5, Math.max(1, Math.round(score)));
-      distribution[String(bucket)] = (distribution[String(bucket)] || 0) + count;
-    }
-    const averageScore = ratingCount ? Math.round((totalScore / ratingCount) * 100) / 100 : null;
+    const ratingCount = Number(stats.rating_count || 0);
+    const averageScore =
+      ratingCount && stats.average_score !== null && stats.average_score !== undefined
+        ? Number(stats.average_score)
+        : null;
     let currentUserRating: any = null;
     if (viewerId) {
       const ownRows = await this.dataSource.query(

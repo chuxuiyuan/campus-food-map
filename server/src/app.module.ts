@@ -25,6 +25,9 @@ import { dataSourceOptions } from './database/data-source';
 import { ShopsModule } from './shops/shops.module';
 import { SocialModule } from './social/social.module';
 import { UploadModule } from './upload/upload.module';
+import { DiagnosticsModule } from './diagnostics/diagnostics.module';
+import { MetricsInterceptor } from './common/metrics/metrics.interceptor';
+import { PublicCacheInterceptor } from './common/cache/public-cache.interceptor';
 
 @Module({
   imports: [
@@ -49,12 +52,16 @@ import { UploadModule } from './upload/upload.module';
     CommunityModule,
     CommunityPostsModule,
     SocialModule,
+    DiagnosticsModule,
   ],
   controllers: [AppController],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    // 顺序：耗时采集（最外层）→ 公开接口短缓存 → 统一响应包装
+    { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: PublicCacheInterceptor },
     { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
   ],

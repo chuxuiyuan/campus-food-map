@@ -8,7 +8,8 @@ import helmet from 'helmet';
 import { mkdirSync } from 'fs';
 import { resolve } from 'path';
 import { AppModule } from './app.module';
-import { buildHealthPayload } from './app.controller';
+import { buildDeepHealthPayload } from './app.controller';
+import { DataSource } from 'typeorm';
 import { assertSupabaseConfigForProduction } from './common/config/supabase';
 import { formatFileSize, resolveMaxFileSize } from './upload/upload.config';
 
@@ -82,12 +83,14 @@ async function bootstrap() {
 
   const uploadDir = resolve(process.cwd(), config.get<string>('UPLOAD_DIR') || 'uploads');
   mkdirSync(uploadDir, { recursive: true });
-  app.useStaticAssets(uploadDir, { prefix: '/uploads' });
+  app.useStaticAssets(uploadDir, { prefix: '/uploads', maxAge: '7d', immutable: true });
 
   // 根路径健康检查：Railway 探活直接请求 GET /health，返回 { status: 'ok', ... }
   // 业务接口统一使用 { code, message, data }；/api/health 仍返回统一响应结构
-  app.getHttpAdapter().getInstance().get('/health', (_req: any, res: any) => {
-    res.status(200).json(buildHealthPayload());
+  const healthDataSource = app.get(DataSource);
+  app.getHttpAdapter().getInstance().get('/health', async (_req: any, res: any) => {
+    const payload = await buildDeepHealthPayload(healthDataSource);
+    res.status(payload.status === 'ok' ? 200 : 503).json(payload);
   });
 
   app.setGlobalPrefix('api');

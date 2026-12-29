@@ -1977,3 +1977,80 @@ BEGIN
   EXECUTE 'CREATE POLICY poll_reports_admin_update ON public.poll_reports FOR UPDATE TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin())';
 END
 $$;
+
+-- v0.9.4 性能优化：评分汇总预计算表 + 高频查询索引（与迁移 20261230_v0_9_4_perf_rating_stats_indexes.sql 一致）
+CREATE TABLE IF NOT EXISTS public.shop_rating_stats (
+  shop_id       INT          PRIMARY KEY REFERENCES public.shops(id) ON DELETE CASCADE,
+  rating_count  INT          NOT NULL DEFAULT 0,
+  average_score NUMERIC(4, 2) NULL,
+  distribution  JSONB        NOT NULL DEFAULT '{}'::jsonb,
+  updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_read_type
+  ON public.notifications (user_id, is_read, type) WHERE is_read = FALSE;
+CREATE INDEX IF NOT EXISTS idx_notifications_user_type_created_at
+  ON public.notifications (user_id, type, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_unread_sender
+  ON public.messages (conversation_id, sender_id, is_read) WHERE is_read = FALSE;
+CREATE INDEX IF NOT EXISTS idx_shop_votes_shop_date ON public.shop_votes (shop_id, vote_date);
+CREATE INDEX IF NOT EXISTS idx_reviews_shop_status ON public.reviews (shop_id, status);
+CREATE INDEX IF NOT EXISTS idx_poll_reports_status_poll
+  ON public.poll_reports (status, poll_id) WHERE status IN ('pending', 'accepted');
+CREATE INDEX IF NOT EXISTS idx_rating_appeals_status_created
+  ON public.rating_appeals (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_post_likes_post ON public.post_likes (post_id);
+CREATE INDEX IF NOT EXISTS idx_post_comments_post_created_pub
+  ON public.post_comments (post_id, created_at ASC) WHERE status = 'published';
+
+CREATE OR REPLACE FUNCTION public.refresh_shop_rating_stats(p_shop_id INT)
+RETURNS VOID AS $$
+DECLARE
+  v_count INT;
+  v_avg   NUMERIC(4, 2);
+  v_dist  JSONB;
+BEGIN
+  IF p_shop_id IS NULL THEN
+    RETURN;
+  END IF;
+  SELECT COUNT(*)::int, ROUND(AVG(score)::numeric, 2)
+    INTO v_count, v_avg
+  FROM public.shop_ratings
+  WHERE shop_id = p_shop_id AND status = 'active';
+  SELECT COALESCE(jsonb_object_agg(bucket::text, cnt), '{}'::jsonb)
+    INTO v_dist
+  FROM (
+    SELECT GREATEST(1, LEAST(5, ROUND(score::numeric)::int)) AS bucket, COUNT(*)::int AS cnt
+    FROM public.shop_ratings
+    WHERE shop_id = p_shop_id AND status = 'active'
+    GROUP BY 1
+  ) t;
+  INSERT INTO public.shop_rating_stats (shop_id, rating_count, average_score, distribution, updated_at)
+  VALUES (p_shop_id, COALESCE(v_count, 0), v_avg, COALESCE(v_dist, '{}'::jsonb), NOW())
+  ON CONFLICT (shop_id) DO UPDATE
+    SET rating_count = EXCLUDED.rating_count,
+        average_score = EXCLUDED.average_score,
+        distribution = EXCLUDED.distribution,
+        updated_at = NOW();
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION public.trg_shop_ratings_refresh_stats()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    PERFORM public.refresh_shop_rating_stats(OLD.shop_id);
+    RETURN OLD;
+  END IF;
+  PERFORM public.refresh_shop_rating_stats(NEW.shop_id);
+  IF TG_OP = 'UPDATE' AND NEW.shop_id IS DISTINCT FROM OLD.shop_id THEN
+    PERFORM public.refresh_shop_rating_stats(OLD.shop_id);
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_shop_ratings_stats ON public.shop_ratings;
+CREATE TRIGGER trg_shop_ratings_stats
+  AFTER INSERT OR UPDATE OR DELETE ON public.shop_ratings
+  FOR EACH ROW EXECUTE FUNCTION public.trg_shop_ratings_refresh_stats();

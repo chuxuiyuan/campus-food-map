@@ -1356,3 +1356,38 @@
 - 删除操作必须传 `confirm: true` 与原因，否则返回 `400`；管理员仅可处理举报、隐藏 / 恢复 / 删除投票等管理动作。
 - 事务与通知：处理举报、隐藏投票、删除投票 / 选项 / 所属帖子均在事务内更新 `poll_reports` 并写入 `notifications (type = 'poll_report_result')`；短信包含举报对象、处理结果、原因、时间与详情入口，进入「消息 → 站内短信」，并沿用 `event_key` 防重复。
 - 所有处理动作写入 `admin_operation_logs`：`poll_report_accept / poll_report_reject / poll_hide / poll_restore / poll_delete / poll_option_delete / poll_post_delete`。
+
+---
+
+## v0.9.4 增量 · 健康检查与性能诊断（2026-12-29）
+
+### 1. 健康检查（公开）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/health` | 平台探活；返回 `status / service / version / time / uptimeSec / startedAt / database{status,latencyMs} / pool / coldWindowSec / totalRequests / totalQueries / avgQueriesPerRequest / recent{cold,warm}`；数据库异常时返回 `503` 且 `status=degraded` |
+| GET | `/api/health` | 同上，由 `TransformInterceptor` 包装为 `{ code, message, data }` |
+
+- `database.latencyMs` 为服务端执行 `SELECT 1` 的往返耗时，用于判断「数据库往返慢」而不是「查询慢」。
+- `recent.cold` / `recent.warm`：冷启动（进程启动 60 秒内或空闲 10 分钟后首个请求）与热请求的 p50 / p95 / max / 平均响应字节数。
+- `avgQueriesPerRequest`：平均每请求 SQL 条数，用于发现 N+1 / 循环查询。
+
+### 2. 性能诊断（仅管理员）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/diagnostics/metrics?slowLimit=` | 进程内统计：按路由聚合 `count / p50 / p95 / max / avgBytes / lastStatus`，`slowest` 最近最慢 15 个请求，`slowQueries` 超过 `DB_SLOW_MS`（默认 200ms）的 SQL 摘要，`cold / warm` 分布 |
+| GET | `/api/admin/diagnostics/pool` | 连接池配置、`pg_stat_activity` 连接数、`pg_stat_user_tables` 的表行数 / 顺序扫描 / 索引扫描 / 表大小 |
+
+- 未登录 `401`，普通用户 `403`；统计只保存在进程内，重启清空，不写库、不落盘。
+- 请求日志：超过 `SLOW_REQUEST_MS`（默认 800ms）的请求打印 `慢接口 METHOD ROUTE STATUS xxms xxB`；超过 `DB_SLOW_MS` 的 SQL 打印 `慢查询 xxms`，日志不含参数值。
+
+### 3. 性能相关环境变量
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `DB_POOL_MAX` | `10` | 连接池上限（原为 5） |
+| `DB_POOL_IDLE_MS` | `30000` | 空闲连接回收时间 |
+| `DB_SLOW_MS` | `200` | 慢查询阈值，超过即计入诊断 |
+| `SLOW_REQUEST_MS` | `800` | 慢接口日志阈值 |
+| `PUBLIC_CACHE_TTL_MS` | `30000` | 公开只读接口短缓存时长；`0` 关闭 |

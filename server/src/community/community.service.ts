@@ -193,15 +193,27 @@ export class CommunityService {
 
     const today = todayInShanghai();
 
-    const voteRows = await this.voteRepository
-      .createQueryBuilder('vote')
-      .select('vote.shop_id', 'sid')
-      .addSelect('COUNT(*)', 'total')
-      .addSelect('COUNT(*) FILTER (WHERE vote.vote_date = :today)', 'today')
-      .where('vote.shop_id IN (:...ids)', { ids: uniqueIds })
-      .setParameter('today', today)
-      .groupBy('vote.shop_id')
-      .getRawMany();
+    // 两个聚合互不依赖，并行执行可减少一次数据库往返（远程库单次往返约 180ms）
+    const [voteRows, reviewRows] = await Promise.all([
+      this.voteRepository
+        .createQueryBuilder('vote')
+        .select('vote.shop_id', 'sid')
+        .addSelect('COUNT(*)', 'total')
+        .addSelect('COUNT(*) FILTER (WHERE vote.vote_date = :today)', 'today')
+        .where('vote.shop_id IN (:...ids)', { ids: uniqueIds })
+        .setParameter('today', today)
+        .groupBy('vote.shop_id')
+        .getRawMany(),
+      this.reviewRepository
+        .createQueryBuilder('review')
+        .select('review.shop_id', 'sid')
+        .addSelect('COUNT(*)', 'total')
+        .addSelect('AVG(review.rating)', 'avg')
+        .where('review.shop_id IN (:...ids)', { ids: uniqueIds })
+        .andWhere('review.status = :status', { status: 'published' })
+        .groupBy('review.shop_id')
+        .getRawMany(),
+    ]);
     for (const row of voteRows) {
       const item = map.get(Number(row.sid));
       if (!item) continue;
@@ -209,15 +221,6 @@ export class CommunityService {
       item.todayVoteCount = Number(row.today) || 0;
     }
 
-    const reviewRows = await this.reviewRepository
-      .createQueryBuilder('review')
-      .select('review.shop_id', 'sid')
-      .addSelect('COUNT(*)', 'total')
-      .addSelect('AVG(review.rating)', 'avg')
-      .where('review.shop_id IN (:...ids)', { ids: uniqueIds })
-      .andWhere('review.status = :status', { status: 'published' })
-      .groupBy('review.shop_id')
-      .getRawMany();
     for (const row of reviewRows) {
       const item = map.get(Number(row.sid));
       if (!item) continue;

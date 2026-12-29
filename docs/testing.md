@@ -364,3 +364,11 @@
 - **生产迁移**：迁移前备份至本地 `server/backups/prod-supabase-before-v0_9_3-20261229-195703.json`（未提交）；迁移后 `polls = 1 / poll_options = 2 / poll_votes = 2` 与旧 `votes / vote_options / vote_records` 一致；四张新表 RLS 与策略、授权均已验证（`poll_reports` 仅本人可读 / 可插入 `pending` 工单，管理员可查看更新，`anon` 无权限）。
 - **构建与部署**：`server npm run build`、`admin npm run build`、`app npm run build:h5` 通过；三端已部署；源码无 `<web-view>`，无本地地址作为生产接口。
 - **交付截图**：`/workspace/campus-food-map-screenshots/v3/poll-report-entry.png`、`poll-report-modal.png`、`admin-poll-reports.png`、`poll-delete-confirm.png`、`poll-report-sms.png`。
+
+## 八、v0.9.4 性能定位与验证（2026-12-29）
+
+- **定位数据**：`/health` 显示生产数据库 `SELECT 1` 往返 175–186ms；`/api/shops/:id` 单请求 8 条 SQL、约 1.5–2.8s；店铺列表优化前中位 1876ms；EXPLAIN ANALYZE 显示单条 SQL 0.01–0.14ms、13 次缓冲命中，`shop_ratings`/`posts` 等小表顺序扫描由优化器正确选择。
+- **冷热区分**：进程启动后 60 秒内或空闲 10 分钟后首个请求标记为 cold；实测冷首请求店铺列表 3780ms → 热请求 1876ms。
+- **优化验证**：店铺列表命中 30 秒缓存后外部耗时约 0.43s；店铺详情查询数 9 → 8 且评分相关查询与互动统计并行；评分汇总读取 `shop_rating_stats` 与 `shop_ratings` 实际汇总一致（3 条 active ↔ 3）。
+- **权限**：`/api/admin/diagnostics/*` 未登录 401、普通用户 403（由全局守卫与 `@Roles` 保证）。
+- **迁移**：迁移前备份至 `server/backups/prod-supabase-before-v0_9_4-20261229-130512.json`（未提交）；迁移后 `posts=2 / shops=17 / messages=6 / notifications=5 / poll_reports=1` 与备份一致。

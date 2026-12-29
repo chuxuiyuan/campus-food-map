@@ -31,6 +31,14 @@
 - **接口与迁移**：新增/增强 `/api/notifications`、`/api/notifications/unread-count`、`/api/notifications/stream`、`/api/notification-settings`、`/api/conversations` 系列、`/api/ratings/mine`、`/api/admin/notifications`、`/api/admin/notifications/announcements`；迁移 `server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`（执行前备份、可重复执行，不覆盖现有数据）
 - **测试**：`server/scripts/acceptance-v0_9_0-messages.py` 37 项全部通过；`server/scripts/rls-v0_9_0-messages-test.py` 23 项全部通过；三端构建、红线扫描与 `/health` 检查通过
 
+**v0.9.4 后端性能定位与优化（2026-12-29）**：
+
+- 定位：慢的主因是远程数据库往返约 180ms/次叠加每请求多次串行查询，其次是缺少缓存与冷启动；实测单条 SQL 0.01–0.14ms，不存在缺索引/全表扫描，RLS 对后端连接不生效
+- 可观测：`/health` 返回数据库往返耗时、连接池配置、冷/热请求 p50/p95、平均每请求 SQL 条数；新增管理员诊断接口 `/api/admin/diagnostics/metrics|pool`；慢接口与慢查询日志
+- 优化：店铺/分类/榜单/投票 30 秒短缓存（写请求即失效）；评分汇总改为 `shop_rating_stats` 预计算 + 触发器；店铺详情与互动统计查询并行；连接池默认 10 + `keepAlive`；补充高频索引；上传静态资源 7 天强缓存
+- 前端：启动预热 `/health`、首页加载态、未读轮询 15s→60s（兜底校准 180s，页面隐藏不轮询）
+- 迁移：`server/sql/migrations/20261230_v0_9_4_perf_rating_stats_indexes.sql`（执行前备份）
+
 **v0.9.3 社区投票举报与后台处理（2026-12-29）**：
 
 - 新增投票 / 投票选项 / 所属帖子 / 投票评论举报入口与「我的举报」；游客仅可浏览（投票、举报返回 `401`）；同一用户对同一对象仅一条有效举报（`409`）；举报原因包含垃圾广告 / 虚假信息 / 违规内容 / 恶意诱导 / 人身攻击 / 其他

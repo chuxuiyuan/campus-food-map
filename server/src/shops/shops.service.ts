@@ -158,25 +158,28 @@ export class ShopsService {
       typeof deviceId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(deviceId)
         ? deviceId
         : undefined;
-    const [dishes, statsMap, verifiedIds] = await Promise.all([
+    const [dishes, statsMap, verifiedIds, ratingRows] = await Promise.all([
       this.loadDishes([id]),
       this.communityService.getShopStatsMap([id]),
       this.loadVerifiedShopIds([id]),
+      // 用户评分汇总读预计算表，平台测评与用户评分一次查询取回，减少远程库往返
+      this.dataSource.query(
+        `SELECT
+           (SELECT rating_count FROM shop_rating_stats WHERE shop_id = $1) AS "userCount",
+           (SELECT average_score FROM shop_rating_stats WHERE shop_id = $1) AS "userAvg",
+           (SELECT COUNT(*)::int FROM admin_shop_ratings WHERE shop_id = $1) AS "platformCount",
+           (SELECT ROUND(AVG(score)::numeric, 2) FROM admin_shop_ratings WHERE shop_id = $1) AS "platformAvg"`,
+        [id],
+      ),
     ]);
     // v0.9.0：浏览量用于人气榜计算（仅增量，不覆盖店铺其他字段）
     await this.dataSource.query(`UPDATE shops SET view_count = view_count + 1 WHERE id = $1`, [id]);
-    const [ratingSummaryRows, platformRatingRows] = await Promise.all([
-      this.dataSource.query(
-        `SELECT COUNT(*)::int AS count, ROUND(AVG(score)::numeric, 2) AS avg
-         FROM shop_ratings WHERE shop_id = $1 AND status = 'active'`,
-        [id],
-      ),
-      this.dataSource.query(
-        `SELECT COUNT(*)::int AS count, ROUND(AVG(score)::numeric, 2) AS avg
-         FROM admin_shop_ratings WHERE shop_id = $1`,
-        [id],
-      ),
-    ]);
+    const ratingSummaryRows = [
+      { count: ratingRows[0]?.userCount || 0, avg: ratingRows[0]?.userAvg ?? null },
+    ];
+    const platformRatingRows = [
+      { count: ratingRows[0]?.platformCount || 0, avg: ratingRows[0]?.platformAvg ?? null },
+    ];
     const extra: Record<string, any> = {};
     if (validDevice) {
       const voteStats = await this.communityService.getVoteStats(id, validDevice);
@@ -870,11 +873,11 @@ export class ShopsService {
     const map = new Map<number, { averageScore: number | null; ratingCount: number }>();
     const ids = Array.from(new Set(shopIds.filter((id) => Number.isInteger(id) && id > 0)));
     if (!ids.length) return map;
+    // 评分汇总已由 shop_rating_stats 预计算（触发器增量维护），避免每次列表请求做聚合
     const rows = await this.dataSource.query(
-      `SELECT shop_id AS "shopId", COUNT(*)::int AS count, ROUND(AVG(score)::numeric, 2) AS avg
-       FROM shop_ratings
-       WHERE shop_id = ANY($1::int[]) AND status = 'active'
-       GROUP BY shop_id`,
+      `SELECT shop_id AS "shopId", rating_count AS count, average_score AS avg
+       FROM shop_rating_stats
+       WHERE shop_id = ANY($1::int[])`,
       [ids],
     );
     for (const row of rows) {
