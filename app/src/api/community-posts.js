@@ -1,5 +1,10 @@
 import { request } from './request.js'
 
+/** 启用中的帖子板块（公开，用于社区筛选与发帖选择） */
+export function fetchPostBoards() {
+  return request('/post-boards', { method: 'GET' })
+}
+
 /** 社区帖子列表（公开，仅返回正常状态） */
 export function fetchPosts(params) {
   return request('/posts', { method: 'GET', data: params })

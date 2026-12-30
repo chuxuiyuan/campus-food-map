@@ -20,6 +20,7 @@ import { VoteOption } from '../community/entities/vote-option.entity';
 import { VoteRecord } from '../community/entities/vote-record.entity';
 import { Report } from '../community/entities/report.entity';
 import { PollReport } from '../community/entities/poll-report.entity';
+import { PostBoard } from '../community/entities/post-board.entity';
 import { SlowQueryLogger } from '../common/metrics/slow-query.logger';
 
 // 本地开发读取 server/.env；Render 等平台通过环境变量注入，不会覆盖已有变量
@@ -41,6 +42,7 @@ export const entities = [
   PostLike,
   Poll,
   PollReport,
+  PostBoard,
   VoteOption,
   VoteRecord,
   Report,

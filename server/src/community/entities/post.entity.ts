@@ -38,6 +38,13 @@ export class Post {
   @Column({ type: 'varchar', length: 20, default: 'food' })
   category: PostCategory;
 
+  @Column({ name: 'board_id', type: 'int', nullable: true })
+  boardId: number | null;
+
+  /** 发帖时的板块名称快照：板块改名后历史帖子仍显示原名称 */
+  @Column({ name: 'board_name_snapshot', type: 'varchar', length: 40, default: '' })
+  boardNameSnapshot: string;
+
   @Column({ name: 'is_pinned', type: 'boolean', default: false })
   isPinned: boolean;
 

@@ -31,6 +31,13 @@
 - **接口与迁移**：新增/增强 `/api/notifications`、`/api/notifications/unread-count`、`/api/notifications/stream`、`/api/notification-settings`、`/api/conversations` 系列、`/api/ratings/mine`、`/api/admin/notifications`、`/api/admin/notifications/announcements`；迁移 `server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`（执行前备份、可重复执行，不覆盖现有数据）
 - **测试**：`server/scripts/acceptance-v0_9_0-messages.py` 37 项全部通过；`server/scripts/rls-v0_9_0-messages-test.py` 23 项全部通过；三端构建、红线扫描与 `/health` 检查通过
 
+**v0.9.5 帖子板块（2026-12-30）**：
+
+- 新增 `post_boards` 与 `posts.board_id / board_name_snapshot`；管理后台「帖子板块」支持新增、编辑名称 / 简介 / 图标 / 排序、启停与上下移动排序；正在使用的板块只能停用，删除前展示关联帖子数并要求原因与二次确认
+- 发帖必须选择启用中的板块（只提交 `boardId`，`boardName` 被白名单拒绝）；社区首页新增板块筛选与帖子数；帖子详情显示所属板块并可跳转
+- 历史帖子按发帖时的板块名称快照展示，板块改名 / 停用不影响历史内容；公开接口与 RLS 只返回启用板块
+- 迁移 `server/sql/migrations/20261230_v0_9_5_post_boards.sql`（执行前备份），文档见 `docs/api.md`、`docs/database.md`
+
 **v0.9.4 后端性能定位与优化（2026-12-29）**：
 
 - 定位：慢的主因是远程数据库往返约 180ms/次叠加每请求多次串行查询，其次是缺少缓存与冷启动；实测单条 SQL 0.01–0.14ms，不存在缺索引/全表扫描，RLS 对后端连接不生效

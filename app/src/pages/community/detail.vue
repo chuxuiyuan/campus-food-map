@@ -50,6 +50,9 @@
                 <text class="post-main__name">{{ authorNameOf(post) }}</text>
                 <text class="post-main__sub cf-num">
                   {{ formatTime(post.createdAt) }} · 浏览 {{ postViews }} · {{ categoryLabel(post.category) }}
+                  <text v-if="post.board" class="post-main__board" @click.stop="goBoard(post.board.id)">
+                    · {{ post.board.name }}
+                  </text>
                 </text>
               </view>
             </view>
@@ -738,6 +741,11 @@ function goEdit() {
   uni.navigateTo({ url: `/pages/community/create?id=${encodeURIComponent(postId.value)}` })
 }
 
+function goBoard(boardId) {
+  if (!boardId) return
+  uni.navigateTo({ url: `/pages/community/index?boardId=${encodeURIComponent(String(boardId))}` })
+}
+
 function goShop() {
   if (!post.value || !post.value.shop) return
   uni.navigateTo({ url: `/pages/detail/detail?id=${encodeURIComponent(String(post.value.shop.id))}` })
@@ -780,6 +788,9 @@ function formatTime(value) {
 </script>
 
 <style lang="scss">
+.post-main__board {
+  color: var(--cf-clay);
+}
 @import './community.scss';
 
 .page-post.ce-page--detail {

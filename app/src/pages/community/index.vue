@@ -65,6 +65,31 @@
       </scroll-view>
     </view>
 
+    <view v-if="boards.length" class="ce-container ce-board-row">
+      <scroll-view class="ce-boards" scroll-x :show-scrollbar="false">
+        <view class="ce-boards__inner">
+          <view
+            class="ce-board-chip"
+            :class="{ 'is-active': activeBoardId === null }"
+            @click="onBoardChange(null)"
+          >
+            <text>全部板块</text>
+          </view>
+          <view
+            v-for="board in boards"
+            :key="board.id"
+            class="ce-board-chip"
+            :class="{ 'is-active': activeBoardId === board.id }"
+            @click="onBoardChange(board.id)"
+          >
+            <cf-icon :name="board.icon || 'chat'" :size="13" />
+            <text>{{ board.name }}</text>
+            <text class="ce-board-chip__count cf-num">{{ board.postCount }}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
     <view class="ce-container community-body">
       <!-- 加载失败且无缓存 -->
       <view v-if="failed && !rawPosts.length && !loading" class="ce-card ce-state">
@@ -351,11 +376,11 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onReachBottom, onShow, onLoad } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
 import CfTabbar from '../../components/cf-tabbar/cf-tabbar.vue'
-import { fetchPosts, likePost, unlikePost } from '../../api/community-posts.js'
+import { fetchPostBoards, fetchPosts, likePost, unlikePost } from '../../api/community-posts.js'
 import { hasSession } from '../../utils/session.js'
 import { requireLogin } from '../../utils/auth-guard.js'
 import { resolveImageUrl } from '../../utils/storage.js'
@@ -384,6 +409,8 @@ const failed = ref(false)
 const loggedIn = ref(false)
 const categoryMap = ref({})
 const likingId = ref('')
+const boards = ref([])
+const activeBoardId = ref(null)
 
 const activeTabId = computed(() => {
   const index = CATEGORY_TABS.indexOf(activeTab.value)
@@ -394,6 +421,7 @@ const hasMore = computed(() => rawPosts.value.length < rawTotal.value)
 const isFiltering = computed(
   () =>
     Boolean(appliedKeyword.value) ||
+    Boolean(activeBoardId.value) ||
     CONTENT_TABS.includes(activeTab.value) ||
     activeTab.value === '关注'
 )
@@ -439,7 +467,7 @@ const feedPosts = computed(() => {
 })
 
 function cacheKey() {
-  return `${CACHE_KEY}_${activeTab.value}_${appliedKeyword.value.trim() || 'all'}`
+  return `${CACHE_KEY}_${activeTab.value}_${appliedKeyword.value.trim() || 'all'}_${activeBoardId.value || 'all'}`
 }
 
 function buildQueryParams(targetPage) {
@@ -448,6 +476,7 @@ function buildQueryParams(targetPage) {
     pageSize,
     keyword: appliedKeyword.value || undefined
   }
+  if (activeBoardId.value) params.boardId = activeBoardId.value
   if (activeTab.value === '推荐') params.sort = 'recommended'
   else if (activeTab.value === '最新') params.sort = 'latest'
   else if (activeTab.value === '热门') params.sort = 'hot'
@@ -721,8 +750,33 @@ function goVotes() {
   uni.reLaunch({ url: '/pages/votes/index' })
 }
 
+async function loadBoards() {
+  try {
+    const data = await fetchPostBoards()
+    boards.value = Array.isArray(data) ? data : []
+  } catch (error) {
+    boards.value = []
+  }
+}
+
+function onBoardChange(boardId) {
+  if (activeBoardId.value === boardId) return
+  activeBoardId.value = boardId
+  rawPosts.value = []
+  rawTotal.value = 0
+  page.value = 1
+  failed.value = false
+  load(true)
+}
+
+onLoad((options) => {
+  const raw = options && options.boardId ? String(options.boardId) : ''
+  if (/^\d+$/.test(raw)) activeBoardId.value = Number(raw)
+})
+
 onShow(() => {
   loggedIn.value = hasSession()
+  loadBoards()
   categoryMap.value = getPostCategoryMap()
   readCache()
   load(true)
@@ -765,6 +819,48 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss">
+.ce-board-row {
+  margin-top: 10px;
+}
+
+.ce-boards {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.ce-boards__inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 4px;
+}
+
+.ce-board-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cf-hairline);
+  background: var(--cf-surface);
+  color: var(--cf-ink-2);
+  font-size: 12px;
+  flex-shrink: 0;
+
+  &__count {
+    font-size: 11px;
+    color: var(--cf-ink-4);
+  }
+
+  &.is-active {
+    border-color: var(--cf-clay);
+    background: var(--cf-clay-tint);
+    color: var(--cf-clay);
+    font-weight: 600;
+  }
+}
+
 @import './community.scss';
 
 .community-head {

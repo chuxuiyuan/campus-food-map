@@ -51,6 +51,12 @@ const routes = [
         meta: { title: '评价与投票', requiresAuth: true }
       },
       {
+        path: 'boards',
+        name: 'boards',
+        component: () => import('../views/Boards.vue'),
+        meta: { title: '帖子板块', requiresAuth: true }
+      },
+      {
         path: 'moderation',
         name: 'moderation',
         component: () => import('../views/Moderation.vue'),

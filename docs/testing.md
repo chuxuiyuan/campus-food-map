@@ -372,3 +372,12 @@
 - **优化验证**：店铺列表命中 30 秒缓存后外部耗时约 0.43s；店铺详情查询数 9 → 8 且评分相关查询与互动统计并行；评分汇总读取 `shop_rating_stats` 与 `shop_ratings` 实际汇总一致（3 条 active ↔ 3）。
 - **权限**：`/api/admin/diagnostics/*` 未登录 401、普通用户 403（由全局守卫与 `@Roles` 保证）。
 - **迁移**：迁移前备份至 `server/backups/prod-supabase-before-v0_9_4-20261229-130512.json`（未提交）；迁移后 `posts=2 / shops=17 / messages=6 / notifications=5 / poll_reports=1` 与备份一致。
+
+## 九、v0.9.5 帖子板块验证（2026-12-30）
+
+- **权限**：`GET /api/admin/post-boards` 未登录 401；`GET /api/post-boards` 游客 200 且只返回 `active` 板块。
+- **发帖校验**：缺少 `boardId` 返回 400「板块 ID 不正确」；提交 `boardName` 返回 400（白名单拒绝）；选择停用板块返回 400「该板块已停用，请选择其他板块」；正常发帖与详情返回 `board { id, name, currentName, icon, status, isActive }`。
+- **停用效果**：停用板块后公开列表不再返回该板块（剩余「探店搭子 / 求助问答 / 校园闲聊」），历史帖子仍可访问且显示原名快照；恢复后重新出现在列表。
+- **删除保护**：板块存在 1 篇帖子时 `delete-impact.canDelete=false`，`DELETE` 返回 400「正在使用中，只能停用不能删除」；删除前要求 `confirm: true` 与原因。
+- **迁移**：迁移前备份至 `server/backups/prod-supabase-before-v0_9_5-20261230-130740.json`（未提交）；迁移后 `posts=2 / post_comments=2 / polls=1 / shops=20 / shop_ratings=3` 保留，历史帖子写入 `board_id` 与快照；`post_boards` 已启用 RLS。
+- **截图**：`/workspace/campus-food-map-screenshots/v4/{admin-boards,admin-board-edit,community-board-filter,post-board-select}.png`。

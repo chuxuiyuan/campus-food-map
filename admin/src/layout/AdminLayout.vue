@@ -128,6 +128,7 @@ const navItems = [
   { key: 'operationLogs', to: '/operation-logs', label: '操作日志', icon: 'file' },
   { key: 'community', to: '/community', label: '评价与投票', icon: 'chat' },
   { key: 'moderation', to: '/moderation', label: '社区管理', icon: 'file' },
+  { key: 'boards', to: '/boards', label: '帖子板块', icon: 'tag' },
   { key: 'pollReports', to: '/poll-reports', label: '投票举报', icon: 'flag' },
   { key: 'messageReports', to: '/message-reports', label: '私信举报', icon: 'chat' },
   { key: 'shopClaims', to: '/shop-claims', label: '商家认领', icon: 'shop' },

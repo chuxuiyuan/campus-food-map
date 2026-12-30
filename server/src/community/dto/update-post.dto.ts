@@ -44,6 +44,13 @@ export class UpdatePostDto {
   @IsIn(['food', 'shop', 'help'], { message: '分类只能是 food / shop / help' })
   category?: 'food' | 'shop' | 'help';
 
+  @ApiPropertyOptional({ example: 1, description: '更换所属板块（可选，必须是启用中的板块）' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: '板块 ID 必须为整数' })
+  @Min(1, { message: '板块 ID 不正确' })
+  boardId?: number;
+
   @ApiPropertyOptional({ example: [], description: '帖子图片 URL 列表，最多 9 张；传 [] 可清空' })
   @IsOptional()
   @IsArray({ message: 'images 必须为数组' })

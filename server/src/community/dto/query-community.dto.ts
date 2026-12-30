@@ -39,6 +39,13 @@ export class QueryPostsDto extends PageQueryDto {
   @IsOptional()
   @IsIn(['all', 'following'], { message: 'feed 只能是 all / following' })
   feed?: 'all' | 'following';
+
+  @ApiPropertyOptional({ example: 1, description: '按板块筛选（板块 ID）' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'boardId 必须为整数' })
+  @Min(1, { message: 'boardId 最小为 1' })
+  boardId?: number;
 }
 
 export class AdminQueryPostsDto extends PageQueryDto {

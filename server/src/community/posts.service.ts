@@ -25,6 +25,7 @@ import { NotificationsService } from '../social/notifications.service';
 import { PostComment } from './entities/post-comment.entity';
 import { PostLike } from './entities/post-like.entity';
 import { Post } from './entities/post.entity';
+import { PostBoardsService } from './post-boards.service';
 import { Report, ReportStatus } from './entities/report.entity';
 
 type Viewer = { id: string; role?: string } | null | undefined;
@@ -45,6 +46,7 @@ export class PostsService {
     private readonly auditService: AuditService,
     private readonly accountStatus: AccountStatusService,
     private readonly notificationsService: NotificationsService,
+    private readonly postBoardsService: PostBoardsService,
   ) {}
 
   /* ───────────────────────── 帖子公开接口 ───────────────────────── */
@@ -81,6 +83,12 @@ export class PostsService {
       where += ` AND (p.title ILIKE $${params.length} OR p.content ILIKE $${params.length})`;
       countParams.push(kw);
       countWhere += ` AND (p.title ILIKE $${countParams.length} OR p.content ILIKE $${countParams.length})`;
+    }
+    if (query.boardId) {
+      params.push(Number(query.boardId));
+      where += ` AND p.board_id = $${params.length}`;
+      countParams.push(Number(query.boardId));
+      countWhere += ` AND p.board_id = $${countParams.length}`;
     }
 
     const hotScore = `(
@@ -245,6 +253,8 @@ export class PostsService {
     if (dto.shopId !== undefined && dto.shopId !== null) {
       await this.assertPublishedShop(Number(dto.shopId));
     }
+    // 必须选择启用中的板块；板块名称由后端写入快照，前端只提交 boardId
+    const board = await this.postBoardsService.requireActiveBoard(Number(dto.boardId));
     const authorName = await this.requireProfileNickname(userId, '发帖');
     const saved = await this.postRepository.save(
       this.postRepository.create({
@@ -256,6 +266,8 @@ export class PostsService {
         shopId: dto.shopId ?? null,
         images: this.normalizeImages(dto.images),
         category: dto.category || 'food',
+        boardId: board.id,
+        boardNameSnapshot: board.name,
         isPinned: false,
         isFeatured: false,
         status: 'published',
@@ -283,6 +295,11 @@ export class PostsService {
     if (dto.shopId !== undefined) post.shopId = dto.shopId === null ? null : Number(dto.shopId);
     if (dto.images !== undefined) post.images = this.normalizeImages(dto.images);
     if (dto.category !== undefined) post.category = dto.category;
+    if (dto.boardId !== undefined && Number(dto.boardId) !== Number(post.boardId)) {
+      const board = await this.postBoardsService.requireActiveBoard(Number(dto.boardId));
+      post.boardId = board.id;
+      post.boardNameSnapshot = board.name;
+    }
     post.authorId = userId;
     post.authorName = authorName;
     await this.postRepository.save(post);
@@ -974,6 +991,8 @@ export class PostsService {
     return `
       SELECT p.id, p.user_id AS "userId", p.author_id AS "authorId", p.author_name AS "authorName",
              p.title, p.content, p.shop_id AS "shopId",
+             p.board_id AS "boardId", p.board_name_snapshot AS "boardNameSnapshot",
+             b.name AS "boardCurrentName", b.icon AS "boardIcon", b.status AS "boardStatus",
              p.images, p.category, p.is_pinned AS "isPinned", p.is_featured AS "isFeatured",
              p.pin_expires_at AS "pinExpiresAt",
              p.status, p.created_at AS "createdAt", p.updated_at AS "updatedAt",
@@ -991,6 +1010,7 @@ export class PostsService {
              ${adminExtra}
       FROM posts p
       LEFT JOIN profiles pr ON pr.id = p.user_id
+      LEFT JOIN post_boards b ON b.id = p.board_id
     `;
   }
 
@@ -1026,6 +1046,17 @@ export class PostsService {
       likeCount: Number(row.likeCount || row.totalLikes || 0),
       commentCount: Number(row.commentCount || 0),
       likedByMe: Boolean(row.likedByMe),
+      // 板块：历史帖子展示发帖时的名称快照，改板块名不影响历史帖子的展示
+      board: row.boardId
+        ? {
+            id: Number(row.boardId),
+            name: row.boardNameSnapshot || row.boardCurrentName || '',
+            currentName: row.boardCurrentName || row.boardNameSnapshot || '',
+            icon: row.boardIcon || 'chat',
+            status: row.boardStatus || '',
+            isActive: row.boardStatus === 'active',
+          }
+        : null,
       shop: row.shopName
         ? { id: Number(row.shopId), name: row.shopName }
         : null,

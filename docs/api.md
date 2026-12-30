@@ -1391,3 +1391,33 @@
 | `DB_SLOW_MS` | `200` | 慢查询阈值，超过即计入诊断 |
 | `SLOW_REQUEST_MS` | `800` | 慢接口日志阈值 |
 | `PUBLIC_CACHE_TTL_MS` | `30000` | 公开只读接口短缓存时长；`0` 关闭 |
+
+---
+
+## v0.9.5 增量 · 帖子板块（2026-12-30）
+
+### 1. 公开接口
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/post-boards` | 公开 | 仅返回 `status = active` 的板块，按 `sortOrder` 倒序；字段 `id / name / description / icon / sortOrder / status / requireApproval / postCount` |
+| GET | `/api/posts?boardId=` | 公开 | 帖子列表新增 `boardId` 筛选；响应新增 `board: { id, name, currentName, icon, status, isActive }` |
+| GET | `/api/posts/:id` | 公开 | 同上返回 `board` 字段 |
+
+- **历史帖子显示规则**：帖子创建时把当时的板块名称写入 `posts.board_name_snapshot`；`board.name` 返回快照名（历史帖子保持原名），`board.currentName` 返回板块当前名称。板块改名不影响历史帖子展示。
+- 发帖 `POST /api/posts` 新增**必填** `boardId`，后端校验板块存在且 `active`；板块名称由后端写入，前端提交 `boardName` 会被全局白名单拒绝（400）。
+- 编辑 `PATCH /api/posts/:id` 支持可选 `boardId`（仅可改为启用中的板块）。
+
+### 2. 管理接口（仅 `admin / super_admin`）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/post-boards?status=&keyword=` | 全部板块（含停用），返回关联帖子数 `postCount` / `publishedPostCount`、创建人昵称 |
+| POST | `/api/admin/post-boards` | 新增板块：`name(1–20) / description(≤200) / icon / sortOrder(0–999) / status / requireApproval`；重名返回 409 |
+| PATCH | `/api/admin/post-boards/:id` | 编辑名称 / 简介 / 图标 / 排序 / 状态 / `requireApproval`，可选 `reason` 写入操作日志 |
+| PATCH | `/api/admin/post-boards/reorder` | `{ ids: number[] }` 按数组顺序重排（第一个最靠前） |
+| GET | `/api/admin/post-boards/:id/delete-impact` | 删除前影响范围：`counts.posts / counts.publishedPosts / canDelete / blockReason / note` |
+| DELETE | `/api/admin/post-boards/:id` | `{ reason(必填), confirm: true }`；板块下存在任意帖子时返回 400「只能停用不能删除」 |
+
+- 权限：未登录 401，普通用户 403；改名、启停、排序、删除均写入 `admin_operation_logs`（`post_board_create / update / enable / disable / reorder / delete`）。
+- `requireApproval` 为预留配置字段，当前不改变帖子发布状态（`posts` 暂无待审核状态）。

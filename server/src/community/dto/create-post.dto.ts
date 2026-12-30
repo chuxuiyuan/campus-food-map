@@ -27,6 +27,12 @@ export class CreatePostDto {
   @MaxLength(5000, { message: '内容最多 5000 个字' })
   content: string;
 
+  @ApiProperty({ example: 1, description: '所属板块 ID（必填，必须是启用中的板块；板块名称由后端写入，前端不可提交）' })
+  @Type(() => Number)
+  @IsInt({ message: '请选择帖子板块' })
+  @Min(1, { message: '板块 ID 不正确' })
+  boardId: number;
+
   @ApiPropertyOptional({ example: 1, description: '关联店铺 ID（可选，仅可关联已上架店铺）' })
   @IsOptional()
   @Type(() => Number)

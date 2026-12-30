@@ -2054,3 +2054,33 @@ DROP TRIGGER IF EXISTS trg_shop_ratings_stats ON public.shop_ratings;
 CREATE TRIGGER trg_shop_ratings_stats
   AFTER INSERT OR UPDATE OR DELETE ON public.shop_ratings
   FOR EACH ROW EXECUTE FUNCTION public.trg_shop_ratings_refresh_stats();
+
+-- v0.9.5 帖子板块（与迁移 20261230_v0_9_5_post_boards.sql 一致）
+CREATE TABLE IF NOT EXISTS public.post_boards (
+  id               SERIAL       PRIMARY KEY,
+  name             VARCHAR(40)  NOT NULL,
+  description      VARCHAR(200) NOT NULL DEFAULT '',
+  icon             VARCHAR(40)  NOT NULL DEFAULT 'chat',
+  sort_order       INT          NOT NULL DEFAULT 0,
+  status           VARCHAR(10)  NOT NULL DEFAULT 'active'
+                   CHECK (status IN ('active', 'inactive')),
+  require_approval BOOLEAN      NOT NULL DEFAULT FALSE,
+  created_by       UUID         NULL REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_post_boards_name CHECK (char_length(btrim(name)) BETWEEN 1 AND 40)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_post_boards_name
+  ON public.post_boards (lower(btrim(name)));
+CREATE INDEX IF NOT EXISTS idx_post_boards_status_sort
+  ON public.post_boards (status, sort_order ASC, id ASC);
+DROP TRIGGER IF EXISTS trg_post_boards_updated_at ON public.post_boards;
+CREATE TRIGGER trg_post_boards_updated_at
+  BEFORE UPDATE ON public.post_boards
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+ALTER TABLE public.posts ADD COLUMN IF NOT EXISTS board_id INT NULL;
+ALTER TABLE public.posts
+  ADD COLUMN IF NOT EXISTS board_name_snapshot VARCHAR(40) NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_posts_board_created
+  ON public.posts (board_id, created_at DESC);

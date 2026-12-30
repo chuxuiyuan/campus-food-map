@@ -1004,3 +1004,29 @@ RLS 本地验证脚本：`server/scripts/rls-v0_9_0-messages-test.py`（23 项�
 - 线上诊断显示单次 SQL 执行多在 0.1ms 内、仅 13 个共享块命中，说明「慢」主要来自**远程数据库往返（约 180ms/次）**与**每请求多次串行查询**，而非缺索引或全表扫描；
 - 业务表数据量很小（店铺 17 行、帖子 2 行），PostgreSQL 选择顺序扫描是正确决策；本次索引主要覆盖数据量增长后的高频过滤条件；
 - RLS 对后端连接不生效（后端使用表 owner 角色，绕过 RLS），逐行校验不是本次慢的原因；RLS 仍只作用于 Supabase `anon / authenticated` 客户端直连场景。
+
+## v0.9.5 增量 · 帖子板块
+
+迁移文件：`server/sql/migrations/20261230_v0_9_5_post_boards.sql`（执行前备份；可重复执行；不删除现有帖子、评论、投票、店铺与评价数据）。
+
+### 1. `post_boards`
+
+`id / name(≤40) / description(≤200) / icon / sort_order / status(active|inactive) / require_approval / created_by / created_at / updated_at`。
+
+- 唯一索引 `uq_post_boards_name`：`lower(btrim(name))` 保证名称不重复（中文按原样比较）；
+- 索引 `idx_post_boards_status_sort (status, sort_order ASC, id ASC)` 支撑公开列表与发帖选项；
+- `updated_at` 由既有触发器函数 `set_updated_at()` 维护。
+
+### 2. `posts` 新增字段
+
+- `board_id INT NULL` + 外键 `fk_posts_board → post_boards(id) ON DELETE SET NULL`；
+- `board_name_snapshot VARCHAR(40) NOT NULL DEFAULT ''`：发帖时的板块名称快照，**历史帖子按快照显示**；
+- 索引 `idx_posts_board_created (board_id, created_at DESC)`。
+
+### 3. 数据兼容
+
+迁移内若不存在任何板块，会创建默认板块「校园闲聊」并把历史帖子归入，同时写入名称快照；已有帖子、评论、投票、店铺与评价数据不做删除或内容改写。
+
+### 4. RLS
+
+`post_boards` 启用 RLS：`anon / authenticated` 仅能 `SELECT status='active'` 的板块（公开只看启用板块）；管理员通过 `public.is_admin()` 可查看全部；写入仅由后端服务（表 owner）完成。

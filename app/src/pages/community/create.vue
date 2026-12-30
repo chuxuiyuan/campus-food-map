@@ -34,6 +34,24 @@
           </view>
 
           <view class="ce-field">
+            <text class="ce-field__label">板块</text>
+            <view v-if="boards.length" class="category-chips">
+              <view
+                v-for="board in boards"
+                :key="board.id"
+                class="ce-chip ce-chip--board"
+                :class="{ 'is-active': Number(form.boardId) === Number(board.id) }"
+                @click="form.boardId = board.id"
+              >
+                <cf-icon :name="board.icon || 'chat'" :size="13" />
+                <text>{{ board.name }}</text>
+              </view>
+            </view>
+            <text v-else class="ce-field__hint">暂无可选板块，请稍后再试</text>
+            <text v-if="errors.board" class="ce-field__error">{{ errors.board }}</text>
+          </view>
+
+          <view class="ce-field">
             <text class="ce-field__label">分类</text>
             <view class="category-chips">
               <view
@@ -190,6 +208,7 @@ import CfIcon from '../../components/cf-icon/cf-icon.vue'
 import {
   createPost,
   createVote,
+  fetchPostBoards,
   fetchPostDetail,
   updatePost
 } from '../../api/community-posts.js'
@@ -214,7 +233,8 @@ const submitting = ref(false)
 const uploading = ref(false)
 const images = ref([])
 const errors = reactive({})
-const form = reactive({ title: '', content: '', category: POST_CATEGORIES[0] })
+const form = reactive({ title: '', content: '', category: POST_CATEGORIES[0], boardId: null })
+const boards = ref([])
 const currentNickname = ref(String(getSession()?.user?.nickname || '').trim())
 
 const shops = ref([])
@@ -236,8 +256,21 @@ function loadShops() {
   }
 }
 
+async function loadBoards() {
+  try {
+    const data = await fetchPostBoards()
+    boards.value = Array.isArray(data) ? data : []
+    if (!form.boardId && boards.value.length) {
+      form.boardId = boards.value[0].id
+    }
+  } catch (error) {
+    boards.value = []
+  }
+}
+
 onLoad(async (options) => {
   loadShops()
+  loadBoards()
   postId.value = options && options.id ? decodeURIComponent(String(options.id)) : ''
   if (!hasSession()) {
     const redirect = postId.value
@@ -259,6 +292,7 @@ onLoad(async (options) => {
         CODE_TO_CATEGORY[data.category] ||
         (POST_CATEGORIES.includes(stored) ? stored : inferPostCategory(data))
       form.category = POST_CATEGORIES.includes(category) ? category : POST_CATEGORIES[0]
+      if (data.board?.id) form.boardId = data.board.id
       if (data.shopId) {
         const idx = shops.value.findIndex((item) => Number(item.id) === Number(data.shopId))
         if (idx >= 0) shopIndex.value = idx + 1
@@ -354,6 +388,10 @@ function validate() {
   else if (title.length > 120) errors.title = '标题最多 120 个字'
   if (!content) errors.content = '请输入帖子内容'
   else if (content.length > 5000) errors.content = '内容最多 5000 个字'
+  if (!form.boardId) errors.board = '请选择一个板块'
+  else if (!boards.value.some((item) => Number(item.id) === Number(form.boardId))) {
+    errors.board = '所选板块不可用，请重新选择'
+  }
 
   if (withPoll.value) {
     const t = String(pollTitle.value || '').trim()
@@ -376,7 +414,7 @@ async function onSubmit() {
     return
   }
   if (!validate()) {
-    const firstError = errors.title || errors.content || errors.pollTitle || errors.pollOptions || '请检查表单'
+    const firstError = errors.title || errors.content || errors.board || errors.pollTitle || errors.pollOptions || '请检查表单'
     uni.showToast({ title: firstError, icon: 'none' })
     return
   }
@@ -387,6 +425,7 @@ async function onSubmit() {
       title: String(form.title).trim(),
       content: String(form.content).trim(),
       category: CATEGORY_TO_CODE[form.category] || 'food',
+      boardId: Number(form.boardId),
       images: images.value.slice(0, 9)
     }
     const chosen = shopIndex.value > 0 ? shops.value[shopIndex.value - 1] : null
