@@ -262,6 +262,12 @@
       "style": {
         "navigationBarTitleText": "电脑版帖子详情"
       }
+    },
+    {
+      "path": "pages/pc/boards",
+      "style": {
+        "navigationBarTitleText": "板块分类"
+      }
     }
   ],
   "globalStyle": {

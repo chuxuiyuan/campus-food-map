@@ -17,6 +17,15 @@
         <pc-nav active="community" />
 
         <view class="pc-col">
+          <view class="board-entry" @click="toBoards">
+            <view class="board-entry__copy">
+              <text class="pc-eyebrow">BOARD CATEGORIES</text>
+              <text class="board-entry__title">板块分类</text>
+              <text class="board-entry__desc">按板块浏览帖子，共 {{ boards.length }} 个板块</text>
+            </view>
+            <text class="board-entry__arrow">进入 →</text>
+          </view>
+
           <view class="pc-panel">
             <view class="pc-panel__head">
               <view>
@@ -35,6 +44,7 @@
             </view>
 
             <view v-if="loading" class="pc-empty">正在加载帖子…</view>
+            <view v-else-if="sort === 'following' && !loggedIn" class="pc-empty">登录后查看关注动态</view>
             <view v-else-if="!pinnedPosts.length && !normalPosts.length" class="pc-empty">暂无帖子</view>
             <template v-else>
               <view v-if="pinnedPosts.length" class="pinned">
@@ -142,6 +152,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import PcNav from '../../components/pc-nav/pc-nav.vue'
 import { fetchPostBoards, fetchPosts } from '../../api/community-posts.js'
 import { goMobile, preferredLayout } from '../../utils/layout-mode.js'
+import { isLoggedIn } from '../../utils/auth.js'
 
 const boards = ref([])
 const pinnedPosts = ref([])
@@ -151,15 +162,17 @@ const page = ref(1)
 const pageSize = 10
 const total = ref(0)
 const loading = ref(false)
+const loggedIn = ref(isLoggedIn())
 
 const rankTab = ref('hot')
 const rankPosts = ref([])
 const rankLoading = ref(false)
 
 const sorts = [
+  { value: 'recommended', label: '热门推荐' },
+  { value: 'following', label: '关注' },
   { value: 'latest', label: '最新' },
-  { value: 'hot', label: '最热' },
-  { value: 'recommended', label: '推荐' }
+  { value: 'hot', label: '最热' }
 ]
 const rankTabs = [
   { value: 'hot', label: '热帖' },
@@ -201,9 +214,19 @@ async function loadBoards() {
 }
 
 async function loadPosts() {
+  if (sort.value === 'following' && !isLoggedIn()) {
+    pinnedPosts.value = []
+    normalPosts.value = []
+    total.value = 0
+    loading.value = false
+    return
+  }
   loading.value = true
   try {
-    const data = await fetchPosts({ page: page.value, pageSize, sort: sort.value })
+    const params = { page: page.value, pageSize }
+    if (sort.value === 'following') params.feed = 'following'
+    else params.sort = sort.value
+    const data = await fetchPosts(params)
     const list = (Array.isArray(data && data.list) ? data.list : []).filter(
       (post) => !post.status || post.status === 'published'
     )
@@ -269,6 +292,10 @@ function openBoard(post) {
 
 function openBoardById(boardId) {
   uni.navigateTo({ url: `/pages/pc/board?id=${encodeURIComponent(String(boardId))}` })
+}
+
+function toBoards() {
+  uni.navigateTo({ url: '/pages/pc/boards' })
 }
 
 function toCreate() {

@@ -152,10 +152,13 @@ function toMobile() {
   goMobile()
 }
 
-onLoad(() => {
+onLoad((options) => {
   if (preferredLayout() === 'mobile') {
     goMobile()
+    return
   }
+  const preset = Number(options && options.boardId)
+  if (Number.isInteger(preset) && preset > 0) form.boardId = preset
 })
 
 onMounted(loadBoards)

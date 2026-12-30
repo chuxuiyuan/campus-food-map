@@ -7,6 +7,7 @@
           <text class="pc-h1">{{ board.name || '板块' }}</text>
         </view>
         <view class="pc-topbar__links">
+          <text class="pc-link" @click="goBoards">板块分类</text>
           <text class="pc-link" @click="goCommunity">全部帖子</text>
           <text class="pc-link" @click="toCreate">发帖</text>
           <text class="pc-link" @click="toMobile">切换到手机版</text>
@@ -35,7 +36,7 @@
             </view>
 
             <view v-if="loading" class="pc-empty">正在加载帖子…</view>
-            <view v-else-if="!posts.length" class="pc-empty">该板块暂无帖子</view>
+            <view v-else-if="!posts.length" class="pc-empty">暂无帖子</view>
             <view v-else class="post-list">
               <view v-for="post in posts" :key="post.id" class="post-card" @click="openPost(post.id)">
                 <view class="post-card__head">
@@ -65,7 +66,7 @@
             <text class="pc-panel__title">{{ board.name || '板块' }}</text>
             <text class="pc-side__text">{{ board.description || '该板块暂无简介' }}</text>
             <text class="pc-side__text cf-num">共 {{ total }} 条帖子</text>
-            <view class="pc-side__action" @click="goCommunity">返回全部帖子</view>
+            <view class="pc-side__action" @click="goBoards">返回板块分类</view>
           </view>
 
           <view class="pc-panel">
@@ -260,7 +261,11 @@ function openPost(id) {
 }
 
 function toCreate() {
-  uni.navigateTo({ url: '/pages/pc/create' })
+  uni.navigateTo({ url: `/pages/pc/create?boardId=${encodeURIComponent(String(boardId.value))}` })
+}
+
+function goBoards() {
+  uni.redirectTo({ url: '/pages/pc/boards' })
 }
 
 function goCommunity() {
