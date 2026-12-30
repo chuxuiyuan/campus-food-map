@@ -196,6 +196,30 @@
         "navigationBarTitleText": "维护店铺信息",
         "backgroundColor": "#F5F6F8"
       }
+    },
+    {
+      "path": "pages/pc/index",
+      "style": {
+        "navigationBarTitleText": "电脑版首页"
+      }
+    },
+    {
+      "path": "pages/pc/community",
+      "style": {
+        "navigationBarTitleText": "电脑版社区"
+      }
+    },
+    {
+      "path": "pages/pc/detail",
+      "style": {
+        "navigationBarTitleText": "电脑版店铺详情"
+      }
+    },
+    {
+      "path": "pages/pc/create",
+      "style": {
+        "navigationBarTitleText": "电脑版发帖"
+      }
     }
   ],
   "globalStyle": {

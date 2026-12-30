@@ -115,7 +115,7 @@
                 <text class="modal__stat-label">评分</text>
               </view>
               <view class="modal__stat">
-                <text class="modal__stat-value cf-num">¥{{ pickedShop.price }}</text>
+                <text class="modal__stat-value cf-num">{{ pickedShopPrice }}</text>
                 <text class="modal__stat-label">人均</text>
               </view>
               <view class="modal__stat">
@@ -185,6 +185,10 @@ const sortOptions = SORT_OPTIONS
 
 const modalVisible = ref(false)
 const pickedShop = ref(null)
+const pickedShopPrice = computed(() => {
+  const price = Number(pickedShop.value && pickedShop.value.price)
+  return Number.isFinite(price) && price > 0 ? `¥${price.toFixed(2)}` : '暂无人均'
+})
 
 const meta = ref(getMeta())
 const offline = ref(false)

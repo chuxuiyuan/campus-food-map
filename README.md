@@ -1,4 +1,4 @@
-# 校园食集（Campus Eats） · v0.9.7
+# 校园食集（Campus Eats） · v0.9.8
 
 收录校内食堂窗口、校内小吃与周边餐饮。系统由三端组成：
 
@@ -30,6 +30,14 @@
 - **管理后台**：新增「公告与通知」页（发布社区公告、公告发布记录、通知发送记录筛选）；保留举报记录、评价审核 / 评价管理、帖子管理、商家认领、榜单管理、用户管理；管理员不能修改用户评分、不能直接指定榜单第一名、不查看私信正文、不显示手机号 / 邮箱 / 密码 / 登录凭证
 - **接口与迁移**：新增/增强 `/api/notifications`、`/api/notifications/unread-count`、`/api/notifications/stream`、`/api/notification-settings`、`/api/conversations` 系列、`/api/ratings/mine`、`/api/admin/notifications`、`/api/admin/notifications/announcements`；迁移 `server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`（执行前备份、可重复执行，不覆盖现有数据）
 - **测试**：`server/scripts/acceptance-v0_9_0-messages.py` 37 项全部通过；`server/scripts/rls-v0_9_0-messages-test.py` 23 项全部通过；三端构建、红线扫描与 `/health` 检查通过
+
+**v0.9.8 电脑版 / 手机版双端布局（2026-12-30）**：
+
+- 新增 `/pc` 与 `/m` 入口与双端页面：电脑版三栏（左导航 / 中内容 / 右辅助栏，1200–1280 内容区），手机版单列 + 底部导航
+- 根路径按屏幕宽度、UA 或用户选择进入对应版本，切换入口在电脑版页头与手机端设置页；选择写入 localStorage 与 Cookie
+- 电脑端店铺详情使用标签页与多列推荐菜卡片，手机端为纵向卡片；发帖页两端都只保留板块选择
+- 后台电脑端保留侧边栏 / 表格 / 审核详情，手机端仅保留查看与单条审核，复杂筛选与批量操作提示前往电脑端
+- 无人均显示「暂无人均」、无评分显示「暂无评分」；评分交互与统一审核中心沿用 v0.9.7
 
 **v0.9.7 统一审核中心与评分交互（2026-12-30）**：
 

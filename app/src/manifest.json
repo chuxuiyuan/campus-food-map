@@ -1,9 +1,9 @@
 {
     "name" : "校园食集",
     "appid" : "__UNI__EE3DA10",
-    "description" : "校园食集（Campus Eats）v0.9.7：店铺目录、收藏、校园榜单（高分榜 / 人气榜 / 好评榜 / 编辑推荐榜）、整数星级评分与评价、平台测评、统一审核中心、社区帖子板块与发帖审核、私信、关注、站内短信与商家认领（原生 UniApp + REST API + 本地缓存）",
-    "versionName" : "v0.9.7",
-    "versionCode" : "907",
+    "description" : "校园食集（Campus Eats）v0.9.8：电脑版 / 手机版双端布局（/pc、/m 入口与切换）、统一审核中心、店铺目录、收藏、校园榜单（高分榜 / 人气榜 / 好评榜 / 编辑推荐榜）、整数星级评分与评价、平台测评、统一审核中心、社区帖子板块与发帖审核、私信、关注、站内短信与商家认领（原生 UniApp + REST API + 本地缓存）",
+    "versionName" : "v0.9.8",
+    "versionCode" : "908",
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,

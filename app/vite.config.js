@@ -36,14 +36,16 @@ export default defineConfig(({ command, mode }) => {
     plugins: [
       uni(),
       {
-        // UniApp H5 构建不会自动复制 app/public，这里把 Cloudflare Pages 的 _redirects 复制到产物根目录
-        name: 'copy-h5-redirects',
+        // UniApp H5 构建不会自动复制 app/public，这里把 Cloudflare Pages 的 _redirects
+        // 与 /pc、/m 双端入口页复制到产物根目录
+        name: 'copy-h5-public-files',
         apply: 'build',
         closeBundle() {
           const outDir = resolve(process.cwd(), 'dist/build/h5')
-          const source = resolve(process.cwd(), 'public/_redirects')
-          if (existsSync(outDir) && existsSync(source)) {
-            copyFileSync(source, resolve(outDir, '_redirects'))
+          if (!existsSync(outDir)) return
+          for (const name of ['_redirects', 'pc.html', 'm.html']) {
+            const source = resolve(process.cwd(), 'public', name)
+            if (existsSync(source)) copyFileSync(source, resolve(outDir, name))
           }
         }
       }

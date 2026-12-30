@@ -35,8 +35,8 @@
             <text class="shop-card__rating cf-num">{{ ratingText }}</text>
           </view>
           <view class="shop-card__meta-item">
-            <text class="shop-card__price cf-num">¥{{ shop.price }}</text>
-            <text class="shop-card__unit">人均</text>
+            <text class="shop-card__price cf-num">{{ priceText }}</text>
+            <text v-if="hasPrice" class="shop-card__unit">人均</text>
           </view>
         </view>
 
@@ -78,6 +78,15 @@ const props = defineProps({
 const emit = defineEmits(['select', 'favorite-change'])
 
 const ratingText = computed(() => formatShopRating(props.shop))
+/** 人均：0 或缺失显示「暂无人均」 */
+const hasPrice = computed(() => {
+  const price = Number(props.shop && props.shop.price)
+  return Number.isFinite(price) && price > 0
+})
+const priceText = computed(() => {
+  const price = Number(props.shop && props.shop.price)
+  return hasPrice.value ? `¥${price.toFixed(2)}` : '暂无人均'
+})
 const maxDishes = computed(() => (props.variant === 'feature' ? 4 : 2))
 const dishes = computed(() => (props.shop.recommendedDishes || []).slice(0, maxDishes.value))
 const overflow = computed(() =>

@@ -82,6 +82,7 @@ import CfButton from '../../components/cf-button/cf-button.vue'
 import { loginUser } from '../../utils/auth.js'
 import { syncFavoritesFromCloud } from '../../utils/favorites.js'
 import { hasSession } from '../../utils/session.js'
+import { getLayoutChoice, preferredLayout, setLayoutChoice } from '../../utils/layout-mode.js'
 import {
   clearAuthGuardState,
   clearLoginRedirect,
@@ -94,10 +95,20 @@ const errors = reactive({})
 const submitting = ref(false)
 const redirect = ref('')
 const canBack = ref(false)
+const fromPc = ref(false)
 let redirecting = false
+
+/** 登录成功后的落地页：电脑版进 /pc 首页，手机版进首页 */
+function layoutHome() {
+  return getLayoutChoice() === 'pc' ? '/pages/pc/index' : '/pages/index/index'
+}
 
 onLoad((options) => {
   canBack.value = getCurrentPages().length > 1
+  if (options && options.from === 'pc') {
+    fromPc.value = true
+    setLayoutChoice('pc')
+  }
   if (options && options.redirect) {
     try {
       redirect.value = decodeURIComponent(String(options.redirect))
@@ -108,6 +119,10 @@ onLoad((options) => {
   } else {
     redirect.value = getLoginRedirect()
   }
+  // 根路径分流：未从电脑版入口进入时，宽屏 / 已选择电脑版直接进入电脑版
+  if (!fromPc.value && !hasSession() && preferredLayout() === 'pc') {
+    uni.reLaunch({ url: '/pages/pc/index' })
+  }
 })
 
 onShow(() => {
@@ -115,7 +130,7 @@ onShow(() => {
   if (hasSession() && !submitting.value && !redirecting) {
     redirecting = true
     syncFavoritesFromCloud().catch(() => {})
-    uni.reLaunch({ url: '/pages/index/index' })
+    uni.reLaunch({ url: layoutHome() })
   }
 })
 
@@ -147,7 +162,7 @@ async function onSubmit() {
         uni.redirectTo({ url: target })
         return
       }
-      uni.reLaunch({ url: '/pages/index/index' })
+      uni.reLaunch({ url: layoutHome() })
     }, 300)
   } catch (error) {
     uni.showToast({ title: (error && error.message) || '登录失败，请稍后重试', icon: 'none' })
@@ -163,7 +178,7 @@ function goRegister() {
 
 function goGuest() {
   clearAuthGuardState()
-  uni.reLaunch({ url: '/pages/index/index' })
+  uni.reLaunch({ url: layoutHome() })
 }
 </script>
 

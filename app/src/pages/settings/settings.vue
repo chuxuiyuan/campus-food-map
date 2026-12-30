@@ -288,6 +288,16 @@
               </view>
             </view>
 
+            <view class="action-row" @click="switchToPc">
+              <view class="action-row__icon">
+                <cf-icon name="grid" :size="18" color="var(--cf-ink-2)" />
+              </view>
+              <view class="action-row__text">
+                <text class="action-row__label">切换到电脑版</text>
+              </view>
+              <cf-icon name="chevronRight" :size="16" color="var(--cf-ink-4)" />
+            </view>
+
             <view class="action-row">
               <view class="action-row__icon">
                 <cf-icon name="info" :size="18" color="var(--cf-ink-2)" />
@@ -348,6 +358,7 @@ import {
   updateNotificationSettings
 } from '../../api/social.js'
 import { uploadCoverImage } from '../../api/submit.js'
+import { goPc } from '../../utils/layout-mode.js'
 import {
   getProfileBio,
   setProfileBio,
@@ -356,6 +367,11 @@ import {
 } from '../../utils/user-preferences.js'
 
 const version = getVersion()
+
+/** 切换到电脑版：记住选择并进入 /pc 首页 */
+function switchToPc() {
+  goPc()
+}
 const user = ref(getSession()?.user || null)
 const loggedIn = computed(() => Boolean(user.value))
 const roleLabel = computed(() => {

@@ -15,6 +15,10 @@
       </div>
     </div>
 
+    <div v-if="isMobile" class="mobile-hint">
+      手机端仅支持查看与单条审核；复杂筛选、批量操作与完整日志请在电脑端打开。
+    </div>
+
     <section class="workbench">
       <article class="workbench__card panel" :class="{ 'is-hot': overview.pending > 0 }" @click="focusStatus('pending')">
         <div class="panel__inner">
@@ -121,7 +125,7 @@
           @selection-change="onSelectionChange"
           @row-click="onRowClick"
         >
-          <el-table-column type="selection" width="44" reserve-selection />
+          <el-table-column v-if="!isMobile" type="selection" width="44" reserve-selection />
           <el-table-column label="类型" width="104">
             <template #default="{ row }">
               <span class="type-pill" :class="`type-pill--${row.type}`">{{ row.typeLabel }}</span>
@@ -138,7 +142,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="提交人" width="140">
+          <el-table-column label="提交人" width="140" class-name="col-optional">
             <template #default="{ row }">
               <span class="muted">{{ row.submitterName }}</span>
             </template>
@@ -151,7 +155,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="提交时间" width="150">
+          <el-table-column label="提交时间" width="150" class-name="col-optional">
             <template #default="{ row }">
               <div class="time-cell">
                 <span class="num">{{ formatTime(row.createdAt) }}</span>
@@ -160,7 +164,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="系统提示" min-width="170">
+          <el-table-column label="系统提示" min-width="170" class-name="col-optional">
             <template #default="{ row }">
               <div v-if="row.duplicateHints.length" class="hint-list">
                 <span v-for="hint in row.duplicateHints" :key="hint" class="hint-chip">{{ hint }}</span>
@@ -301,6 +305,11 @@ const pageSize = 20
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const selection = ref([])
 const tableRef = ref(null)
+const isMobile = ref(false)
+function syncViewport() {
+  if (typeof window === 'undefined') return
+  isMobile.value = window.innerWidth < 900
+}
 
 const overview = reactive({ pending: 0, todayNew: 0, highPriority: 0, overdue: 0, byType: [] })
 const filters = reactive({ type: 'all', status: 'pending', keyword: '', submitter: '', shopId: '' })
@@ -666,6 +675,8 @@ function onKeydown(event) {
 }
 
 onMounted(async () => {
+  syncViewport()
+  window.addEventListener('resize', syncViewport)
   if (route.query.status) filters.status = String(route.query.status)
   if (route.query.type) filters.type = String(route.query.type)
   await Promise.all([loadOverview(), loadQueue(), loadRejectReasons()])
@@ -674,6 +685,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', syncViewport)
 })
 </script>
 
@@ -682,6 +694,16 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.mobile-hint {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(176, 123, 34, 0.1);
+  border: 1px solid rgba(176, 123, 34, 0.22);
+  font-size: 12px;
+  line-height: 1.6;
+  color: #8a5c12;
 }
 
 .workbench {
@@ -1055,6 +1077,34 @@ onBeforeUnmount(() => {
 @media (max-width: 1200px) {
   .workbench {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .toolbar__search,
+  .toolbar__filters :deep(.el-date-editor),
+  .batch-bar {
+    display: none;
+  }
+
+  .workbench {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .toolbar__filters {
+    gap: 6px;
+  }
+
+  .pager__hint {
+    display: none;
+  }
+
+  :deep(.col-optional) {
+    display: none;
+  }
+
+  :deep(.el-table__body-wrapper) {
+    overflow-x: auto;
   }
 }
 </style>

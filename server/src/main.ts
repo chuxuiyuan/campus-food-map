@@ -116,9 +116,9 @@ async function bootstrap() {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('校园食集（Campus Eats） API')
       .setDescription(
-        'v0.9.7：新增统一审核中心（聚合新店铺 / 推荐菜 / 人均建议 / 店铺修改 / 举报 / 评价申诉 / 投票举报，支持批量处理、草稿、常用驳回原因与角色分级）；发帖移除分类只保留板块；店铺评分改为先选星级再提交，支持修改 / 取消 / 删除；v0.9.6 新增板块级发帖审核。',
+        'v0.9.8：新增电脑版 / 手机版双端布局（/pc、/m 入口、切换与记忆选择）；v0.9.7：新增统一审核中心（聚合新店铺 / 推荐菜 / 人均建议 / 店铺修改 / 举报 / 评价申诉 / 投票举报，支持批量处理、草稿、常用驳回原因与角色分级）；发帖移除分类只保留板块；店铺评分改为先选星级再提交，支持修改 / 取消 / 删除；v0.9.6 新增板块级发帖审核。',
       )
-      .setVersion('0.9.7')
+      .setVersion('0.9.8')
       .addBearerAuth(
         { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
         'bearer',

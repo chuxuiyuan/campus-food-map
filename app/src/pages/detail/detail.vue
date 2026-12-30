@@ -43,7 +43,7 @@
           </view>
           <view class="stat__divider" />
           <view class="stat">
-            <text class="stat__value cf-num">¥{{ shop.price }}</text>
+            <text class="stat__value cf-num">{{ priceStatText }}</text>
             <text class="stat__label">人均</text>
           </view>
           <view class="stat__divider" />
@@ -503,6 +503,12 @@ const ratingStatText = computed(() => {
     return Number(ratingAvg.value).toFixed(1)
   }
   return '暂无评分'
+})
+
+/** 人均：0 或缺失时显示「暂无人均」，不显示 ¥0 */
+const priceStatText = computed(() => {
+  const price = Number(shop.value && shop.value.price)
+  return Number.isFinite(price) && price > 0 ? `¥${price.toFixed(2)}` : '暂无人均'
 })
 
 function requireNicknameBeforeAction(contentText) {

@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>校园食集 · 电脑版</title>
+    <script>
+      // /pc 入口：记住电脑版选择后进入电脑版首页
+      try {
+        localStorage.setItem('campus_food_layout', 'pc')
+        document.cookie = 'campus_food_layout=pc; path=/; max-age=31536000; SameSite=Lax'
+      } catch (e) {}
+      location.replace('/#/pages/pc/index')
+    </script>
+  </head>
+  <body></body>
+</html>
