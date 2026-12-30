@@ -69,23 +69,21 @@
       </view>
     </view>
 
-    <view class="ce-container">
-      <view class="board-entry" @click="goBoardsPage">
-        <view class="board-entry__copy">
-          <text class="cf-eyebrow">BOARD CATEGORIES</text>
-          <text class="board-entry__title">板块分类</text>
-          <text class="board-entry__desc">按板块浏览帖子，共 {{ boards.length }} 个板块</text>
-        </view>
-        <view class="board-entry__arrow">
-          <cf-icon name="chevronRight" :size="14" />
-        </view>
-      </view>
-    </view>
-
-    <view v-if="boards.length" class="ce-container ce-board-row">
-      <scroll-view class="ce-boards" scroll-x :show-scrollbar="false">
+    <view class="ce-container ce-board-row">
+      <scroll-view
+        class="ce-boards"
+        scroll-x
+        :scroll-into-view="activeBoardChipId"
+        :show-scrollbar="false"
+      >
         <view class="ce-boards__inner">
+          <view class="ce-board-chip ce-board-chip--entry" @click="openBoardPanel">
+            <cf-icon name="grid" :size="13" />
+            <text>板块分类</text>
+            <cf-icon name="chevronDown" :size="12" />
+          </view>
           <view
+            id="ce-board-chip-all"
             class="ce-board-chip"
             :class="{ 'is-active': activeBoardId === null }"
             @click="onBoardChange(null)"
@@ -94,6 +92,7 @@
           </view>
           <view
             v-for="board in boards"
+            :id="`ce-board-chip-${board.id}`"
             :key="board.id"
             class="ce-board-chip"
             :class="{ 'is-active': activeBoardId === board.id }"
@@ -259,6 +258,72 @@
       </template>
     </view>
 
+    <!-- 板块选择面板：半屏抽屉，不跳转页面 -->
+    <view v-if="boardPanelOpen" class="board-sheet">
+      <view class="board-sheet__mask" @click="closeBoardPanel" />
+      <view class="board-sheet__panel">
+        <view class="board-sheet__head">
+          <view class="board-sheet__heading">
+            <text class="cf-eyebrow">BOARD CATEGORIES</text>
+            <text class="board-sheet__title">板块分类</text>
+          </view>
+          <view class="board-sheet__close" @click="closeBoardPanel">
+            <cf-icon name="close" :size="16" />
+          </view>
+        </view>
+
+        <scroll-view class="board-sheet__list" scroll-y :show-scrollbar="false">
+          <view
+            class="board-option"
+            :class="{ 'is-active': activeBoardId === null }"
+            @click="selectBoardFromPanel(null)"
+          >
+            <view class="board-option__icon">
+              <cf-icon name="grid" :size="16" color="var(--cf-clay)" />
+            </view>
+            <view class="board-option__body">
+              <text class="board-option__name">全部板块</text>
+              <text class="board-option__desc">查看所有板块的帖子</text>
+            </view>
+            <text class="board-option__count cf-num">{{ totalPostCount }}</text>
+            <cf-icon
+              v-if="activeBoardId === null"
+              name="check"
+              :size="15"
+              color="var(--cf-clay)"
+            />
+          </view>
+
+          <view
+            v-for="board in boards"
+            :key="board.id"
+            class="board-option"
+            :class="{ 'is-active': activeBoardId === board.id }"
+            @click="selectBoardFromPanel(board.id)"
+          >
+            <view class="board-option__icon">
+              <cf-icon :name="board.icon || 'chat'" :size="16" color="var(--cf-clay)" />
+            </view>
+            <view class="board-option__body">
+              <text class="board-option__name">{{ board.name }}</text>
+              <text class="board-option__desc">{{ board.description || '该板块暂无简介' }}</text>
+            </view>
+            <text class="board-option__count cf-num">{{ board.postCount || 0 }}</text>
+            <cf-icon
+              v-if="activeBoardId === board.id"
+              name="check"
+              :size="15"
+              color="var(--cf-clay)"
+            />
+          </view>
+
+          <view v-if="!boards.length" class="board-sheet__empty">
+            <text>板块加载中或暂无板块</text>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
     <!-- 右下角发帖按钮：药丸造型 + 内嵌圆形图标底托 -->
     <view class="community-fab" @click="goCreate">
       <text class="community-fab__text">发帖</text>
@@ -301,11 +366,16 @@ const loggedIn = ref(false)
 const likingId = ref('')
 const boards = ref([])
 const activeBoardId = ref(null)
+const boardPanelOpen = ref(false)
 
 const activeTabId = computed(() => {
   const index = CATEGORY_TABS.indexOf(activeTab.value)
   return index >= 0 ? `ce-tab-${index}` : ''
 })
+
+const activeBoardChipId = computed(() =>
+  activeBoardId.value ? `ce-board-chip-${activeBoardId.value}` : 'ce-board-chip-all'
+)
 
 const hasMore = computed(() => rawPosts.value.length < rawTotal.value)
 const isFiltering = computed(
@@ -316,10 +386,33 @@ const isFiltering = computed(
 )
 
 const displayPosts = computed(() =>
-  rawPosts.value.map((item) => ({ ...item, views: getPostViews(item.id) }))
+  rawPosts.value
+    .filter(isPublicPost)
+    .filter(matchesActiveBoard)
+    .map((item) => ({ ...item, views: getPostViews(item.id) }))
 )
 
 const feedPosts = computed(() => displayPosts.value)
+
+const totalPostCount = computed(() =>
+  boards.value.reduce((sum, board) => sum + Number(board.postCount || 0), 0)
+)
+
+/** 只展示已发布且未隐藏的帖子（后端已过滤，前端兜底） */
+function isPublicPost(item) {
+  const status = item && item.status
+  if (status && status !== 'published') return false
+  return !(item && (item.isHidden || item.hidden))
+}
+
+/** 指定板块时按 board_id 精确匹配；帖子缺少板块信息时保留，交给接口筛选 */
+function matchesActiveBoard(item) {
+  if (!activeBoardId.value) return true
+  const raw = item && (item.board ? item.board.id : item.boardId)
+  const id = Number(raw)
+  if (!id) return true
+  return id === Number(activeBoardId.value)
+}
 
 function cacheKey() {
   return `${CACHE_KEY}_${activeTab.value}_${appliedKeyword.value.trim() || 'all'}_${activeBoardId.value || 'all'}`
@@ -588,13 +681,22 @@ function goDetail(id) {
   uni.navigateTo({ url: `/pages/community/detail?id=${encodeURIComponent(String(id))}` })
 }
 
-function goBoardsPage() {
-  uni.navigateTo({ url: '/pages/community/boards' })
-}
-
 function goBoardPage() {
   if (!activeBoardId.value) return
   uni.navigateTo({ url: `/pages/community/board?id=${encodeURIComponent(String(activeBoardId.value))}` })
+}
+
+function openBoardPanel() {
+  boardPanelOpen.value = true
+}
+
+function closeBoardPanel() {
+  boardPanelOpen.value = false
+}
+
+function selectBoardFromPanel(boardId) {
+  boardPanelOpen.value = false
+  onBoardChange(boardId)
 }
 
 function goCreate() {
@@ -679,51 +781,6 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss">
-.board-entry {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: linear-gradient(120deg, rgba(181, 70, 44, 0.1), rgba(95, 107, 58, 0.08));
-  border: 1px solid rgba(181, 70, 44, 0.18);
-
-  &__copy {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  &__title {
-    display: block;
-    margin-top: 2px;
-    @include cf-serif;
-    font-size: 16px;
-    color: var(--cf-ink);
-  }
-
-  &__desc {
-    display: block;
-    margin-top: 3px;
-    font-size: 11px;
-    color: var(--cf-ink-3);
-  }
-
-  &__arrow {
-    width: 28px;
-    height: 28px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: rgba(255, 253, 248, 0.8);
-    flex-shrink: 0;
-  }
-}
-
 .ce-board-more {
   display: inline-flex;
   align-items: center;
@@ -736,7 +793,7 @@ onUnmounted(() => {
   color: var(--cf-clay);
 }
 .ce-board-row {
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
 .ce-boards {
@@ -745,8 +802,11 @@ onUnmounted(() => {
 }
 
 .ce-boards__inner {
-  display: inline-flex;
+  display: flex;
+  width: max-content;
+  min-width: 100%;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   padding: 2px 0 4px;
 }
@@ -763,6 +823,13 @@ onUnmounted(() => {
   color: var(--cf-ink-2);
   font-size: 12px;
   flex-shrink: 0;
+
+  &--entry {
+    border-color: rgba(181, 70, 44, 0.28);
+    background: var(--cf-clay-tint);
+    color: var(--cf-clay);
+    font-weight: 600;
+  }
 
   &__count {
     font-size: 11px;
@@ -963,7 +1030,7 @@ onUnmounted(() => {
 }
 
 .community-body {
-  padding-top: 44px;
+  padding-top: 18px;
   padding-bottom: 90px;
 
   @media (min-width: 768px) {
@@ -1304,6 +1371,167 @@ onUnmounted(() => {
   @media (min-width: 768px) {
     right: 40px;
     bottom: 36px;
+  }
+}
+
+/* ── 板块选择面板：半屏抽屉 ─────────────────────────────── */
+.board-sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 900;
+
+  &__mask {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: rgba(42, 36, 32, 0.34);
+    animation: board-sheet-fade 0.22s ease-out;
+  }
+
+  &__panel {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    max-height: 62vh;
+    padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+    background: $cf-paper;
+    box-shadow: 0 -20px 48px -28px rgba(42, 36, 32, 0.45);
+    animation: board-sheet-up 0.28s $cf-ease-out;
+  }
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--cf-hairline);
+  }
+
+  &__heading {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  &__title {
+    @include cf-serif;
+    font-size: 22px;
+    line-height: 1.3;
+    color: $cf-ink;
+  }
+
+  &__close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid var(--cf-hairline);
+    background: $cf-surface;
+    color: $cf-ink-2;
+    flex-shrink: 0;
+  }
+
+  &__list {
+    flex: 1;
+    min-height: 0;
+    margin-top: 8px;
+    padding-bottom: 4px;
+    max-height: calc(62vh - 120px);
+  }
+
+  &__empty {
+    padding: 28px 0;
+    text-align: center;
+    font-size: 12px;
+    color: $cf-ink-3;
+  }
+}
+
+.board-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px;
+  margin-top: 8px;
+  border-radius: 16px;
+  border: 1px solid var(--cf-hairline);
+  background: $cf-surface;
+
+  &__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    background: var(--cf-clay-tint);
+    flex-shrink: 0;
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  &__name {
+    @include cf-serif;
+    font-size: 15px;
+    line-height: 1.3;
+    color: $cf-ink;
+  }
+
+  &__desc {
+    font-size: 11px;
+    line-height: 1.5;
+    color: $cf-ink-3;
+    @include cf-ellipsis(1);
+  }
+
+  &__count {
+    font-size: 11px;
+    color: $cf-ink-4;
+    flex-shrink: 0;
+  }
+
+  &.is-active {
+    border-color: var(--cf-clay);
+    background: var(--cf-clay-tint);
+  }
+}
+
+@keyframes board-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes board-sheet-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 </style>
