@@ -29,11 +29,11 @@
       <!-- ── 榜单头图与信息 ── -->
       <view class="cf-container ranking-hero">
         <view class="ranking-hero__cover" :class="{ 'is-empty': !ranking.coverImage }">
-          <image
+          <cf-image
             v-if="ranking.coverImage"
             class="ranking-hero__img"
             :src="ranking.coverImage"
-            mode="aspectFill"
+            :use-thumb="false"
           />
           <view v-else class="ranking-hero__placeholder">
             <text class="ranking-hero__mark">榜</text>
@@ -147,6 +147,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
+import CfImage from '../../components/cf-image/cf-image.vue'
 import EmptyState from '../../components/empty-state/empty-state.vue'
 import { fetchRankingDetail } from '../../api/ranking.js'
 import { formatShortTime, formatShopRating } from '../../utils/format.js'

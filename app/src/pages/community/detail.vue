@@ -108,12 +108,13 @@
           <text class="post-main__content">{{ post.content }}</text>
 
           <view v-if="post.images && post.images.length" class="post-media">
-            <image
+            <cf-image
               v-for="(img, idx) in post.images"
               :key="idx"
               class="post-media__img"
-              :src="resolveImageUrl(img)"
-              mode="aspectFill"
+              :src="img"
+              :use-thumb="false"
+              :preview="false"
               @click="previewImages(idx)"
             />
           </view>
@@ -324,6 +325,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
+import CfImage from '../../components/cf-image/cf-image.vue'
 import { createConversation } from '../../api/social.js'
 import {
   adminRemovePost,

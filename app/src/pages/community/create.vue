@@ -204,6 +204,7 @@ import { refreshUserProfile } from '../../utils/auth.js'
 import { getShops, resolveImageUrl } from '../../utils/storage.js'
 import { getCurrentPageUrl, requireLogin } from '../../utils/auth-guard.js'
 import { uploadCoverImage } from '../../api/submit.js'
+import { compressForUpload, isAllowedImage } from '../../utils/image-upload.js'
 
 const postId = ref('')
 const loadingPost = ref(false)
@@ -325,12 +326,19 @@ async function chooseImages() {
     return
   }
   const paths = (picked && picked.tempFilePaths) || []
+  const tempFiles = (picked && picked.tempFiles) || []
   if (!paths.length) return
   uploading.value = true
   try {
-    for (const path of paths) {
+    for (let i = 0; i < paths.length; i += 1) {
       if (images.value.length >= 9) break
-      const saved = await uploadCoverImage(path)
+      const file = tempFiles[i] && tempFiles[i].file ? tempFiles[i].file : null
+      if (!isAllowedImage(file, paths[i])) {
+        uni.showToast({ title: '仅支持 JPG / PNG / WebP 图片', icon: 'none' })
+        continue
+      }
+      const prepared = await compressForUpload(paths[i], file)
+      const saved = await uploadCoverImage(prepared)
       if (saved && saved.url) images.value.push(saved.url)
     }
     uni.showToast({ title: '图片已上传', icon: 'none' })

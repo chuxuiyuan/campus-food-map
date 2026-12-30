@@ -49,6 +49,18 @@ export function resolveImageUrl(rawUrl) {
   return url
 }
 
+/**
+ * 列表缩略图地址：新版上传的原图为 xxx_v1.jpg，配套缩略图为 xxx_v1_thumb.jpg
+ * 旧图片没有缩略图，原样返回原地址（由组件加载失败时回退原图）
+ */
+export function thumbUrlOf(rawUrl) {
+  const url = resolveImageUrl(rawUrl)
+  if (!url) return ''
+  if (!/_v\d+(?:_thumb)?\.(?:jpe?g|png|webp)(?:\?.*)?$/i.test(url)) return url
+  if (/_v\d+_thumb\./i.test(url)) return url
+  return url.replace(/(_v\d+)(\.(?:jpe?g|png|webp))(\?.*)?$/i, '$1_thumb$2$3')
+}
+
 function resolveCategoryName(raw) {
   if (raw && typeof raw === 'object') return String(raw.name || '').trim()
   return String(raw || '').trim()

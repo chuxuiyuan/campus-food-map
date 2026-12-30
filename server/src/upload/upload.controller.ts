@@ -30,6 +30,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import { join, resolve } from 'path';
+import sharp from 'sharp';
 import { Public } from '../common/decorators/public.decorator';
 import {
   formatFileSize,
@@ -41,6 +42,19 @@ const MIME_EXT: Record<string, string[]> = {
   'image/png': ['png'],
   'image/webp': ['webp'],
 };
+
+/** 图片处理版本：文件名带版本号，便于长期强缓存与后续升级 */
+const IMAGE_VERSION = 'v1';
+/** 详情页原图最大宽度 */
+const ORIGINAL_MAX_WIDTH = 1200;
+/** 列表缩略图宽度 */
+const THUMB_WIDTH = 400;
+/** 缩略图质量（JPEG / WebP） */
+const THUMB_QUALITY = 78;
+/** 原图质量（JPEG / WebP） */
+const ORIGINAL_QUALITY = 82;
+/** 解码像素上限，避免超大图拖垮进程 */
+const MAX_INPUT_PIXELS = 40_000_000;
 
 /** 公开上传防刷：同一 IP 10 分钟内最多 10 张 */
 const PUBLIC_UPLOAD_WINDOW_MS = 10 * 60 * 1000;
@@ -80,7 +94,8 @@ export class UploadController {
   })
   @ApiResponse({
     status: 200,
-    description: '上传成功，返回 { url, filename, size, mime }',
+    description:
+      '上传成功，返回 { url, thumbUrl, filename, thumbFilename, width, height, size, thumbSize, mime }（原图最大宽 1200px，缩略图宽 400px）',
     schema: {
       type: 'object',
       properties: {
@@ -89,9 +104,20 @@ export class UploadController {
         data: {
           type: 'object',
           properties: {
-            url: { type: 'string', example: 'https://api.example.com/uploads/202612/uuid.jpg' },
-            filename: { type: 'string', example: '202612/uuid.jpg' },
+            url: {
+              type: 'string',
+              example: 'https://api.example.com/uploads/202612/uuid_v1.jpg',
+            },
+            thumbUrl: {
+              type: 'string',
+              example: 'https://api.example.com/uploads/202612/uuid_v1_thumb.jpg',
+            },
+            filename: { type: 'string', example: '202612/uuid_v1.jpg' },
+            thumbFilename: { type: 'string', example: '202612/uuid_v1_thumb.jpg' },
+            width: { type: 'number', example: 1200 },
+            height: { type: 'number', example: 900 },
             size: { type: 'number', example: 102400 },
+            thumbSize: { type: 'number', example: 18200 },
             mime: { type: 'string', example: 'image/jpeg' },
           },
         },
@@ -233,19 +259,67 @@ export class UploadController {
     const now = new Date();
     const ym = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
     const ext = extRaw === 'jpeg' ? 'jpg' : extRaw;
-    // 不使用用户原始文件名，统一使用「年月目录 + UUID + 白名单扩展名」
-    const relativePath = `${ym}/${randomUUID()}.${ext}`;
-    const absolutePath = join(uploadRoot, relativePath);
+    // 不使用用户原始文件名，统一使用「年月目录 + UUID + 版本号 + 白名单扩展名」
+    const id = randomUUID();
+    const originalName = `${ym}/${id}_${IMAGE_VERSION}.${ext}`;
+    const thumbName = `${ym}/${id}_${IMAGE_VERSION}_thumb.${ext}`;
+
+    let original: { data: Buffer; width: number; height: number };
+    let thumb: { data: Buffer; width: number };
+    try {
+      // 自动按 EXIF 方向旋转；超限像素直接拒绝，避免大图拖垮进程
+      const source = sharp(buf, {
+        failOn: 'error',
+        limitInputPixels: MAX_INPUT_PIXELS,
+      }).rotate();
+      original = await this.encodeImage(source.clone(), ext, ORIGINAL_MAX_WIDTH, ORIGINAL_QUALITY);
+      thumb = await this.encodeImage(source.clone(), ext, THUMB_WIDTH, THUMB_QUALITY);
+    } catch (error) {
+      this.logger.warn(`图片解码或压缩失败 mime=${mime} size=${buf.length}`);
+      throw new BadRequestException('图片内容无法解析，请更换图片后重试');
+    }
 
     await fs.mkdir(join(uploadRoot, ym), { recursive: true });
-    await fs.writeFile(absolutePath, buf, { flag: 'wx' });
+    await fs.writeFile(join(uploadRoot, originalName), original.data, { flag: 'wx' });
+    await fs.writeFile(join(uploadRoot, thumbName), thumb.data, { flag: 'wx' });
 
     return {
-      url: `${baseUrl}/uploads/${relativePath}`,
-      filename: relativePath,
-      size: buf.length,
+      url: `${baseUrl}/uploads/${originalName}`,
+      thumbUrl: `${baseUrl}/uploads/${thumbName}`,
+      filename: originalName,
+      thumbFilename: thumbName,
+      width: original.width,
+      height: original.height,
+      size: original.data.length,
+      thumbSize: thumb.data.length,
       mime,
       maxSize,
     };
+  }
+
+  /** 按格式压缩并限制最大宽度：原图 1200px、缩略图 400px */
+  private async encodeImage(
+    source: sharp.Sharp,
+    ext: string,
+    width: number,
+    quality: number,
+  ): Promise<{ data: Buffer; width: number; height: number }> {
+    const resized = source.resize({ width, withoutEnlargement: true });
+    if (ext === 'jpg') {
+      const { data, info } = await resized
+        .jpeg({ quality, progressive: true, mozjpeg: true })
+        .toBuffer({ resolveWithObject: true });
+      return { data, width: info.width, height: info.height };
+    }
+    if (ext === 'webp') {
+      const { data, info } = await resized
+        .webp({ quality })
+        .toBuffer({ resolveWithObject: true });
+      return { data, width: info.width, height: info.height };
+    }
+    const { data, info } = await resized
+      .png({ compressionLevel: 9 })
+      .toBuffer({ resolveWithObject: true });
+    return { data, width: info.width, height: info.height };
   }
 }

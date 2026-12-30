@@ -831,7 +831,8 @@
 | POST | `/api/upload/public` | 公开 | 同上，供用户端「上传店铺」上传封面；同一 IP 10 分钟最多 10 张，超出 `429` |
 
 - 允许 MIME：`image/jpeg`、`image/png`、`image/webp`（同时校验扩展名 `.jpg/.jpeg/.png/.webp` 与文件头魔数）
-- 存储：`server/uploads/YYYYMM/<uuid>.<ext>`（`UPLOAD_DIR` 可改），不使用用户原始文件名；静态访问 `/uploads/YYYYMM/<uuid>.<ext>`；`uploads/` 已加入 `.gitignore`
+- 存储：`server/uploads/YYYYMM/<uuid>_v1.<ext>`（原图，最大宽 1200px）与 `server/uploads/YYYYMM/<uuid>_v1_thumb.<ext>`（缩略图，宽 400px）；`UPLOAD_DIR` 可改，不使用用户原始文件名；静态访问 `/uploads/...`，`Cache-Control: max-age=2592000, immutable`（30 天，文件名带版本号）
+- 处理：服务端用 sharp 按 EXIF 方向旋转并压缩；JPEG 原图质量 82 / 缩略图 78（progressive + mozjpeg），WebP 80 / 78，PNG `compressionLevel=9`；解码像素上限 4000 万
 - 响应：
 
 ```json
@@ -839,16 +840,22 @@
   "code": 0,
   "message": "ok",
   "data": {
-    "url": "http://localhost:3000/uploads/202612/<uuid>.jpg",
-    "filename": "202612/<uuid>.jpg",
+    "url": "https://api.example.com/uploads/202612/<uuid>_v1.jpg",
+    "thumbUrl": "https://api.example.com/uploads/202612/<uuid>_v1_thumb.jpg",
+    "filename": "202612/<uuid>_v1.jpg",
+    "thumbFilename": "202612/<uuid>_v1_thumb.jpg",
+    "width": 1200,
+    "height": 900,
     "size": 102400,
+    "thumbSize": 18200,
     "mime": "image/jpeg",
     "maxSize": 5242880
   }
 }
 ```
 
-- 非法类型 → `400 {"code":400,"message":"仅支持 jpg/jpeg/png/webp 图片","data":null}`；字段名不是 `file` → `400 {"code":400,"message":"上传字段名应为 file 且仅支持单张图片","data":null}`；超过上限 → `413 {"code":413,"message":"图片大小不能超过 5MB","data":null}`（默认 5MB）。
+- 列表使用 `thumbUrl`，详情页使用 `url`；旧图片（无 `_v1` 版本号）没有缩略图，前端按文件名规则取不到时自动回退原图
+- 非法类型 → `400 {"code":400,"message":"仅支持 jpg/jpeg/png/webp 图片","data":null}`；字段名不是 `file` → `400 {"code":400,"message":"上传字段名应为 file 且仅支持单张图片","data":null}`；超过上限 → `413 {"code":413,"message":"图片大小不能超过 5MB","data":null}`（默认 5MB）；图片内容无法解码 → `400 {"code":400,"message":"图片内容无法解析，请更换图片后重试","data":null}`。
 - `MAX_FILE_SIZE` 默认 `5242880`，超过 5MB 的配置仍按 5MB 执行；生产环境必须配置 HTTPS 的 `PUBLIC_BASE_URL` 或使用 Render 自动注入的 `RENDER_EXTERNAL_URL`（Railway 需显式配置 `PUBLIC_BASE_URL`），且不能为 `localhost` / `127.0.0.1`，否则上传接口返回 500 配置错误。
 
 ### 7. 数据备份与恢复（JSON 导入导出）

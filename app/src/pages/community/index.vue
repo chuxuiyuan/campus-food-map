@@ -191,12 +191,11 @@
               <text class="post-card__title">{{ item.title }}</text>
               <text class="post-card__excerpt">{{ item.content }}</text>
               <view v-if="item.images && item.images.length" class="post-card__images">
-                <image
+                <cf-image
                   v-for="(img, idx) in item.images.slice(0, 3)"
                   :key="idx"
                   class="post-card__image"
-                  :src="resolvePostImage(img)"
-                  mode="aspectFill"
+                  :src="img"
                 />
                 <text v-if="item.images.length > 3" class="post-card__image-more cf-num">
                   +{{ item.images.length - 3 }}
@@ -343,6 +342,7 @@ import { onPullDownRefresh, onReachBottom, onShow, onLoad } from '@dcloudio/uni-
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
 import CfTabbar from '../../components/cf-tabbar/cf-tabbar.vue'
+import CfImage from '../../components/cf-image/cf-image.vue'
 import { fetchPostBoards, fetchPosts, likePost, unlikePost } from '../../api/community-posts.js'
 import { hasSession } from '../../utils/session.js'
 import { requireLogin } from '../../utils/auth-guard.js'
@@ -635,10 +635,6 @@ function boardNameOf(item) {
 
 function authorIdOf(item) {
   return item?.author?.id || item?.authorId || item?.userId || ''
-}
-
-function resolvePostImage(raw) {
-  return resolveImageUrl(raw)
 }
 
 function goUserProfile(userId) {

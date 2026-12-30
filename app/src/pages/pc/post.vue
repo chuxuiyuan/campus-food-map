@@ -31,7 +31,13 @@
             </view>
             <text v-if="post.content" class="post-content">{{ post.content }}</text>
             <view v-if="images.length" class="post-images">
-              <image v-for="(img, idx) in images" :key="idx" class="post-images__img" :src="resolveImageUrl(img)" mode="aspectFill" />
+              <cf-image
+                v-for="(img, idx) in images"
+                :key="idx"
+                class="post-images__img"
+                :src="img"
+                :use-thumb="false"
+              />
             </view>
           </view>
 
@@ -87,8 +93,8 @@
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import PcNav from '../../components/pc-nav/pc-nav.vue'
+import CfImage from '../../components/cf-image/cf-image.vue'
 import { fetchPostComments, fetchPostDetail, fetchPosts } from '../../api/community-posts.js'
-import { resolveImageUrl } from '../../utils/storage.js'
 import { goMobile, preferredLayout } from '../../utils/layout-mode.js'
 
 const post = ref({})

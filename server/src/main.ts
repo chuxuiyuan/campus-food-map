@@ -83,7 +83,8 @@ async function bootstrap() {
 
   const uploadDir = resolve(process.cwd(), config.get<string>('UPLOAD_DIR') || 'uploads');
   mkdirSync(uploadDir, { recursive: true });
-  app.useStaticAssets(uploadDir, { prefix: '/uploads', maxAge: '7d', immutable: true });
+  // 上传图片带版本号文件名，可长期强缓存（30 天），旧图片仍按原地址访问
+  app.useStaticAssets(uploadDir, { prefix: '/uploads', maxAge: '30d', immutable: true });
 
   // 根路径健康检查：Railway 探活直接请求 GET /health，返回 { status: 'ok', ... }
   // 业务接口统一使用 { code, message, data }；/api/health 仍返回统一响应结构

@@ -44,11 +44,10 @@
           <view class="ranking-card__bezel">
             <view class="ranking-card__inner">
               <view class="ranking-card__cover" :class="{ 'is-empty': !item.coverImage }">
-                <image
+                <cf-image
                   v-if="item.coverImage"
                   class="ranking-card__img"
                   :src="item.coverImage"
-                  mode="aspectFill"
                 />
                 <view v-else class="ranking-card__placeholder">
                   <text class="ranking-card__mark">榜</text>
@@ -117,6 +116,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { onLoad, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import CfNav from '../../components/cf-nav/cf-nav.vue'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
+import CfImage from '../../components/cf-image/cf-image.vue'
 import EmptyState from '../../components/empty-state/empty-state.vue'
 import { fetchRankings } from '../../api/ranking.js'
 import { formatNow } from '../../utils/storage.js'

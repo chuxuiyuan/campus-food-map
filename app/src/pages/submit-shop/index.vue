@@ -212,6 +212,7 @@ import CfButton from '../../components/cf-button/cf-button.vue'
 import EmptyState from '../../components/empty-state/empty-state.vue'
 import { fetchCategories } from '../../api/shop.js'
 import { fetchMySubmissions, submitShop, uploadCoverImage } from '../../api/submit.js'
+import { compressForUpload, isAllowedImage } from '../../utils/image-upload.js'
 import { hasSession } from '../../utils/session.js'
 import {
   getCachedSubmissions,
@@ -317,8 +318,14 @@ async function chooseImage() {
     })
     const path = picked && picked.tempFilePaths && picked.tempFilePaths[0]
     if (!path) return
+    const file = picked && picked.tempFiles && picked.tempFiles[0] ? picked.tempFiles[0].file : null
+    if (!isAllowedImage(file, path)) {
+      uni.showToast({ title: '仅支持 JPG / PNG / WebP 图片', icon: 'none' })
+      return
+    }
     uploading.value = true
-    const saved = await uploadCoverImage(path)
+    const prepared = await compressForUpload(path, file)
+    const saved = await uploadCoverImage(prepared)
     if (saved && saved.url) {
       form.imageUrl = saved.url
       delete errors.imageUrl
