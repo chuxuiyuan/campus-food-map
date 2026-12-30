@@ -271,6 +271,8 @@ async function loadBoards() {
 onLoad(async (options) => {
   loadShops()
   loadBoards()
+  const presetBoardId = options && options.boardId ? String(options.boardId) : ''
+  if (/^\d+$/.test(presetBoardId)) form.boardId = Number(presetBoardId)
   postId.value = options && options.id ? decodeURIComponent(String(options.id)) : ''
   if (!hasSession()) {
     const redirect = postId.value

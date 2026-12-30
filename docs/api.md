@@ -1412,6 +1412,8 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
+| GET | `/api/admin/posts?boardId=` | 帖子管理列表新增按板块筛选（板块 ID），响应 `board` 字段 |
+
 | GET | `/api/admin/post-boards?status=&keyword=` | 全部板块（含停用），返回关联帖子数 `postCount` / `publishedPostCount`、创建人昵称 |
 | POST | `/api/admin/post-boards` | 新增板块：`name(1–20) / description(≤200) / icon / sortOrder(0–999) / status / requireApproval`；重名返回 409 |
 | PATCH | `/api/admin/post-boards/:id` | 编辑名称 / 简介 / 图标 / 排序 / 状态 / `requireApproval`，可选 `reason` 写入操作日志 |

@@ -381,3 +381,10 @@
 - **删除保护**：板块存在 1 篇帖子时 `delete-impact.canDelete=false`，`DELETE` 返回 400「正在使用中，只能停用不能删除」；删除前要求 `confirm: true` 与原因。
 - **迁移**：迁移前备份至 `server/backups/prod-supabase-before-v0_9_5-20261230-130740.json`（未提交）；迁移后 `posts=2 / post_comments=2 / polls=1 / shops=20 / shop_ratings=3` 保留，历史帖子写入 `board_id` 与快照；`post_boards` 已启用 RLS。
 - **截图**：`/workspace/campus-food-map-screenshots/v4/{admin-boards,admin-board-edit,community-board-filter,post-board-select}.png`。
+
+## 十、v0.9.5 板块功能续做验证（2026-12-30）
+
+- `GET /api/posts?boardId=1` 返回该板块帖子（total=1，`board.name = 校园闲聊`）；`GET /api/admin/posts?boardId=` 支持管理端按板块筛选。
+- 板块主页 `pages/community/board?id=1`：标题「校园闲聊」、1 篇帖子、切换板块 chip 为其余 3 个启用板块；未登录点击「发帖」走登录引导并保留 `boardId`。
+- 构建：`server npm run build`、`admin npm run build`、`app npm run build:h5` 均通过；三端已部署。
+- 截图：`/workspace/campus-food-map-screenshots/v4/board-page.png`。

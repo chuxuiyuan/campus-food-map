@@ -497,6 +497,12 @@ export class PostsService {
       countParams.push(Number(query.id));
       countConditions.push(`p.id = $${countParams.length}`);
     }
+    if (query.boardId) {
+      params.push(Number(query.boardId));
+      conditions.push(`p.board_id = $${params.length}`);
+      countParams.push(Number(query.boardId));
+      countConditions.push(`p.board_id = $${countParams.length}`);
+    }
     if (query.keyword && query.keyword.trim()) {
       const kw = `%${query.keyword.trim()}%`;
       params.push(kw);

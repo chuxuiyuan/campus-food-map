@@ -45,8 +45,11 @@
               <el-option label="正常展示" value="published" />
               <el-option label="已下架" value="hidden" />
             </el-select>
+            <el-select v-model="postFilters.boardId" placeholder="全部板块" clearable style="width: 150px" @change="searchPosts">
+              <el-option v-for="item in boardOptions" :key="item.id" :label="item.name" :value="item.id" />
+            </el-select>
             <CfButton label="搜索" icon="search" variant="soft" size="sm" @click="searchPosts" />
-            <button v-if="postFilters.keyword || postFilters.status" type="button" class="link-reset" @click="resetPostFilters">重置筛选</button>
+            <button v-if="postFilters.keyword || postFilters.status || postFilters.boardId" type="button" class="link-reset" @click="resetPostFilters">重置筛选</button>
           </div>
           <span class="toolbar__count num">共 {{ postState.total }} 条帖子</span>
         </div>
@@ -74,6 +77,14 @@
             <el-table-column label="作者" width="110">
               <template #default="{ row }">
                 <span>{{ row.author?.nickname || '未设置昵称' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="板块" width="120">
+              <template #default="{ row }">
+                <span v-if="row.board" class="board-tag" :class="{ 'is-off': !row.board.isActive }">
+                  {{ row.board.name }}
+                </span>
+                <span v-else class="muted">—</span>
               </template>
             </el-table-column>
             <el-table-column label="互动" width="100">
@@ -140,7 +151,7 @@
               </template>
             </el-table-column>
             <template #empty>
-              <div class="empty-tip">{{ postFilters.keyword || postFilters.status ? '没有符合条件的帖子。' : '还没有社区帖子。' }}</div>
+              <div class="empty-tip">{{ postFilters.keyword || postFilters.status || postFilters.boardId ? '没有符合条件的帖子。' : '还没有社区帖子。' }}</div>
             </template>
           </el-table>
 
@@ -379,6 +390,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import AppIcon from '../components/AppIcon.vue'
 import CfButton from '../components/CfButton.vue'
 import { deleteAdminRating } from '../api/ratings.js'
+import { listAdminBoards } from '../api/boards.js'
 import {
   deleteAdminComment,
   deleteAdminMessage,
@@ -401,7 +413,8 @@ const tabs = [
 
 const activeTab = ref('posts')
 
-const postFilters = reactive({ keyword: '', status: '' })
+const postFilters = reactive({ keyword: '', status: '', boardId: '' })
+const boardOptions = ref([])
 const postState = reactive({ list: [], total: 0, page: 1, pageSize: 10, loading: false })
 const commentFilters = reactive({ keyword: '', status: '' })
 const commentState = reactive({ list: [], total: 0, page: 1, pageSize: 10, loading: false })
@@ -447,6 +460,7 @@ async function loadPosts() {
     const params = { page: postState.page, pageSize: postState.pageSize }
     if (postFilters.keyword.trim()) params.keyword = postFilters.keyword.trim()
     if (postFilters.status) params.status = postFilters.status
+    if (postFilters.boardId) params.boardId = postFilters.boardId
     const data = await listAdminPosts(params)
     postState.list = Array.isArray(data?.list) ? data.list : []
     postState.total = Number(data?.total) || 0
@@ -502,7 +516,17 @@ function searchPosts() {
 function resetPostFilters() {
   postFilters.keyword = ''
   postFilters.status = ''
+  postFilters.boardId = ''
   searchPosts()
+}
+
+async function loadBoardOptions() {
+  try {
+    const data = await listAdminBoards({})
+    boardOptions.value = Array.isArray(data) ? data : []
+  } catch (error) {
+    boardOptions.value = []
+  }
 }
 
 function onPostPageChange(page) {
@@ -733,6 +757,7 @@ async function removeReportedTarget(row) {
 }
 
 onMounted(() => {
+  loadBoardOptions()
   loadPosts()
   loadComments()
   loadReports()
@@ -740,6 +765,22 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.board-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--cf-clay-soft);
+  color: var(--cf-clay);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.board-tag.is-off {
+  background: var(--cf-paper);
+  color: var(--cf-ink-3);
+}
 .moderation-tabs {
   display: flex;
   align-items: center;

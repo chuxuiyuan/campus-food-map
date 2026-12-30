@@ -743,7 +743,7 @@ function goEdit() {
 
 function goBoard(boardId) {
   if (!boardId) return
-  uni.navigateTo({ url: `/pages/community/index?boardId=${encodeURIComponent(String(boardId))}` })
+  uni.navigateTo({ url: `/pages/community/board?id=${encodeURIComponent(String(boardId))}` })
 }
 
 function goShop() {

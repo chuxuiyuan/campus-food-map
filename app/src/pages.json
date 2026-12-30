@@ -74,6 +74,13 @@
       }
     },
     {
+      "path": "pages/community/board",
+      "style": {
+        "navigationBarTitleText": "板块",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
       "path": "pages/community/my-posts",
       "style": {
         "navigationBarTitleText": "我的帖子",
