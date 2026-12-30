@@ -215,27 +215,6 @@
               >
                 <view class="rating-card__bezel">
                   <view class="rating-card__inner">
-                    <view class="rating-card__head">
-                      <view class="rating-card__head-copy">
-                        <text class="rating-card__title">
-                          {{ ratingCardTitle }}
-                        </text>
-                        <text class="rating-card__hint">{{ ratingCardHint }}</text>
-                      </view>
-                      <view class="rating-card__aside">
-                        <view
-                          class="rating-card__done"
-                          :class="{ 'is-visible': ratingSuccess && !ratingError }"
-                        >
-                          <cf-icon name="check" :size="16" color="var(--cf-olive)" />
-                        </view>
-                        <view class="rating-card__counter" :class="{ 'is-set': form.score > 0 }">
-                          <text class="rating-card__number cf-num">{{ displayedScore }}</text>
-                          <text class="rating-card__unit">/ 5</text>
-                        </view>
-                      </view>
-                    </view>
-
                     <view class="rating-card__stars" :class="{ 'is-locked': !canEditRating }">
                       <view
                         v-for="n in 5"
@@ -259,21 +238,6 @@
                       </view>
                     </view>
 
-                    <view
-                      class="rating-card__status"
-                      :class="{
-                        'is-error': !!ratingError,
-                        'is-success': ratingSuccess && !ratingError
-                      }"
-                    >
-                      <text class="rating-card__status-text">{{ ratingStatusText }}</text>
-                    </view>
-
-                    <view
-                      class="rating-card__success-line"
-                      :class="{ 'is-visible': ratingSuccess && !ratingError }"
-                    />
-
                     <textarea
                       v-if="canEditRating && form.score > 0"
                       v-model="form.review"
@@ -283,56 +247,49 @@
                       :disabled="submittingReview"
                     />
 
-                    <view v-else-if="hasSavedRating" class="rating-card__review-view">
-                      <text v-if="savedReviewText" class="rating-card__review-text">{{ savedReviewText }}</text>
-                      <text v-else class="rating-card__review-empty">未填写评价文字</text>
+                    <view v-else-if="hasSavedRating && savedReviewText" class="rating-card__review-view">
+                      <text class="rating-card__review-text">{{ savedReviewText }}</text>
                     </view>
 
-                    <view class="rating-card__foot">
-                      <text v-if="canEditRating" class="rating-card__count cf-num">{{ form.review.length }}/1000</text>
-                      <text v-else class="rating-card__count">已保存的评分与评价</text>
-                      <view class="rating-card__actions">
-                        <template v-if="hasSavedRating && !ratingEditing">
-                          <cf-button
-                            label="删除"
-                            icon="trash"
-                            variant="ghost"
-                            size="sm"
-                            :disabled="submittingReview"
-                            @tap="onDeleteRating"
-                          />
-                          <cf-button
-                            label="修改评分"
-                            icon="edit"
-                            variant="primary"
-                            size="md"
-                            :disabled="submittingReview"
-                            @tap="startEditRating"
-                          />
-                        </template>
-                        <template v-else>
-                          <cf-button
-                            v-if="hasSavedRating || ratingEditing"
-                            label="取消"
-                            icon="close"
-                            variant="ghost"
-                            size="sm"
-                            :disabled="submittingReview"
-                            @tap="cancelEditRating"
-                          />
-                          <cf-button
-                            :label="submittingReview ? '提交中…' : hasSavedRating ? '保存' : '提交评分'"
-                            icon="check"
-                            variant="primary"
-                            size="md"
-                            :disabled="!canSaveRating"
-                            @tap="onSubmitRating"
-                          />
-                        </template>
-                      </view>
+                    <view class="rating-card__actions">
+                      <template v-if="hasSavedRating && !ratingEditing">
+                        <cf-button
+                          label="删除"
+                          icon="trash"
+                          variant="ghost"
+                          size="sm"
+                          :disabled="submittingReview"
+                          @tap="onDeleteRating"
+                        />
+                        <cf-button
+                          label="修改评分"
+                          icon="edit"
+                          variant="primary"
+                          size="sm"
+                          :disabled="submittingReview"
+                          @tap="startEditRating"
+                        />
+                      </template>
+                      <template v-else>
+                        <cf-button
+                          v-if="hasSavedRating || ratingEditing"
+                          label="取消"
+                          icon="close"
+                          variant="ghost"
+                          size="sm"
+                          :disabled="submittingReview"
+                          @tap="cancelEditRating"
+                        />
+                        <cf-button
+                          :label="submittingReview ? '提交中…' : hasSavedRating ? '保存' : '提交评分'"
+                          icon="check"
+                          variant="primary"
+                          size="sm"
+                          :disabled="!canSaveRating"
+                          @tap="onSubmitRating"
+                        />
+                      </template>
                     </view>
-
-                    <text v-if="!loggedIn" class="rating-card__login-tip">登录后可提交评分</text>
                   </view>
                 </view>
               </view>
@@ -533,16 +490,6 @@ const hasVotedToday = computed(() => {
   if (shop.value && shop.value.hasVotedToday === true) return true
   return hasMyVoteToday(shopId.value)
 })
-const ratingStatusText = computed(() => {
-  if (ratingError.value) return ratingError.value
-  if (ratingSuccess.value) return ratingSuccessText.value
-  if (hasSavedRating.value && !ratingEditing.value) {
-    return '已提交评分，点击「修改评分」可调整星级与评价'
-  }
-  if (Number(form.score) > 0) return `已选择 ${form.score} 星，点击「${hasSavedRating.value ? '保存' : '提交评分'}」生效`
-  return '选择 1–5 星后，评价文字可填可不填'
-})
-
 const hasSavedRating = computed(() => Boolean(currentUserRating.value && currentUserRating.value.id))
 /** 星级是否可操作：首次评分或点击「修改评分」进入编辑态 */
 const canEditRating = computed(() => ratingEditing.value || !hasSavedRating.value)
@@ -550,14 +497,6 @@ const canSaveRating = computed(
   () => !submittingReview.value && Number.isInteger(Number(form.score)) && Number(form.score) >= 1
 )
 const savedReviewText = computed(() => String((currentUserRating.value && currentUserRating.value.review) || '').trim())
-const ratingCardTitle = computed(() => {
-  if (!hasSavedRating.value) return '写评分与评价'
-  return ratingEditing.value ? '修改我的评分与评价' : '我的评分与评价'
-})
-const ratingCardHint = computed(() => {
-  if (!hasSavedRating.value) return '点击星星选择评分，再点击「提交评分」'
-  return ratingEditing.value ? '可只改星级、只改评价，或两者都改' : '已保存，点击「修改评分」进入编辑'
-})
 
 const ratingStatText = computed(() => {
   if (ratingCount.value > 0 && ratingAvg.value !== null && Number.isFinite(Number(ratingAvg.value))) {
@@ -814,6 +753,7 @@ function triggerRatingSuccess(text) {
   ratingError.value = ''
   ratingShake.value = false
   ratingSuccess.value = false
+  uni.showToast({ title: ratingSuccessText.value, icon: 'none' })
   nextTick(() => {
     ratingSuccess.value = true
   })
@@ -823,6 +763,7 @@ function triggerRatingError(message) {
   ratingError.value = message || '评分提交失败，请稍后重试'
   ratingSuccess.value = false
   ratingShake.value = false
+  uni.showToast({ title: ratingError.value, icon: 'none' })
   if (shakeTimer) clearTimeout(shakeTimer)
   nextTick(() => {
     ratingShake.value = true
@@ -1510,151 +1451,26 @@ function goShopClaim() {
     animation: ratingCardShake 0.46s ease;
   }
 
-  &__head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 14px;
-  }
-
-  &__head-copy {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  &__eyebrow {
-    color: var(--cf-amber);
-  }
-
-  &__title {
-    display: block;
-    margin-top: 4px;
-    @include cf-serif;
-    font-size: 18px;
-    line-height: 1.4;
-    color: var(--cf-ink);
-  }
-
-  &__hint {
-    display: block;
-    margin-top: 3px;
-    font-size: 11px;
-    line-height: 1.6;
-    color: var(--cf-ink-3);
-  }
-
-  &__aside {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  &__done {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    opacity: 0;
-    transform: scale(0.7) translateX(4px);
-    transition: opacity 0.28s ease, transform 0.36s $cf-ease-spring;
-
-    &.is-visible {
-      opacity: 1;
-      transform: scale(1) translateX(0);
-    }
-  }
-
-  &__counter {
-    display: flex;
-    align-items: baseline;
-    gap: 2px;
-    color: var(--cf-ink-4);
-    transition: color 0.24s ease;
-
-    &.is-set {
-      color: var(--cf-amber);
-    }
-  }
-
-  &__number {
-    @include cf-serif;
-    @include cf-num;
-    font-size: 30px;
-    line-height: 1;
-  }
-
-  &__unit {
-    font-size: 12px;
-    color: var(--cf-ink-3);
-  }
-
   &__stars {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-top: 12px;
     padding: 2px 0;
-  }
-
-  &__status {
-    min-height: 18px;
-    margin-top: 4px;
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--cf-ink-3);
-    transition: color 0.22s ease;
-
-    &.is-error {
-      color: var(--cf-danger);
-    }
-
-    &.is-success {
-      color: var(--cf-olive);
-    }
-  }
-
-  &__success-line {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 2px;
-    background: var(--cf-olive);
-    opacity: 0;
-    transform: scaleX(0);
-    transform-origin: left center;
-    transition: transform 0.48s $cf-ease-out, opacity 0.24s ease;
-
-    &.is-visible {
-      opacity: 1;
-      transform: scaleX(1);
-    }
   }
 
   &__textarea {
     width: 100%;
-    min-height: 92px;
-    margin-top: 10px;
+    min-height: 68px;
+    margin-top: 8px;
     font-size: 14px;
-    line-height: 1.7;
+    line-height: 1.6;
     background: var(--cf-surface);
   }
 
-  &__foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-top: 10px;
-  }
-
   &__review-view {
-    margin-top: 10px;
-    padding: 12px 14px;
-    border-radius: 14px;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
     background: rgba(246, 241, 231, 0.72);
     border: 1px solid rgba(42, 36, 32, 0.06);
   }
@@ -1662,49 +1478,33 @@ function goShopClaim() {
   &__review-text {
     display: block;
     font-size: 14px;
-    line-height: 1.7;
+    line-height: 1.6;
     color: var(--cf-ink);
     word-break: break-word;
-  }
-
-  &__review-empty {
-    display: block;
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--cf-ink-3);
-  }
-
-  &__count {
-    font-size: 12px;
-    color: var(--cf-ink-3);
-    white-space: nowrap;
   }
 
   &__actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 8px;
     flex-wrap: nowrap;
     flex-shrink: 0;
     white-space: nowrap;
 
-    /* 按钮宽度随文字自适应，文字单行不换行 */
+    /* 按钮紧凑横向排列：宽度随文字自适应、单行不换行、减少左右内边距 */
     :deep(.cf-btn) {
       flex: 0 0 auto;
       width: auto;
+      gap: 8px;
+      padding: 0 4px 0 12px;
       white-space: nowrap;
     }
 
     :deep(.cf-btn__label) {
       white-space: nowrap;
     }
-  }
-
-  &__login-tip {
-    display: block;
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--cf-ink-3);
   }
 }
 
