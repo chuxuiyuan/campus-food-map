@@ -9,7 +9,7 @@ export function buildHealthPayload() {
   return {
     status: 'ok',
     service: 'campus-food-map-server',
-    version: '0.9.6',
+    version: '0.9.7',
     time: new Date().toISOString(),
     uptimeSec: Math.round((Date.now() - metricsStartedAt()) / 1000),
     startedAt: new Date(metricsStartedAt()).toISOString(),

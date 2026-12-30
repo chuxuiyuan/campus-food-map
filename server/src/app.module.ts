@@ -17,6 +17,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { RankingsModule } from './rankings/rankings.module';
 import { AuditModule } from './audit/audit.module';
 import { RatingsModule } from './ratings/ratings.module';
+import { ReviewCenterModule } from './review-center/review-center.module';
 import { CommunityModule } from './community/community.module';
 import { CommunityPostsModule } from './community/community-posts.module';
 import { FavoritesModule } from './favorites/favorites.module';
@@ -48,6 +49,7 @@ import { PublicCacheInterceptor } from './common/cache/public-cache.interceptor'
     AuditModule,
     RankingsModule,
     RatingsModule,
+    ReviewCenterModule,
     AdminUsersModule,
     CommunityModule,
     CommunityPostsModule,

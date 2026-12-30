@@ -40,14 +40,6 @@ export class CreatePostDto {
   @Min(1, { message: '店铺 ID 不正确' })
   shopId?: number;
 
-  @ApiPropertyOptional({
-    example: 'food',
-    description: '社区分类：food 美食分享 / shop 店铺讨论 / help 求助，默认 food',
-  })
-  @IsOptional()
-  @IsIn(['food', 'shop', 'help'], { message: '分类只能是 food / shop / help' })
-  category?: 'food' | 'shop' | 'help';
-
   @ApiPropertyOptional({ example: [], description: '帖子图片 URL 列表，最多 9 张' })
   @IsOptional()
   @IsArray({ message: 'images 必须为数组' })

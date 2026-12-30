@@ -116,9 +116,9 @@ async function bootstrap() {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('校园食集（Campus Eats） API')
       .setDescription(
-        'v0.9.6：板块级发帖审核（板块可开启需审核，新帖进入待审核、后台审核队列通过 / 驳回并通知作者）；v0.9.5 新增帖子板块（管理端增删改启停排序、发帖必选启用板块、社区板块筛选、历史帖子保留板块名称快照）；v0.9.0 新增登录用户整数评分与评价、管理员平台测评（与用户评分分开存储）、评分审核与审计记录、自动榜单（高分榜 / 人气榜 / 好评榜 / 编辑推荐榜）、帖子置顶有效期与管理操作日志；保留游客浏览公开店铺、榜单、评分与评论，以及 Supabase Auth 账号、店铺审核、社区 / 私信 / 关注 / 通知 / 商家认领能力。点击右上角 Authorize 输入 Supabase access token 后即可调试需登录接口。',
+        'v0.9.7：新增统一审核中心（聚合新店铺 / 推荐菜 / 人均建议 / 店铺修改 / 举报 / 评价申诉 / 投票举报，支持批量处理、草稿、常用驳回原因与角色分级）；发帖移除分类只保留板块；店铺评分改为先选星级再提交，支持修改 / 取消 / 删除；v0.9.6 新增板块级发帖审核。',
       )
-      .setVersion('0.9.6')
+      .setVersion('0.9.7')
       .addBearerAuth(
         { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
         'bearer',

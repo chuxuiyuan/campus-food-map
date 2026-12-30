@@ -1446,3 +1446,47 @@
 - 审核通过 → `published` 并公开展示；驳回 → `rejected`，`review_note` 作为作者可见的驳回原因。
 - 审核结果在同一事务内写入 `post_review` 站内短信（事项类型「帖子审核」，含结果、原因与详情入口），并写入 `admin_operation_logs`（`post_approve / post_reject`）。
 - 权限：未登录 401，普通用户 403。
+
+## v0.9.7 增量 · 统一审核中心与评分交互（2026-12-30）
+
+### 1. 统一审核中心（需审核员 `reviewer` / 运营 `operator` / `admin` / `super_admin`）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/review/overview` | 工作台概览：`pending / todayNew / highPriority / overdue` 与按类型待办 `byType[]` |
+| GET | `/api/admin/review/queue` | 统一队列，聚合 `shop / dish / price / shop_edit / report / appeal / poll_report`；参数 `type / status / shopId / submitter / from / to / keyword / page / pageSize` |
+| GET | `/api/admin/review/next` | 下一条待审核（`type / currentKey / shopId`），用于「审核后跳到下一条」 |
+| GET | `/api/admin/review/shops/:id` | 店铺聚合审核页：店铺信息、当前人均、待审核推荐菜、人均建议合并统计、店铺修改、举报、申诉、历史记录 |
+| PATCH | `/api/admin/review/items/:type/:id` | 单条处理：`approve / reject / approve_with_changes / hide / delete / duplicate / merge`；驳回原因必填（≤300） |
+| POST | `/api/admin/review/batch` | 批量处理（最多 50 条）：`approve / reject / hide / duplicate`；批量驳回统一原因必填；人均建议不支持批量通过 |
+| GET | `/api/admin/review/reject-reasons` | 常用驳回原因（按类型返回 `all` + 该类型） |
+| GET / PUT | `/api/admin/review/draft` | 读取 / 保存审核草稿（`scope` 默认 `review_center`） |
+
+规则：
+
+- 队列项 `status` 统一为 `pending / approved / rejected / hidden / deleted / duplicate / merged`；`priority = high` 表示举报类待办或超过 24 小时，`overdue = true` 表示超过 48 小时
+- 审核员仅可通过 / 驳回 / 标记重复 / 合并；隐藏、删除、修改后通过、确认正式人均需运营及以上角色（`403`）
+- 通过推荐菜写入 `dishes`（同店同名只保留一条）；通过人均建议写入 `shops.price` 并置 `avg_price_source = 'suggestion'`；通过店铺修改仅更新名称 / 位置 / 人均 / 营业时间 / 简介 / 标签
+- 删除为逻辑删除（`status = deleted`），合并记录 `merged_into_id`，均不物理删除原始数据
+- 每次处理在同一事务内更新状态、正式数据、`admin_operation_logs`（含 `old_value / new_value`）与站内短信（`type = suggestion_review`，进入「消息 → 站内短信」）
+- 站内短信只包含店铺名称、事项类型、处理结果、原因、时间与详情入口，不含内部来源、管理员备注或其他用户个人信息
+
+### 2. 用户提交（需登录）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/shops/:id/dish-suggestions` | 推荐菜建议 `{ name, price?, note? }`，固定 `pending` |
+| POST | `/api/shops/:id/avg-price-suggestions` | 人均建议 `{ amount, note? }`，固定 `pending` |
+| POST | `/api/shops/:id/edit-requests` | 店铺修改申请 `{ payload, note? }`，仅允许名称 / 位置 / 人均 / 营业时间 / 简介 / 标签 |
+
+### 3. 评分接口变化
+
+- 首次评分：`POST /api/shops/:id/ratings`（body 仅 `score` 1–5 整数 + 可选 `review`）
+- 修改评分：`PATCH /api/shops/:id/ratings/me`（新增，等价旧 `PATCH /api/shops/:id/ratings`）
+- 删除评分：`DELETE /api/shops/:id/ratings/me`（新增，等价旧 `DELETE /api/shops/:id/ratings`）
+- 同一用户对同一店铺仅一条有效评分；前端不得提交 `user_id`；未选择星级时前端禁用提交 / 保存按钮
+- 公开接口不返回 `avg_price_source / avg_price_updated_by / reviewed_by` 等管理字段
+
+### 4. 发帖接口变化
+
+- `POST /api/posts` 与 `PATCH /api/posts/:id` 移除 `category` 字段（传入将被白名单拒绝），发帖只提交 `boardId`；历史帖子分类保持不变

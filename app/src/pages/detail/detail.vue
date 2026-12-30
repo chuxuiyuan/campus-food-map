@@ -218,9 +218,9 @@
                     <view class="rating-card__head">
                       <view class="rating-card__head-copy">
                         <text class="rating-card__title">
-                          {{ currentUserRating ? '修改我的评分与评价' : '写评分与评价' }}
+                          {{ ratingCardTitle }}
                         </text>
-                        <text class="rating-card__hint">点击星星评分</text>
+                        <text class="rating-card__hint">{{ ratingCardHint }}</text>
                       </view>
                       <view class="rating-card__aside">
                         <view
@@ -236,7 +236,7 @@
                       </view>
                     </view>
 
-                    <view class="rating-card__stars">
+                    <view class="rating-card__stars" :class="{ 'is-locked': !canEditRating }">
                       <view
                         v-for="n in 5"
                         :key="n"
@@ -244,6 +244,7 @@
                         :class="{
                           'is-active': n <= form.score,
                           'is-dim': form.score > 0 && n > form.score,
+                          'is-locked': !canEditRating,
                           'is-clicked': starPulse.active && starPulse.index === n,
                           'is-nudge':
                             starPulse.active && starPulse.repeat && starPulse.index === n
@@ -274,33 +275,60 @@
                     />
 
                     <textarea
+                      v-if="canEditRating && form.score > 0"
                       v-model="form.review"
                       class="cf-textarea rating-card__textarea"
                       maxlength="1000"
-                      placeholder="填写文字评价（选填）"
+                      placeholder="填写文字评价（选填，可留空）"
                       :disabled="submittingReview"
                     />
 
+                    <view v-else-if="hasSavedRating" class="rating-card__review-view">
+                      <text v-if="savedReviewText" class="rating-card__review-text">{{ savedReviewText }}</text>
+                      <text v-else class="rating-card__review-empty">未填写评价文字</text>
+                    </view>
+
                     <view class="rating-card__foot">
-                      <text class="rating-card__count cf-num">{{ form.review.length }}/1000</text>
+                      <text v-if="canEditRating" class="rating-card__count cf-num">{{ form.review.length }}/1000</text>
+                      <text v-else class="rating-card__count">已保存的评分与评价</text>
                       <view class="rating-card__actions">
-                        <cf-button
-                          v-if="currentUserRating"
-                          label="删除我的评分"
-                          icon="trash"
-                          variant="ghost"
-                          size="sm"
-                          :disabled="submittingReview"
-                          @tap="onDeleteRating"
-                        />
-                        <cf-button
-                          :label="submittingReview ? '提交中…' : currentUserRating ? '保存修改' : '提交评分'"
-                          icon="check"
-                          variant="primary"
-                          size="md"
-                          :disabled="submittingReview"
-                          @tap="onSubmitRating"
-                        />
+                        <template v-if="hasSavedRating && !ratingEditing">
+                          <cf-button
+                            label="删除"
+                            icon="trash"
+                            variant="ghost"
+                            size="sm"
+                            :disabled="submittingReview"
+                            @tap="onDeleteRating"
+                          />
+                          <cf-button
+                            label="修改评分"
+                            icon="edit"
+                            variant="primary"
+                            size="md"
+                            :disabled="submittingReview"
+                            @tap="startEditRating"
+                          />
+                        </template>
+                        <template v-else>
+                          <cf-button
+                            v-if="hasSavedRating || ratingEditing"
+                            label="取消"
+                            icon="close"
+                            variant="ghost"
+                            size="sm"
+                            :disabled="submittingReview"
+                            @tap="cancelEditRating"
+                          />
+                          <cf-button
+                            :label="submittingReview ? '提交中…' : hasSavedRating ? '保存' : '提交评分'"
+                            icon="check"
+                            variant="primary"
+                            size="md"
+                            :disabled="!canSaveRating"
+                            @tap="onSubmitRating"
+                          />
+                        </template>
                       </view>
                     </view>
 
@@ -470,6 +498,7 @@ const reviewsLoading = ref(false)
 const reviewsLoadingMore = ref(false)
 const reviewsFailed = ref(false)
 const submittingReview = ref(false)
+const ratingEditing = ref(false)
 const loggedIn = ref(hasSession())
 const currentUserId = ref((getCurrentUser() && getCurrentUser().id) || '')
 const form = reactive({ score: 0, review: '' })
@@ -507,7 +536,27 @@ const hasVotedToday = computed(() => {
 const ratingStatusText = computed(() => {
   if (ratingError.value) return ratingError.value
   if (ratingSuccess.value) return ratingSuccessText.value
-  return '评分范围 1–5 星，点击星星即提交整数评分'
+  if (hasSavedRating.value && !ratingEditing.value) {
+    return '已提交评分，点击「修改评分」可调整星级与评价'
+  }
+  if (Number(form.score) > 0) return `已选择 ${form.score} 星，点击「${hasSavedRating.value ? '保存' : '提交评分'}」生效`
+  return '选择 1–5 星后，评价文字可填可不填'
+})
+
+const hasSavedRating = computed(() => Boolean(currentUserRating.value && currentUserRating.value.id))
+/** 星级是否可操作：首次评分或点击「修改评分」进入编辑态 */
+const canEditRating = computed(() => ratingEditing.value || !hasSavedRating.value)
+const canSaveRating = computed(
+  () => !submittingReview.value && Number.isInteger(Number(form.score)) && Number(form.score) >= 1
+)
+const savedReviewText = computed(() => String((currentUserRating.value && currentUserRating.value.review) || '').trim())
+const ratingCardTitle = computed(() => {
+  if (!hasSavedRating.value) return '写评分与评价'
+  return ratingEditing.value ? '修改我的评分与评价' : '我的评分与评价'
+})
+const ratingCardHint = computed(() => {
+  if (!hasSavedRating.value) return '点击星星选择评分，再点击「提交评分」'
+  return ratingEditing.value ? '可只改星级、只改评价，或两者都改' : '已保存，点击「修改评分」进入编辑'
 })
 
 const ratingStatText = computed(() => {
@@ -638,12 +687,10 @@ async function loadRatingSummary() {
   distribution.value = summary.distribution || {}
   currentUserRating.value = summary.user_rating ?? summary.currentUserRating ?? summary.myRating ?? null
   const normalized = normalizeScore(currentUserRating.value && currentUserRating.value.score)
-  form.score = normalized
-  if (!scoreCounting.value) displayedScore.value = normalized
-  if (currentUserRating.value) {
-    form.review = currentUserRating.value.review || ''
-  } else {
-    form.review = ''
+  if (!ratingEditing.value) {
+    form.score = normalized
+    if (!scoreCounting.value) displayedScore.value = normalized
+    form.review = currentUserRating.value ? currentUserRating.value.review || '' : ''
   }
 }
 
@@ -788,6 +835,7 @@ function triggerRatingError(message) {
 
 function onStarClick(value) {
   if (submittingReview.value) return
+  if (!canEditRating.value) return
   const score = normalizeScore(value)
   if (!score) return
   const repeat = Number(form.score) === score
@@ -796,7 +844,35 @@ function onStarClick(value) {
   ratingSuccess.value = false
   triggerStarPulse(score, repeat)
   animateScoreTo(score)
-  onSubmitRating()
+}
+
+/** 进入编辑态：回填当前星级与评价，星级恢复可操作 */
+function startEditRating() {
+  if (submittingReview.value || !hasSavedRating.value) return
+  const saved = currentUserRating.value
+  form.score = normalizeScore(saved && saved.score)
+  form.review = (saved && saved.review) || ''
+  displayedScore.value = form.score
+  ratingEditing.value = true
+  ratingError.value = ''
+  ratingSuccess.value = false
+}
+
+/** 取消修改：放弃本次选择，恢复已保存的评分与评价 */
+function cancelEditRating() {
+  if (submittingReview.value) return
+  if (hasSavedRating.value) {
+    form.score = normalizeScore(currentUserRating.value && currentUserRating.value.score)
+    form.review = (currentUserRating.value && currentUserRating.value.review) || ''
+    displayedScore.value = form.score
+  } else {
+    form.score = 0
+    form.review = ''
+    displayedScore.value = 0
+  }
+  ratingEditing.value = false
+  ratingError.value = ''
+  ratingSuccess.value = false
 }
 
 function avatarText(name) {
@@ -873,9 +949,10 @@ async function onSubmitRating() {
   if (!requireNicknameBeforeAction('评分前请先在个人资料中完善昵称')) return
   const rawScore = Number(form.score)
   if (!Number.isInteger(rawScore) || rawScore < 1 || rawScore > 5) {
-    triggerRatingError('请点击星星选择 1–5 的整数评分')
+    triggerRatingError('请先选择 1–5 星的整数评分')
     return
   }
+  if (!canSaveRating.value) return
   const score = rawScore
   const review = String(form.review || '').trim()
   if (review.length > 1000) {
@@ -885,9 +962,9 @@ async function onSubmitRating() {
   submittingReview.value = true
   ratingSuccess.value = false
   ratingError.value = ''
+  const isUpdate = hasSavedRating.value
   try {
     const payload = { score, review }
-    const isUpdate = Boolean(currentUserRating.value && currentUserRating.value.id)
     if (isUpdate) {
       await updateShopRating(shopId.value, payload)
     } else {
@@ -899,12 +976,14 @@ async function onSubmitRating() {
     }
     scoreCounting.value = false
     displayedScore.value = score
+    ratingEditing.value = false
     await loadRatings(true)
     displayedScore.value = score
     triggerRatingSuccess(isUpdate ? '评分与评价已更新' : '评分已提交')
   } catch (error) {
+    // 失败时保留已选星级与评价，提示重试
     const msg = (error && error.message) || '评分提交失败，请稍后重试'
-    triggerRatingError(msg)
+    triggerRatingError(`${msg}，请重试`)
   } finally {
     submittingReview.value = false
   }
@@ -913,9 +992,9 @@ async function onSubmitRating() {
 function onDeleteRating() {
   if (submittingReview.value || !shopId.value) return
   uni.showModal({
-    title: '删除我的评分',
+    title: '删除评分',
     content: '删除后平均分与星级分布会重新计算，确定删除吗？',
-    confirmText: '确认删除',
+    confirmText: '删除',
     success: async (res) => {
       if (!res.confirm) return
       submittingReview.value = true
@@ -925,6 +1004,7 @@ function onDeleteRating() {
         form.score = 0
         displayedScore.value = 0
         currentUserRating.value = null
+        ratingEditing.value = false
         await loadRatings(true)
         triggerRatingSuccess('评分已删除')
       } catch (error) {
@@ -1571,15 +1651,53 @@ function goShopClaim() {
     margin-top: 10px;
   }
 
+  &__review-view {
+    margin-top: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(246, 241, 231, 0.72);
+    border: 1px solid rgba(42, 36, 32, 0.06);
+  }
+
+  &__review-text {
+    display: block;
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--cf-ink);
+    word-break: break-word;
+  }
+
+  &__review-empty {
+    display: block;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--cf-ink-3);
+  }
+
   &__count {
     font-size: 12px;
     color: var(--cf-ink-3);
+    white-space: nowrap;
   }
 
   &__actions {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    white-space: nowrap;
+
+    /* 按钮宽度随文字自适应，文字单行不换行 */
+    :deep(.cf-btn) {
+      flex: 0 0 auto;
+      width: auto;
+      white-space: nowrap;
+    }
+
+    :deep(.cf-btn__label) {
+      white-space: nowrap;
+    }
   }
 
   &__login-tip {
@@ -1599,6 +1717,14 @@ function goShopClaim() {
   height: 42px;
   cursor: pointer;
   transition: transform 0.3s $cf-ease-spring, opacity 0.22s ease;
+
+  &.is-locked {
+    cursor: default;
+
+    &:active {
+      transform: none;
+    }
+  }
 
   &::before {
     content: '';

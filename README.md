@@ -31,6 +31,14 @@
 - **接口与迁移**：新增/增强 `/api/notifications`、`/api/notifications/unread-count`、`/api/notifications/stream`、`/api/notification-settings`、`/api/conversations` 系列、`/api/ratings/mine`、`/api/admin/notifications`、`/api/admin/notifications/announcements`；迁移 `server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`（执行前备份、可重复执行，不覆盖现有数据）
 - **测试**：`server/scripts/acceptance-v0_9_0-messages.py` 37 项全部通过；`server/scripts/rls-v0_9_0-messages-test.py` 23 项全部通过；三端构建、红线扫描与 `/health` 检查通过
 
+**v0.9.7 统一审核中心与评分交互（2026-12-30）**：
+
+- 管理后台新增「统一审核中心」：聚合新店铺 / 推荐菜 / 人均建议 / 店铺修改 / 举报 / 评价申诉 / 投票举报，支持筛选、批量处理、常用驳回原因、审核草稿、快捷键与下一条跳转；工作台首页展示待审核 / 今日新增 / 高优先级 / 已超时
+- 新增店铺聚合审核页：店铺信息、当前人均、待审核推荐菜、人均建议合并统计、已通过内容、历史记录与相关举报同页处理；正式人均只由管理员逐条确认
+- 发帖页移除分类选择，只保留板块并强制选择启用板块（只提交 `boardId`）；历史帖子分类与板块不受影响
+- 店铺评分改为「选星级 → 提交」两步：提交成功显示星级与评价并切换「修改评分」，支持保存 / 取消 / 删除，防重复提交，失败保留输入；修改与删除走 `/ratings/me`
+- 新增角色 `reviewer`（审核员）与 `operator`（运营），与管理员 / 超级管理员分级；迁移 `server/sql/migrations/20261230_v0_9_7_review_center.sql`（执行前备份）
+
 **v0.9.6 板块级发帖审核（2026-12-30）**：
 
 - 板块可开启「发帖需要审核」：新帖进入 `pending`，不公开、不推送；作者在「我的帖子」看到审核中 / 驳回原因，可编辑后重新提交

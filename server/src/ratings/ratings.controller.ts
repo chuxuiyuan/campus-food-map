@@ -85,6 +85,35 @@ export class RatingsController {
     return this.ratingsService.getAdminRating(id, user?.id);
   }
 
+  @Patch(':id/ratings/me')
+  @RequireAuth()
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: '修改我的评分与评价（需登录，等价于 PATCH /shops/:id/ratings）',
+    description: '只能修改当前登录用户自己的评分；body 可只含 score、只含 review 或同时包含；评分被管理员隐藏或删除后不可自行修改。',
+  })
+  updateMine(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateRatingDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.ratingsService.updateRating(id, user.id, dto);
+  }
+
+  @Delete(':id/ratings/me')
+  @RequireAuth()
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: '删除我的评分与评价（需登录，等价于 DELETE /shops/:id/ratings）',
+    description: '仅可删除当前登录用户自己的评分；删除后重新计算平均分、评分人数与星级分布，页面恢复为暂无评分。',
+  })
+  removeMine(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.ratingsService.deleteOwnRating(id, user.id);
+  }
+
   @Post(':id/ratings')
   @RequireAuth()
   @HttpCode(200)

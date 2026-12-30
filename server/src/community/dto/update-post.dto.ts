@@ -36,14 +36,6 @@ export class UpdatePostDto {
   @Min(1, { message: '店铺 ID 不正确' })
   shopId?: number | null;
 
-  @ApiPropertyOptional({
-    example: 'food',
-    description: '社区分类：food 美食分享 / shop 店铺讨论 / help 求助',
-  })
-  @IsOptional()
-  @IsIn(['food', 'shop', 'help'], { message: '分类只能是 food / shop / help' })
-  category?: 'food' | 'shop' | 'help';
-
   @ApiPropertyOptional({ example: 1, description: '更换所属板块（可选，必须是启用中的板块）' })
   @IsOptional()
   @Type(() => Number)

@@ -27,17 +27,17 @@ export function submitShopRating(shopId, payload) {
   })
 }
 
-/** 修改自己的评分与评价（需登录） */
+/** 修改自己的评分与评价（需登录，PATCH /shops/:id/ratings/me） */
 export function updateShopRating(shopId, payload) {
-  return request(`/shops/${encodeURIComponent(String(shopId))}/ratings`, {
+  return request(`/shops/${encodeURIComponent(String(shopId))}/ratings/me`, {
     method: 'PATCH',
     data: { score: payload.score, review: payload.review || '' }
   })
 }
 
-/** 删除自己的评分与评价（需登录） */
+/** 删除自己的评分与评价（需登录，DELETE /shops/:id/ratings/me） */
 export function deleteShopRating(shopId) {
-  return request(`/shops/${encodeURIComponent(String(shopId))}/ratings`, {
+  return request(`/shops/${encodeURIComponent(String(shopId))}/ratings/me`, {
     method: 'DELETE'
   })
 }

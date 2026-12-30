@@ -1039,3 +1039,17 @@ RLS 本地验证脚本：`server/scripts/rls-v0_9_0-messages-test.py`（23 项�
 - `posts_status_check` 约束扩展为 `published / hidden / pending / rejected`；
 - 新增索引 `idx_posts_status_board_created (status, board_id, created_at DESC)` 支撑待审核队列与板块内审核状态查询；
 - 审核与通知在服务层同一事务内完成：更新 `posts` 状态 + 写入 `notifications (type = 'post_review')`。
+
+## v0.9.7 增量 · 统一审核中心
+
+迁移文件：`server/sql/migrations/20261230_v0_9_7_review_center.sql`（执行前备份；单事务、可重复执行；不修改既有店铺 / 帖子 / 评论 / 投票 / 评分数据）。
+
+- `dish_suggestions`：推荐菜建议（`shop_id / user_id / name / price / note / images / status / merged_into_id / review_note / reviewed_by / reviewed_at`），状态 `pending / approved / rejected / hidden / deleted / duplicate / merged`
+- `avg_price_suggestions`：人均建议（`amount / note / evidence_count / images` + 同一状态集合与审核字段）
+- `shop_edit_requests`：店铺修改申请（`payload JSONB` 仅名称 / 位置 / 人均 / 营业时间 / 简介 / 标签 + 同一状态集合与审核字段）
+- `review_drafts`：审核草稿（`admin_id + scope` 唯一，`payload JSONB`）
+- `review_reject_reasons`：常用驳回原因（按类型 `all / shop / dish / price / report / appeal / poll_report`，内置 9 条常用原因）
+- `admin_operation_logs` 新增 `old_value / new_value JSONB`（记录操作人、对象、类型、原值、新值、原因与时间，不记录密码 / 手机号 / 邮箱 / 私信正文）
+- `shops` 新增 `avg_price_source / avg_price_updated_by / avg_price_updated_at`（仅后台使用，公开接口不返回）
+- `profiles.role` 取值扩展为 `user / reviewer / operator / admin / super_admin`，`is_admin()` 同步识别审核员与运营；审核员 / 运营仅能访问 `@Roles` 显式授权的审核中心接口
+- 新表启用 RLS 并撤销 `anon / authenticated` 写权限，`review_reject_reasons` 仅管理员可读

@@ -33,6 +33,18 @@ const routes = [
         meta: { title: '店铺审核', requiresAuth: true }
       },
       {
+        path: 'review-center',
+        name: 'reviewCenter',
+        component: () => import('../views/ReviewCenter.vue'),
+        meta: { title: '统一审核中心', requiresAuth: true }
+      },
+      {
+        path: 'review/shops/:id',
+        name: 'reviewShopDetail',
+        component: () => import('../views/ShopReviewDetail.vue'),
+        meta: { title: '店铺聚合审核', requiresAuth: true }
+      },
+      {
         path: 'rankings',
         name: 'rankings',
         component: () => import('../views/Rankings.vue'),

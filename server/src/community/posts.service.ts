@@ -273,7 +273,8 @@ export class PostsService {
         content: dto.content,
         shopId: dto.shopId ?? null,
         images: this.normalizeImages(dto.images),
-        category: dto.category || 'food',
+        // v0.9.7 起发帖不再提交分类，统一按默认值写入，历史帖子分类保持不变
+        category: 'food',
         boardId: board.id,
         boardNameSnapshot: board.name,
         isPinned: false,
@@ -307,7 +308,6 @@ export class PostsService {
     if (dto.content !== undefined) post.content = dto.content;
     if (dto.shopId !== undefined) post.shopId = dto.shopId === null ? null : Number(dto.shopId);
     if (dto.images !== undefined) post.images = this.normalizeImages(dto.images);
-    if (dto.category !== undefined) post.category = dto.category;
     let reviewBoard: { requireApproval: boolean } | null = null;
     if (dto.boardId !== undefined && Number(dto.boardId) !== Number(post.boardId)) {
       const board = await this.postBoardsService.requireActiveBoard(Number(dto.boardId));

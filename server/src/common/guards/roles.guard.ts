@@ -11,6 +11,7 @@ import { AppRole, ROLES_KEY } from '../decorators/roles.decorator';
 /**
  * 角色守卫：@Roles('admin', 'super_admin') 标记的接口需要对应角色；
  * 所有 /admin 路径默认也要求管理员角色，避免遗漏装饰器导致越权。
+ * 审核员 / 运营仅通过 @Roles 显式授权的审核中心接口访问管理能力。
  */
 @Injectable()
 export class RolesGuard implements CanActivate {

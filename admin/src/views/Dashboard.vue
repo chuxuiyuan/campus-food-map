@@ -27,6 +27,48 @@
     </div>
 
     <template v-else>
+      <section class="review-hub panel">
+        <div class="panel__inner">
+          <div class="review-hub__head">
+            <div>
+              <span class="eyebrow">REVIEW WORKBENCH</span>
+              <h2>审核工作台</h2>
+              <p>新店铺、推荐菜、人均建议、店铺修改、举报、评价申诉与投票举报的统一待办。</p>
+            </div>
+            <CfButton label="进入统一审核中心" icon="chevronRight" variant="primary" size="sm" @click="router.push('/review-center')" />
+          </div>
+          <div class="review-hub__stats">
+            <button type="button" class="review-hub__card" @click="router.push('/review-center?status=pending')">
+              <span>待审核</span>
+              <strong class="num">{{ reviewOverview.pending }}</strong>
+              <small>全部审核类型</small>
+            </button>
+            <button type="button" class="review-hub__card" @click="router.push('/review-center?status=pending')">
+              <span>今日新增</span>
+              <strong class="num">{{ reviewOverview.todayNew }}</strong>
+              <small>今天提交的待办</small>
+            </button>
+            <button type="button" class="review-hub__card" @click="router.push('/review-center?status=pending')">
+              <span>高优先级</span>
+              <strong class="num">{{ reviewOverview.highPriority }}</strong>
+              <small>举报 / 申诉 / 超 24 小时</small>
+            </button>
+            <button type="button" class="review-hub__card" :class="{ 'is-warn': reviewOverview.overdue > 0 }" @click="router.push('/review-center?status=pending')">
+              <span>已超时</span>
+              <strong class="num">{{ reviewOverview.overdue }}</strong>
+              <small>待审核超过 48 小时</small>
+            </button>
+          </div>
+          <div class="review-hub__types">
+            <span
+              v-for="item in reviewOverview.byType"
+              :key="item.type"
+              class="review-hub__type"
+            >{{ item.label }} <strong class="num">{{ item.pending }}</strong></span>
+          </div>
+        </div>
+      </section>
+
       <section class="stat-grid" v-loading="loading">
         <div class="stat-main panel">
           <div class="stat-main__inner panel__inner">
@@ -253,10 +295,28 @@ import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import CfButton from '../components/CfButton.vue'
 import { fetchDashboard } from '../api/data.js'
+import { fetchReviewOverview } from '../api/review.js'
 
 const router = useRouter()
 const loading = ref(false)
 const error = ref('')
+
+const reviewOverview = reactive({
+  pending: 0,
+  todayNew: 0,
+  highPriority: 0,
+  overdue: 0,
+  byType: []
+})
+
+async function loadReviewOverview() {
+  try {
+    const data = await fetchReviewOverview()
+    Object.assign(reviewOverview, data || {})
+  } catch (err) {
+    // 审核工作台概览失败不影响数据概览
+  }
+}
 
 const stats = reactive({
   shopTotal: 0,
@@ -357,6 +417,7 @@ function formatTime(value) {
 async function load() {
   loading.value = true
   error.value = ''
+  loadReviewOverview()
   try {
     const data = await fetchDashboard()
     Object.assign(stats, {
@@ -744,6 +805,110 @@ onMounted(load)
 @media (max-width: 760px) {
   .community__stats {
     grid-template-columns: 1fr;
+  }
+}
+
+.review-hub .panel__inner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.review-hub__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.review-hub__head h2 {
+  margin: 4px 0 0;
+  font-family: var(--cf-font-serif, 'Noto Serif SC', serif);
+  font-size: 20px;
+  color: var(--cf-ink);
+}
+
+.review-hub__head p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--cf-ink-3);
+  max-width: 560px;
+}
+
+.review-hub__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.review-hub__card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(42, 36, 32, 0.08);
+  background: rgba(255, 253, 248, 0.72);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.22s ease, border-color 0.22s ease;
+}
+
+.review-hub__card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(181, 70, 44, 0.26);
+}
+
+.review-hub__card.is-warn {
+  border-color: rgba(176, 123, 34, 0.34);
+}
+
+.review-hub__card span {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cf-ink-3);
+}
+
+.review-hub__card strong {
+  font-family: var(--cf-font-serif, 'Noto Serif SC', serif);
+  font-size: 28px;
+  line-height: 1.1;
+  color: var(--cf-ink);
+}
+
+.review-hub__card small {
+  font-size: 12px;
+  color: var(--cf-ink-3);
+}
+
+.review-hub__types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.review-hub__type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(42, 36, 32, 0.05);
+  font-size: 12px;
+  color: var(--cf-ink-2);
+  white-space: nowrap;
+}
+
+.review-hub__type strong {
+  font-size: 12px;
+  color: var(--cf-ink);
+}
+
+@media (max-width: 1200px) {
+  .review-hub__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

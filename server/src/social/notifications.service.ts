@@ -41,6 +41,7 @@ const SYSTEM_TYPES = [
   'rating_appeal',
   'poll_report_result',
   'post_review',
+  'suggestion_review',
   'account_penalty',
   'announcement',
 ];
@@ -55,6 +56,7 @@ const SYSTEM_TYPE_LABELS: Record<string, string> = {
   rating_appeal: '评价申诉',
   poll_report_result: '投票举报',
   post_review: '帖子审核',
+  suggestion_review: '内容审核',
   account_penalty: '账号处罚',
   announcement: '社区公告',
 };

@@ -52,19 +52,6 @@
           </view>
 
           <view class="ce-field">
-            <text class="ce-field__label">分类</text>
-            <view class="category-chips">
-              <view
-                v-for="item in POST_CATEGORIES"
-                :key="item"
-                class="ce-chip"
-                :class="{ 'is-active': form.category === item }"
-                @click="form.category = item"
-              >{{ item }}</view>
-            </view>
-          </view>
-
-          <view class="ce-field">
             <text class="ce-field__label">标题</text>
             <input
               v-model="form.title"
@@ -217,15 +204,6 @@ import { refreshUserProfile } from '../../utils/auth.js'
 import { getShops, resolveImageUrl } from '../../utils/storage.js'
 import { getCurrentPageUrl, requireLogin } from '../../utils/auth-guard.js'
 import { uploadCoverImage } from '../../api/submit.js'
-import {
-  POST_CATEGORIES,
-  getPostCategory,
-  inferPostCategory,
-  setPostCategory
-} from './community-store.js'
-
-const CATEGORY_TO_CODE = { 美食分享: 'food', 店铺讨论: 'shop', 求助: 'help' }
-const CODE_TO_CATEGORY = { food: '美食分享', shop: '店铺讨论', help: '求助' }
 
 const postId = ref('')
 const loadingPost = ref(false)
@@ -233,7 +211,7 @@ const submitting = ref(false)
 const uploading = ref(false)
 const images = ref([])
 const errors = reactive({})
-const form = reactive({ title: '', content: '', category: POST_CATEGORIES[0], boardId: null })
+const form = reactive({ title: '', content: '', boardId: null })
 const boards = ref([])
 const currentNickname = ref(String(getSession()?.user?.nickname || '').trim())
 
@@ -289,11 +267,6 @@ onLoad(async (options) => {
       form.title = data.title || ''
       form.content = data.content || ''
       images.value = Array.isArray(data.images) ? data.images.slice(0, 9) : []
-      const stored = getPostCategory(data.id)
-      const category =
-        CODE_TO_CATEGORY[data.category] ||
-        (POST_CATEGORIES.includes(stored) ? stored : inferPostCategory(data))
-      form.category = POST_CATEGORIES.includes(category) ? category : POST_CATEGORIES[0]
       if (data.board?.id) form.boardId = data.board.id
       if (data.shopId) {
         const idx = shops.value.findIndex((item) => Number(item.id) === Number(data.shopId))
@@ -426,7 +399,6 @@ async function onSubmit() {
     const payload = {
       title: String(form.title).trim(),
       content: String(form.content).trim(),
-      category: CATEGORY_TO_CODE[form.category] || 'food',
       boardId: Number(form.boardId),
       images: images.value.slice(0, 9)
     }
@@ -461,7 +433,6 @@ async function onSubmit() {
 
     const pendingReview = post && post.status === 'pending'
     if (postId.value) {
-      setPostCategory(postId.value, form.category)
       uni.showToast({
         title: pendingReview ? '已提交，等待板块审核' : '修改成功',
         icon: 'none'
@@ -470,7 +441,6 @@ async function onSubmit() {
         uni.redirectTo({ url: `/pages/community/detail?id=${encodeURIComponent(String(postId.value))}` })
       }, 400)
     } else {
-      if (post && post.id) setPostCategory(post.id, form.category)
       if (pendingReview) {
         uni.showToast({ title: '已提交，等待板块审核', icon: 'none' })
         setTimeout(() => {

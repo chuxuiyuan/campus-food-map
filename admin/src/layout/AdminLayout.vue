@@ -119,6 +119,7 @@ const navRef = ref(null)
 const navItems = [
   { key: 'dashboard', to: '/dashboard', label: '数据概览', icon: 'dashboard' },
   { key: 'review', to: '/review', label: '店铺审核', icon: 'shield' },
+  { key: 'reviewCenter', to: '/review-center', label: '统一审核中心', icon: 'file' },
   { key: 'shops', to: '/shops', label: '店铺管理', icon: 'shop' },
   { key: 'rankings', to: '/rankings', label: '榜单管理', icon: 'award' },
   { key: 'ratings', to: '/ratings', label: '评分审核', icon: 'star' },

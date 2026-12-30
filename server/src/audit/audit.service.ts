@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 
 export interface RatingAuditInput {
   shopId: number;
@@ -24,6 +24,9 @@ export interface OperationLogInput {
   entityType?: string;
   entityId?: number | string | null;
   detail?: Record<string, any>;
+  /** 变更前后的关键值（仅记录业务字段，不含密码 / 手机号 / 邮箱 / 私信正文） */
+  oldValue?: Record<string, any> | null;
+  newValue?: Record<string, any> | null;
 }
 
 @Injectable()
@@ -48,14 +51,24 @@ export class AuditService {
     );
   }
 
-  async logOperation(input: OperationLogInput): Promise<void> {
+  async logOperation(input: OperationLogInput, manager?: EntityManager): Promise<void> {
     const adminId = input.adminId ?? input.operatorId ?? null;
     const targetType = input.targetType || input.entityType || 'unknown';
     const targetId = input.targetId ?? input.entityId ?? null;
-    await this.dataSource.query(
-      `INSERT INTO admin_operation_logs (admin_id, action, target_type, target_id, reason)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [adminId, input.action, targetType, targetId === null ? null : String(targetId), input.reason || ''],
+    const runner = manager || this.dataSource;
+    await runner.query(
+      `INSERT INTO admin_operation_logs
+         (admin_id, action, target_type, target_id, reason, old_value, new_value)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)`,
+      [
+        adminId,
+        input.action,
+        targetType,
+        targetId === null ? null : String(targetId),
+        input.reason || '',
+        input.oldValue ? JSON.stringify(input.oldValue) : null,
+        input.newValue ? JSON.stringify(input.newValue) : null,
+      ],
     );
   }
 
@@ -141,7 +154,8 @@ export class AuditService {
              COALESCE(NULLIF(btrim(p.nickname), ''), '管理员') AS operator_name,
              'shop_rating' AS entity_type, a.rating_id::text AS entity_id, a.shop_id AS shop_id,
              COALESCE(s.name, '') AS shop_name, a.action,
-             a.old_score AS old_score, a.new_score AS new_score, a.reason, a.created_at
+             a.old_score AS old_score, a.new_score AS new_score, a.reason,
+             NULL::jsonb AS old_value, NULL::jsonb AS new_value, a.created_at
       FROM shop_rating_audit a
       LEFT JOIN profiles p ON p.id = a.operator_id
       LEFT JOIN shops s ON s.id = a.shop_id
@@ -149,7 +163,8 @@ export class AuditService {
       SELECT 'operation_log' AS source, o.id, o.admin_id AS operator_id, 'admin' AS operator_role,
              COALESCE(NULLIF(btrim(p.nickname), ''), '管理员') AS operator_name,
              o.target_type AS entity_type, o.target_id AS entity_id, NULL AS shop_id, '' AS shop_name, o.action,
-             NULL::numeric AS old_score, NULL::numeric AS new_score, o.reason, o.created_at
+             NULL::numeric AS old_score, NULL::numeric AS new_score, o.reason,
+             o.old_value, o.new_value, o.created_at
       FROM admin_operation_logs o
       LEFT JOIN profiles p ON p.id = o.admin_id
     `;
@@ -182,6 +197,8 @@ export class AuditService {
         oldScore: row.old_score === null ? null : Number(row.old_score),
         newScore: row.new_score === null ? null : Number(row.new_score),
         reason: row.reason || '',
+        oldValue: row.old_value || null,
+        newValue: row.new_value || null,
         createdAt: row.created_at,
       })),
       total,

@@ -1,6 +1,6 @@
 {
   "name": "campus-food-map-server",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "description": "校园食集（Campus Eats）v0.9.0 后端：NestJS + TypeORM + PostgreSQL + 半星评分 / 平台测评 / 自动榜单 / 社区管理",
   "private": true,
   "engines": {
