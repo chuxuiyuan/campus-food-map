@@ -12,7 +12,9 @@
         </view>
       </view>
 
-      <view class="pc-panel" style="margin-top: 20px">
+      <view class="pc-grid2 pc-grid-nav">
+        <pc-nav active="favorites" />
+        <view class="pc-panel">
         <view class="pc-panel__head">
           <view>
             <text class="pc-eyebrow">SAVED SHOPS</text>
@@ -21,9 +23,13 @@
           <text class="pc-link cf-num">共 {{ shops.length }} 家</text>
         </view>
 
+        <view class="type-row">
+          <text class="pc-chip is-active">店铺收藏</text>
+        </view>
+
         <view v-if="!loggedIn" class="pc-empty">登录后可查看云端收藏</view>
         <view v-else-if="loading" class="pc-empty">正在加载收藏…</view>
-        <view v-else-if="!shops.length" class="pc-empty">还没有收藏店铺</view>
+        <view v-else-if="!shops.length" class="pc-empty">暂无收藏</view>
         <view v-else class="fav-grid">
           <view v-for="shop in shops" :key="shop.id" class="fav-card">
             <view class="fav-card__head" @click="openShop(shop.id)">
@@ -38,6 +44,7 @@
             </view>
           </view>
         </view>
+        </view>
       </view>
     </view>
   </view>
@@ -46,6 +53,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import PcNav from '../../components/pc-nav/pc-nav.vue'
 import { fetchFavorites, removeFavoriteApi } from '../../api/favorites.js'
 import { isLoggedIn } from '../../utils/auth.js'
 import { goMobile, preferredLayout } from '../../utils/layout-mode.js'
@@ -114,6 +122,12 @@ onMounted(load)
 
 <style lang="scss">
 @import '../../styles/pc.scss';
+
+.type-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
 
 .fav-grid {
   display: grid;

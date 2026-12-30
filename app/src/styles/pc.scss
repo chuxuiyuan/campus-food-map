@@ -195,3 +195,8 @@
     color: var(--cf-terracotta);
   }
 }
+
+/* 左侧导航 + 主内容的两栏（无右侧辅助栏） */
+.pc-grid-nav {
+  grid-template-columns: 200px minmax(0, 1fr);
+}

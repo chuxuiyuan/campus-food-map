@@ -12,7 +12,9 @@
         </view>
       </view>
 
-      <view class="pc-panel" style="margin-top: 20px">
+      <view class="pc-grid2 pc-grid-nav">
+        <pc-nav active="messages" />
+        <view class="pc-panel">
         <view class="msg-tabs">
           <text
             v-for="tab in tabs"
@@ -28,7 +30,7 @@
 
         <view v-else-if="activeTab === 'notifications'" class="msg-list">
           <view v-if="loadingNotif" class="pc-empty">正在加载通知…</view>
-          <view v-else-if="!notifications.length" class="pc-empty">暂无站内短信</view>
+          <view v-else-if="!notifications.length" class="pc-empty">暂无消息</view>
           <view
             v-for="item in notifications"
             :key="item.id"
@@ -47,7 +49,7 @@
         <view v-else class="chat">
           <view class="chat__list">
             <view v-if="loadingChats" class="pc-empty">正在加载会话…</view>
-            <view v-else-if="!conversations.length" class="pc-empty">暂无私信会话</view>
+            <view v-else-if="!conversations.length" class="pc-empty">暂无私信</view>
             <view
               v-for="item in conversations"
               :key="item.id"
@@ -80,6 +82,7 @@
             </template>
           </view>
         </view>
+        </view>
       </view>
     </view>
   </view>
@@ -88,6 +91,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import PcNav from '../../components/pc-nav/pc-nav.vue'
 import {
   fetchConversations,
   fetchMessages,

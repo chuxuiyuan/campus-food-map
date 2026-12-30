@@ -12,7 +12,9 @@
         </view>
       </view>
 
-      <view class="pc-panel" style="margin-top: 20px">
+      <view class="pc-grid2 pc-grid-nav">
+        <pc-nav active="my-ratings" />
+        <view class="pc-panel">
         <view class="pc-panel__head">
           <view>
             <text class="pc-eyebrow">RATING HISTORY</text>
@@ -44,6 +46,7 @@
             <text class="mr-card__time">{{ formatTime(item.createdAt) }}</text>
           </view>
         </view>
+        </view>
       </view>
     </view>
   </view>
@@ -53,6 +56,7 @@
 import { onMounted, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
+import PcNav from '../../components/pc-nav/pc-nav.vue'
 import { fetchMyRatings } from '../../api/social.js'
 import { isLoggedIn } from '../../utils/auth.js'
 import { goMobile, preferredLayout } from '../../utils/layout-mode.js'

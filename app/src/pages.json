@@ -250,6 +250,18 @@
       "style": {
         "navigationBarTitleText": "电脑版我的评价"
       }
+    },
+    {
+      "path": "pages/pc/board",
+      "style": {
+        "navigationBarTitleText": "电脑版板块"
+      }
+    },
+    {
+      "path": "pages/pc/post",
+      "style": {
+        "navigationBarTitleText": "电脑版帖子详情"
+      }
     }
   ],
   "globalStyle": {

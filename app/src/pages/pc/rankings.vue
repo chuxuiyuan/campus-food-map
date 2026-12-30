@@ -13,57 +13,40 @@
         </view>
       </view>
 
-      <view class="pc-grid3">
-        <view class="pc-col">
-          <view class="pc-panel" style="padding: 16px 12px">
-            <text class="pc-side__title" style="padding: 0 8px 8px">榜单类型</text>
-            <view
+      <view class="pc-grid2 pc-grid-nav">
+        <pc-nav active="rankings" />
+
+        <view class="pc-panel">
+          <view class="pc-panel__head">
+            <view>
+              <text class="pc-eyebrow">CURATED LIST</text>
+              <text class="pc-panel__title">校园榜单</text>
+            </view>
+            <text class="pc-link cf-num">共 {{ filtered.length }} 个</text>
+          </view>
+
+          <view class="type-row">
+            <text
               v-for="item in typeTabs"
               :key="item.value"
-              class="pc-navitem"
+              class="pc-chip"
               :class="{ 'is-active': activeType === item.value }"
               @click="activeType = item.value"
-            >
-              <text>{{ item.label }}</text>
-            </view>
+            >{{ item.label }}</text>
           </view>
-        </view>
 
-        <view class="pc-col">
-          <view class="pc-panel">
-            <view class="pc-panel__head">
-              <view>
-                <text class="pc-eyebrow">CURATED LIST</text>
-                <text class="pc-panel__title">校园榜单</text>
+          <view v-if="loading" class="pc-empty">正在加载榜单…</view>
+          <view v-else-if="!filtered.length" class="pc-empty">暂无已发布榜单</view>
+          <view v-else class="rank-list">
+            <view v-for="item in filtered" :key="item.id" class="rank-card" @click="openRanking(item.id)">
+              <view class="rank-card__head">
+                <text class="rank-card__type">{{ typeLabel(item.type) }}</text>
+                <text class="rank-card__count cf-num">{{ item.itemCount }} 家</text>
               </view>
-              <text class="pc-link">共 {{ filtered.length }} 个</text>
+              <text class="rank-card__title">{{ item.title }}</text>
+              <text v-if="item.description" class="rank-card__desc">{{ item.description }}</text>
+              <text class="rank-card__time">更新于 {{ formatTime(item.updatedAt) || '—' }}</text>
             </view>
-
-            <view v-if="loading" class="pc-empty">正在加载榜单…</view>
-            <view v-else-if="!filtered.length" class="pc-empty">暂无已发布榜单</view>
-            <view v-else class="rank-list">
-              <view v-for="item in filtered" :key="item.id" class="rank-card" @click="openRanking(item.id)">
-                <view class="rank-card__head">
-                  <text class="rank-card__type">{{ typeLabel(item.type) }}</text>
-                  <text class="rank-card__count cf-num">{{ item.itemCount }} 家</text>
-                </view>
-                <text class="rank-card__title">{{ item.title }}</text>
-                <text v-if="item.description" class="rank-card__desc">{{ item.description }}</text>
-                <text class="rank-card__time">更新于 {{ formatTime(item.updatedAt) || '—' }}</text>
-              </view>
-            </view>
-          </view>
-        </view>
-
-        <view class="pc-col">
-          <view class="pc-panel">
-            <text class="pc-side__title">榜单说明</text>
-            <text class="pc-side__text">榜单由后端按规则实时计算，只展示已上架店铺；无有效评分的店铺不进高分榜。</text>
-          </view>
-          <view class="pc-panel">
-            <text class="pc-side__title">手机浏览</text>
-            <text class="pc-side__text">手机端榜单为单列纵向卡片。</text>
-            <view class="pc-side__action" @click="toMobile">切换到手机版</view>
           </view>
         </view>
       </view>
@@ -74,6 +57,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import PcNav from '../../components/pc-nav/pc-nav.vue'
 import { fetchRankings } from '../../api/ranking.js'
 import { normalizeRanking } from '../../utils/rankings.js'
 import { goMobile, preferredLayout } from '../../utils/layout-mode.js'
@@ -120,7 +104,7 @@ async function load() {
     const data = await fetchRankings({ page: 1, pageSize: 50 })
     list.value = (Array.isArray(data && data.list) ? data.list : [])
       .map(normalizeRanking)
-      .filter((item) => item.id)
+      .filter((item) => item.id && (!item.status || item.status === 'published'))
   } catch (error) {
     list.value = []
   } finally {
@@ -153,6 +137,13 @@ onMounted(load)
 
 <style lang="scss">
 @import '../../styles/pc.scss';
+
+.type-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
 
 .rank-list {
   display: grid;

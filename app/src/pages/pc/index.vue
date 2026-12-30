@@ -27,22 +27,7 @@
       </view>
 
       <view class="pc-body">
-        <view class="pc-left">
-          <view
-            v-for="item in navItems"
-            :key="item.key"
-            class="pc-nav"
-            :class="{ 'is-active': item.key === 'home' }"
-            @click="onNav(item.key)"
-          >
-            <cf-icon :name="item.icon" :size="16" />
-            <text>{{ item.label }}</text>
-          </view>
-          <view class="pc-left__note">
-            <text class="pc-left__note-title">高分店铺</text>
-            <text class="pc-left__note-text">按学生评分排序，无有效评分不进榜。</text>
-          </view>
-        </view>
+        <pc-nav active="home" />
 
         <view class="pc-main">
           <view class="pc-block">
@@ -113,22 +98,13 @@
 
         <view class="pc-right">
           <view class="pc-side">
-            <text class="pc-side__title">当前选择</text>
-            <text class="pc-side__text">电脑版 · 1200–1280 内容区</text>
-            <view class="pc-side__action" @click="toMobile">切换到手机版</view>
-          </view>
-          <view class="pc-side">
             <text class="pc-side__title">快捷入口</text>
-            <text class="pc-side__link" @click="toRankings">全部榜单</text>
-            <text class="pc-side__link" @click="toCommunity">社区帖子</text>
-            <text class="pc-side__link" @click="toCreate">发帖</text>
+            <text class="pc-side__link" @click="toCreate">发布帖子</text>
+            <text class="pc-side__link" @click="toRankings">查看榜单</text>
             <text class="pc-side__link" @click="toFavorites">我的收藏</text>
-            <text class="pc-side__link" @click="toMessages">消息</text>
+            <text class="pc-side__link" @click="toMessages">站内消息</text>
             <text class="pc-side__link" @click="toMyRatings">我的评价</text>
-          </view>
-          <view class="pc-side">
-            <text class="pc-side__title">关于评分</text>
-            <text class="pc-side__text">评分 1–5 整数，同一店铺每人一条有效评分；删除后恢复为暂无评分。</text>
+            <text class="pc-side__link" @click="toCommunity">进入社区</text>
           </view>
         </view>
       </view>
@@ -140,6 +116,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import CfIcon from '../../components/cf-icon/cf-icon.vue'
+import PcNav from '../../components/pc-nav/pc-nav.vue'
 import { fetchAllShops } from '../../api/shop.js'
 import { fetchPosts } from '../../api/community-posts.js'
 import { getShops } from '../../utils/storage.js'
@@ -153,15 +130,6 @@ const posts = ref([])
 const loading = ref(false)
 const loggedIn = ref(isLoggedIn())
 const nickname = ref((currentUser() && currentUser().nickname) || '')
-
-const navItems = [
-  { key: 'home', label: '首页', icon: 'home' },
-  { key: 'community', label: '社区', icon: 'chat' },
-  { key: 'rankings', label: '榜单', icon: 'spark' },
-  { key: 'favorites', label: '收藏', icon: 'heart' },
-  { key: 'messages', label: '消息', icon: 'bell' },
-  { key: 'my-ratings', label: '我的评价', icon: 'star' }
-]
 
 function normalizeScore(value) {
   const num = Number(value)
@@ -267,14 +235,6 @@ function toMyRatings() {
 
 function login() {
   uni.navigateTo({ url: '/pages/login/index?from=pc' })
-}
-
-function onNav(key) {
-  if (key === 'community') return toCommunity()
-  if (key === 'rankings') return toRankings()
-  if (key === 'favorites') return toFavorites()
-  if (key === 'messages') return toMessages()
-  if (key === 'my-ratings') return toMyRatings()
 }
 
 function toMobile() {
