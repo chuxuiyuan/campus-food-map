@@ -220,6 +220,36 @@
       "style": {
         "navigationBarTitleText": "电脑版发帖"
       }
+    },
+    {
+      "path": "pages/pc/rankings",
+      "style": {
+        "navigationBarTitleText": "电脑版榜单"
+      }
+    },
+    {
+      "path": "pages/pc/ranking-detail",
+      "style": {
+        "navigationBarTitleText": "电脑版榜单详情"
+      }
+    },
+    {
+      "path": "pages/pc/favorites",
+      "style": {
+        "navigationBarTitleText": "电脑版收藏"
+      }
+    },
+    {
+      "path": "pages/pc/messages",
+      "style": {
+        "navigationBarTitleText": "电脑版消息"
+      }
+    },
+    {
+      "path": "pages/pc/my-ratings",
+      "style": {
+        "navigationBarTitleText": "电脑版我的评价"
+      }
     }
   ],
   "globalStyle": {

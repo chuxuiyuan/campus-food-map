@@ -122,6 +122,8 @@
             <text class="pc-side__link" @click="toRankings">全部榜单</text>
             <text class="pc-side__link" @click="toCommunity">社区帖子</text>
             <text class="pc-side__link" @click="toCreate">发帖</text>
+            <text class="pc-side__link" @click="toFavorites">我的收藏</text>
+            <text class="pc-side__link" @click="toMessages">消息</text>
             <text class="pc-side__link" @click="toMyRatings">我的评价</text>
           </view>
           <view class="pc-side">
@@ -156,6 +158,8 @@ const navItems = [
   { key: 'home', label: '首页', icon: 'home' },
   { key: 'community', label: '社区', icon: 'chat' },
   { key: 'rankings', label: '榜单', icon: 'spark' },
+  { key: 'favorites', label: '收藏', icon: 'heart' },
+  { key: 'messages', label: '消息', icon: 'bell' },
   { key: 'my-ratings', label: '我的评价', icon: 'star' }
 ]
 
@@ -242,7 +246,15 @@ function toCommunity() {
 }
 
 function toRankings() {
-  uni.navigateTo({ url: '/pages/rankings/index' })
+  uni.navigateTo({ url: '/pages/pc/rankings' })
+}
+
+function toFavorites() {
+  uni.navigateTo({ url: '/pages/pc/favorites' })
+}
+
+function toMessages() {
+  uni.navigateTo({ url: '/pages/pc/messages' })
 }
 
 function toCreate() {
@@ -250,7 +262,7 @@ function toCreate() {
 }
 
 function toMyRatings() {
-  uni.navigateTo({ url: '/pages/my-ratings/index' })
+  uni.navigateTo({ url: '/pages/pc/my-ratings' })
 }
 
 function login() {
@@ -260,6 +272,8 @@ function login() {
 function onNav(key) {
   if (key === 'community') return toCommunity()
   if (key === 'rankings') return toRankings()
+  if (key === 'favorites') return toFavorites()
+  if (key === 'messages') return toMessages()
   if (key === 'my-ratings') return toMyRatings()
 }
 
