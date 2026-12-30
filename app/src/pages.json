@@ -84,6 +84,15 @@
       }
     },
     {
+      "path": "pages/community/boards",
+      "style": {
+        "navigationBarTitleText": "板块分类",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark",
+        "backgroundColor": "#F5F6F8"
+      }
+    },
+    {
       "path": "pages/community/my-posts",
       "style": {
         "navigationBarTitleText": "我的帖子",

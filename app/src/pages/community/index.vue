@@ -69,6 +69,19 @@
       </view>
     </view>
 
+    <view class="ce-container">
+      <view class="board-entry" @click="goBoardsPage">
+        <view class="board-entry__copy">
+          <text class="cf-eyebrow">BOARD CATEGORIES</text>
+          <text class="board-entry__title">板块分类</text>
+          <text class="board-entry__desc">按板块浏览帖子，共 {{ boards.length }} 个板块</text>
+        </view>
+        <view class="board-entry__arrow">
+          <cf-icon name="chevronRight" :size="14" />
+        </view>
+      </view>
+    </view>
+
     <view v-if="boards.length" class="ce-container ce-board-row">
       <scroll-view class="ce-boards" scroll-x :show-scrollbar="false">
         <view class="ce-boards__inner">
@@ -120,7 +133,7 @@
           {{ activeTab === '关注' ? '关注的人还没有发布帖子' : isFiltering ? '没有找到相关帖子' : '还没有帖子，来发布第一条吧' }}
         </text>
         <text class="ce-state__desc">
-          {{ isFiltering ? '换个关键词或分类试试' : '分享你最近发现的校园好味道' }}
+          {{ isFiltering ? '换个关键词或板块试试' : '分享你最近发现的校园好味道' }}
         </text>
         <view class="ce-state__action">
           <view v-if="isFiltering" class="ce-btn ce-btn--ghost ce-btn--sm" @click="resetFilter">
@@ -141,135 +154,16 @@
           <text class="community-retry__btn" @click="reload">重试</text>
         </view>
 
-        <!-- 杂志布局：置顶重点大卡 + 编辑精选 / 热门讨论 -->
-        <view v-if="isEditorialView && leadPost" class="editorial-lead">
-          <view class="editorial-lead__main">
-            <view class="ce-card lead-card" @click="goDetail(leadPost.id)">
-              <view class="lead-card__top">
-                <view class="lead-card__flags">
-                  <text v-if="leadPost.isPinned" class="ce-tag ce-tag--pinned">置顶</text>
-                  <text v-if="leadPost.isFeatured" class="ce-tag ce-tag--primary">加精</text>
-                  <text class="ce-tag">{{ categoryOf(leadPost) }}</text>
-                </view>
-                <text class="cf-eyebrow lead-card__eyebrow">
-                  {{ leadPost.isPinned ? 'PINNED STORY' : 'FEATURED STORY' }}
-                </text>
-              </view>
-
-              <text class="lead-card__title">{{ leadPost.title }}</text>
-              <text class="lead-card__excerpt">{{ leadPost.content }}</text>
-
-              <view v-if="leadPost.images && leadPost.images.length" class="lead-card__images">
-                <image
-                  v-for="(img, idx) in leadPost.images.slice(0, 3)"
-                  :key="idx"
-                  class="lead-card__image"
-                  :src="resolvePostImage(img)"
-                  mode="aspectFill"
-                />
-              </view>
-
-              <view v-if="leadPost.shop" class="lead-card__shop" @click.stop="goDetail(leadPost.id)">
-                <cf-icon name="bowl" :size="15" />
-                <text class="lead-card__shop-name">{{ leadPost.shop.name }}</text>
-                <text class="lead-card__shop-label">关联店铺</text>
-              </view>
-
-              <view class="lead-card__foot">
-                <view class="author-line" @click.stop="goUserProfile(authorIdOf(leadPost))">
-                  <image
-                    v-if="avatarUrlOf(leadPost)"
-                    class="ce-avatar ce-avatar--sm"
-                    :src="avatarUrlOf(leadPost)"
-                    mode="aspectFill"
-                  />
-                  <view v-else class="ce-avatar ce-avatar--sm">
-                    <text>{{ avatarText(authorNameOf(leadPost)) }}</text>
-                  </view>
-                  <view class="author-line__info">
-                    <text class="author-line__name">{{ authorNameOf(leadPost) }}</text>
-                    <text class="author-line__sub cf-num">{{ formatRelativeTime(leadPost.createdAt) }}</text>
-                  </view>
-                </view>
-
-                <view class="lead-card__stats">
-                  <view class="metric">
-                    <cf-icon name="search" :size="14" />
-                    <text class="cf-num">{{ viewCountOf(leadPost) }}</text>
-                  </view>
-                  <view class="metric">
-                    <cf-icon name="chat" :size="14" />
-                    <text class="cf-num">{{ leadPost.commentCount }}</text>
-                  </view>
-                  <view
-                    class="metric"
-                    :class="{ 'is-active': leadPost.likedByMe }"
-                    @click.stop="onCardLike(leadPost)"
-                  >
-                    <cf-icon name="heart" :size="14" />
-                    <text class="cf-num">{{ leadPost.likeCount }}</text>
-                  </view>
-                </view>
-              </view>
-            </view>
-          </view>
-
-          <view class="editorial-lead__rail">
-            <view v-if="editorPickPosts.length" class="ce-card rail-card">
-              <view class="rail-card__head">
-                <text class="cf-eyebrow">EDITOR'S PICK</text>
-                <text class="rail-card__title">编辑精选</text>
-              </view>
-              <view
-                v-for="(item, index) in editorPickPosts"
-                :key="item.id"
-                class="pick-item"
-                @click="goDetail(item.id)"
-              >
-                <text class="pick-item__index cf-num">0{{ index + 1 }}</text>
-                <view class="pick-item__body">
-                  <text class="pick-item__title">{{ item.title }}</text>
-                  <text class="pick-item__meta cf-num">
-                    {{ authorNameOf(item) }} · {{ formatRelativeTime(item.createdAt) }}
-                  </text>
-                </view>
-                <cf-icon name="arrowUpRight" :size="16" />
-              </view>
-            </view>
-
-            <view v-if="hotPosts.length" class="ce-card rail-card rail-card--hot">
-              <view class="rail-card__head">
-                <text class="cf-eyebrow">HOT TALK</text>
-                <text class="rail-card__title">热门讨论</text>
-              </view>
-              <view
-                v-for="(item, index) in hotPosts"
-                :key="item.id"
-                class="hot-item"
-                @click="goDetail(item.id)"
-              >
-                <view class="hot-item__rank cf-num">{{ index + 1 }}</view>
-                <view class="hot-item__body">
-                  <text class="hot-item__title">{{ item.title }}</text>
-                  <text class="hot-item__meta cf-num">
-                    {{ item.commentCount }} 条评论 · {{ item.likeCount }} 赞
-                  </text>
-                </view>
-              </view>
-            </view>
-          </view>
-        </view>
-
         <!-- 帖子信息流 -->
         <view v-if="feedPosts.length" class="feed-head">
           <view>
-            <text class="cf-eyebrow">{{ isEditorialView ? 'LATEST NOTES' : 'POSTS' }}</text>
-            <text class="feed-head__title">{{ isEditorialView ? '帖子信息流' : activeTab }}</text>
+            <text class="cf-eyebrow">POSTS</text>
+            <text class="feed-head__title">{{ activeTab }}</text>
           </view>
           <text class="feed-head__count cf-num">{{ displayPosts.length }} 篇</text>
         </view>
 
-        <view v-if="feedPosts.length" class="post-list" :class="{ 'is-editorial': isEditorialView }">
+        <view v-if="feedPosts.length" class="post-list">
           <view v-for="item in feedPosts" :key="item.id" class="ce-card post-card">
             <view class="post-card__head">
               <image
@@ -290,7 +184,7 @@
               <view class="post-card__tags">
                 <text v-if="item.isPinned" class="ce-tag ce-tag--pinned">置顶</text>
                 <text v-if="item.isFeatured" class="ce-tag ce-tag--primary">加精</text>
-                <text class="ce-tag">{{ categoryOf(item) }}</text>
+                <text class="ce-tag">{{ boardNameOf(item) }}</text>
               </view>
             </view>
 
@@ -388,18 +282,11 @@ import { fetchPostBoards, fetchPosts, likePost, unlikePost } from '../../api/com
 import { hasSession } from '../../utils/session.js'
 import { requireLogin } from '../../utils/auth-guard.js'
 import { resolveImageUrl } from '../../utils/storage.js'
-import {
-  getPostCategoryMap,
-  getPostViews,
-  inferPostCategory
-} from './community-store.js'
+import { getPostViews } from './community-store.js'
 
 const CACHE_KEY = 'campus_food_posts_cache'
 const pageSize = 10
-const CATEGORY_TABS = ['推荐', '最新', '热门', '关注', '美食分享', '店铺讨论', '求助']
-const CONTENT_TABS = ['美食分享', '店铺讨论', '求助']
-const CATEGORY_CODES = { 美食分享: 'food', 店铺讨论: 'shop', 求助: 'help' }
-const CATEGORY_LABELS = { food: '美食分享', shop: '店铺讨论', help: '求助' }
+const CATEGORY_TABS = ['推荐', '最新', '热门', '关注']
 
 const rawPosts = ref([])
 const rawTotal = ref(0)
@@ -411,7 +298,6 @@ const loading = ref(false)
 const loadingMore = ref(false)
 const failed = ref(false)
 const loggedIn = ref(false)
-const categoryMap = ref({})
 const likingId = ref('')
 const boards = ref([])
 const activeBoardId = ref(null)
@@ -426,7 +312,6 @@ const isFiltering = computed(
   () =>
     Boolean(appliedKeyword.value) ||
     Boolean(activeBoardId.value) ||
-    CONTENT_TABS.includes(activeTab.value) ||
     activeTab.value === '关注'
 )
 
@@ -434,41 +319,7 @@ const displayPosts = computed(() =>
   rawPosts.value.map((item) => ({ ...item, views: getPostViews(item.id) }))
 )
 
-const isEditorialView = computed(
-  () => activeTab.value === '推荐' && !appliedKeyword.value
-)
-
-const leadPost = computed(() => {
-  if (!isEditorialView.value) return null
-  const list = displayPosts.value
-  if (!list.length) return null
-  return list.find((item) => item.isPinned) || list.find((item) => item.isFeatured) || list[0]
-})
-
-const leadPostId = computed(() => (leadPost.value ? String(leadPost.value.id) : ''))
-
-const editorPickPosts = computed(() => {
-  if (!isEditorialView.value) return []
-  const rest = displayPosts.value.filter((item) => String(item.id) !== leadPostId.value)
-  const featured = rest.filter((item) => item.isFeatured)
-  const pool = featured.length ? featured : rest.slice().sort((a, b) => hotScore(b) - hotScore(a))
-  return pool.slice(0, 3)
-})
-
-const hotPosts = computed(() => {
-  if (!isEditorialView.value) return []
-  return displayPosts.value
-    .filter((item) => String(item.id) !== leadPostId.value)
-    .slice()
-    .sort((a, b) => hotScore(b) - hotScore(a))
-    .slice(0, 4)
-})
-
-const feedPosts = computed(() => {
-  if (!isEditorialView.value) return displayPosts.value
-  if (!leadPost.value) return displayPosts.value
-  return displayPosts.value.filter((item) => String(item.id) !== leadPostId.value)
-})
+const feedPosts = computed(() => displayPosts.value)
 
 function cacheKey() {
   return `${CACHE_KEY}_${activeTab.value}_${appliedKeyword.value.trim() || 'all'}_${activeBoardId.value || 'all'}`
@@ -487,8 +338,6 @@ function buildQueryParams(targetPage) {
   else if (activeTab.value === '关注') {
     params.feed = 'following'
     params.sort = 'latest'
-  } else if (CATEGORY_CODES[activeTab.value]) {
-    params.category = CATEGORY_CODES[activeTab.value]
   }
   return params
 }
@@ -555,7 +404,6 @@ async function load(reset = true) {
 async function ensureFilteredLoaded() {
   let guard = 0
   while (
-    CONTENT_TABS.includes(activeTab.value) &&
     displayPosts.value.length < 4 &&
     hasMore.value &&
     !loading.value &&
@@ -687,9 +535,9 @@ function avatarText(name) {
   return text ? text.slice(0, 1) : '同'
 }
 
-function categoryOf(item) {
-  if (item?.category && CATEGORY_LABELS[item.category]) return CATEGORY_LABELS[item.category]
-  return inferPostCategory(item)
+function boardNameOf(item) {
+  if (item && item.board && item.board.name) return item.board.name
+  return (item && item.boardName) || '校园闲聊'
 }
 
 function authorIdOf(item) {
@@ -740,6 +588,10 @@ function goDetail(id) {
   uni.navigateTo({ url: `/pages/community/detail?id=${encodeURIComponent(String(id))}` })
 }
 
+function goBoardsPage() {
+  uni.navigateTo({ url: '/pages/community/boards' })
+}
+
 function goBoardPage() {
   if (!activeBoardId.value) return
   uni.navigateTo({ url: `/pages/community/board?id=${encodeURIComponent(String(activeBoardId.value))}` })
@@ -786,7 +638,6 @@ onLoad((options) => {
 onShow(() => {
   loggedIn.value = hasSession()
   loadBoards()
-  categoryMap.value = getPostCategoryMap()
   readCache()
   load(true)
 })
@@ -828,6 +679,51 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss">
+.board-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(120deg, rgba(181, 70, 44, 0.1), rgba(95, 107, 58, 0.08));
+  border: 1px solid rgba(181, 70, 44, 0.18);
+
+  &__copy {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 2px;
+    @include cf-serif;
+    font-size: 16px;
+    color: var(--cf-ink);
+  }
+
+  &__desc {
+    display: block;
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--cf-ink-3);
+  }
+
+  &__arrow {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(255, 253, 248, 0.8);
+    flex-shrink: 0;
+  }
+}
+
 .ce-board-more {
   display: inline-flex;
   align-items: center;
@@ -1076,327 +972,12 @@ onUnmounted(() => {
   }
 }
 
-/* ── 杂志布局：重点大卡 + 侧栏 ─────────────────────────── */
-.editorial-lead {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 38px;
-  align-items: start;
-
-  &__rail {
-    display: flex;
-    flex-direction: column;
-    gap: 28px;
-  }
-
-  @media (min-width: 960px) {
-    grid-template-columns: minmax(0, 1.42fr) minmax(300px, 0.88fr);
-    gap: 46px;
-  }
-}
-
-.lead-card {
-  padding: 22px 20px 18px;
-  cursor: pointer;
-  transition: transform 0.32s $cf-ease-out;
-
-  @media (min-width: 768px) {
-    padding: 34px 34px 24px;
-  }
-
-  @media (hover: hover) {
-    &:hover {
-      transform: translateY(-2px);
-    }
-  }
-
-  &__top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  &__flags {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  &__eyebrow {
-    color: $cf-clay;
-    white-space: nowrap;
-  }
-
-  &__title {
-    display: block;
-    margin-top: 18px;
-    @include cf-serif;
-    font-size: 27px;
-    line-height: 1.3;
-    letter-spacing: -0.01em;
-    color: $cf-ink;
-    word-break: break-word;
-
-    @media (min-width: 768px) {
-      font-size: 38px;
-      line-height: 1.22;
-    }
-  }
-
-  &__excerpt {
-    display: block;
-    margin-top: 14px;
-    font-size: 15px;
-    line-height: 1.85;
-    color: $cf-ink-2;
-    white-space: pre-line;
-    @include ce-clamp(4);
-  }
-
-  &__images {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-    margin-top: 20px;
-  }
-
-  &__image {
-    width: 100%;
-    height: 110px;
-    border-radius: 12px;
-    background: $cf-paper-deep;
-
-    @media (min-width: 768px) {
-      height: 150px;
-    }
-  }
-
-  &__shop {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    max-width: 100%;
-    margin-top: 18px;
-    padding: 7px 13px;
-    border-radius: $cf-radius-pill;
-    background: $cf-olive-tint;
-    color: $cf-olive;
-    font-size: 12px;
-  }
-
-  &__shop-name {
-    max-width: 260px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &__shop-label {
-    font-size: 11px;
-    opacity: 0.68;
-  }
-
-  &__foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    flex-wrap: wrap;
-    margin-top: 24px;
-    padding-top: 16px;
-    border-top: 1px solid $cf-hairline;
-  }
-
-  &__stats {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-}
-
-.author-line {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-
-  &__info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  &__name {
-    font-size: 13px;
-    font-weight: 600;
-    color: $cf-ink;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &__sub {
-    font-size: 11px;
-    color: $cf-ink-3;
-  }
-}
-
-.metric {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: $cf-ink-3;
-  transition: color 0.2s ease;
-
-  &.is-active {
-    color: $cf-clay;
-  }
-}
-
-.rail-card {
-  padding: 20px 18px 14px;
-
-  @media (min-width: 768px) {
-    padding: 24px 24px 16px;
-  }
-
-  &__head {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-bottom: 14px;
-    border-bottom: 1px solid $cf-hairline;
-  }
-
-  &__title {
-    @include cf-serif;
-    font-size: 20px;
-    color: $cf-ink;
-  }
-}
-
-.pick-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 15px 0;
-  border-bottom: 1px solid $cf-hairline;
-  transition: transform 0.22s ease;
-
-  &:last-child {
-    padding-bottom: 4px;
-    border-bottom: none;
-  }
-
-  &:active {
-    transform: scale(0.992);
-  }
-
-  &__index {
-    flex-shrink: 0;
-    padding-top: 2px;
-    @include cf-serif;
-    font-size: 14px;
-    color: $cf-clay;
-  }
-
-  &__body {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  &__title {
-    font-size: 15px;
-    font-weight: 600;
-    line-height: 1.55;
-    color: $cf-ink;
-    @include ce-clamp(2);
-  }
-
-  &__meta {
-    font-size: 11px;
-    color: $cf-ink-3;
-  }
-
-  > .cf-icon {
-    margin-top: 3px;
-    color: $cf-ink-4;
-    transition: transform 0.28s $cf-ease-spring, color 0.2s ease;
-  }
-
-  @media (hover: hover) {
-    &:hover > .cf-icon {
-      color: $cf-clay;
-      transform: translate(2px, -2px);
-    }
-  }
-}
-
-.hot-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 13px 0;
-  border-bottom: 1px solid $cf-hairline;
-
-  &:last-child {
-    padding-bottom: 4px;
-    border-bottom: none;
-  }
-
-  &__rank {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 25px;
-    height: 25px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    background: $cf-clay-tint;
-    color: $cf-clay;
-    font-size: 11px;
-    font-weight: 600;
-  }
-
-  &__body {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  &__title {
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 1.55;
-    color: $cf-ink;
-    @include ce-clamp(2);
-  }
-
-  &__meta {
-    font-size: 11px;
-    color: $cf-ink-3;
-  }
-}
-
 .feed-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 26px;
-
-  .editorial-lead + & {
-    margin-top: 64px;
-  }
 
   &__title {
     display: block;
@@ -1414,10 +995,6 @@ onUnmounted(() => {
 
   @media (min-width: 768px) {
     margin-bottom: 36px;
-
-    .editorial-lead + & {
-      margin-top: 90px;
-    }
 
     &__title {
       font-size: 32px;
@@ -1437,24 +1014,6 @@ onUnmounted(() => {
 
     .post-card {
       grid-column: span 12;
-    }
-
-    &.is-editorial .post-card:nth-child(4n + 1) {
-      grid-column: span 7;
-    }
-
-    &.is-editorial .post-card:nth-child(4n + 2) {
-      grid-column: span 5;
-      margin-top: 42px;
-    }
-
-    &.is-editorial .post-card:nth-child(4n + 3) {
-      grid-column: span 5;
-    }
-
-    &.is-editorial .post-card:nth-child(4n + 4) {
-      grid-column: span 7;
-      margin-top: 42px;
     }
   }
 }

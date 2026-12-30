@@ -70,7 +70,7 @@
               <view class="post-main__author">
                 <text class="post-main__name">{{ authorNameOf(post) }}</text>
                 <text class="post-main__sub cf-num">
-                  {{ formatTime(post.createdAt) }} · 浏览 {{ postViews }} · {{ categoryLabel(post.category) }}
+                  {{ formatTime(post.createdAt) }} · 浏览 {{ postViews }}
                   <text v-if="post.board" class="post-main__board" @click.stop="goBoard(post.board.id)">
                     · {{ post.board.name }}
                   </text>
@@ -440,12 +440,6 @@ async function loadPost() {
 
 function reloadPost() {
   loadPost()
-}
-
-const CATEGORY_LABELS = { food: '美食分享', shop: '店铺讨论', help: '求助' }
-
-function categoryLabel(code) {
-  return CATEGORY_LABELS[code] || '美食分享'
 }
 
 function authorIdOf(item) {
