@@ -1,4 +1,4 @@
-# 校园食集（Campus Eats） · v0.9.0
+# 校园食集（Campus Eats） · v0.9.7
 
 收录校内食堂窗口、校内小吃与周边餐饮。系统由三端组成：
 
@@ -19,7 +19,7 @@
 - **后台用户管理**：`GET /api/admin/users` 列表（ID / 昵称 / 头像 / 注册时间 / 最近登录时间 / 账号状态 / 帖子 / 评论 / 评分 / 举报数量），支持昵称或用户 ID 搜索、注册时间与状态筛选；查看用户帖子 / 评论 / 评分 / 举报 / 违规记录 / 操作日志；可禁止 / 恢复评分、禁言 / 解除禁言、封禁 / 解除封禁（原因必填并写操作日志）；被禁言 / 封禁用户不能发帖、评论、评分、投票、发私信，被封禁用户不能登录；不显示手机号、邮箱、密码、登录凭证与私信内容；管理员不能修改用户密码或导出敏感数据；普通用户 403、未登录 401
 - **管理后台新增**：评分审核与评价管理（`/ratings`）、平台测评（`/platform-ratings`）、榜单规则与发布管理（`/rankings` 增强）、用户管理（`/users`）、操作日志（`/operation-logs`）；帖子管理新增隐藏与置顶有效期；保留店铺审核、店铺管理、分类管理、社区统计、商家认领审核、管理员信息、退出登录、举报处理
 - **数据库与 RLS**：新增迁移 `server/sql/migrations/20261229_v0_9_0_ratings_rankings.sql`（单事务、可重复执行，执行前必须先备份），新增 `shop_ratings / admin_shop_ratings / shop_rating_audit / user_admin_status / admin_operation_logs`，`posts.pin_expires_at`、`shops.view_count`、`profiles.can_rate`、`profiles.last_login_at`；触发器保护 `profiles.role`（管理员角色只能由数据库配置）；RLS 增加账号写权限 / 评分权限校验并移除管理员读私信策略；既有 `shop_reviews`（v0.6 店铺审核记录）保持不覆盖，v0.9 文字评价存于 `shop_ratings.review`；不覆盖现有店铺、榜单、账号、帖子、评论与评价数据
-- **版本号统一 `0.9.0`**（`versionName v0.9.0` / `versionCode 900`）；交付、迁移、测试与部署说明见 [`docs/deploy-status-v0.9.0.md`](docs/deploy-status-v0.9.0.md)（验收 89 项、RLS 57 项全部通过；Trae 预览站点为上一轮构建，修订版需重新构建部署）
+- **版本号统一 `0.9.7`**（`versionName v0.9.7` / `versionCode 907`，后端 `/health` 同为 `0.9.7`）；交付、迁移、测试与部署说明见 [`docs/deploy-status-v0.9.0.md`](docs/deploy-status-v0.9.0.md)（验收 89 项、RLS 57 项全部通过；Trae 预览站点为上一轮构建，修订版需重新构建部署）
 
 **v0.9 功能聚合与消息提醒（当前 v0.9.0 增量）**：
 

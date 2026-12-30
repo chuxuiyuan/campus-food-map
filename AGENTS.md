@@ -1,7 +1,7 @@
 # AGENTS.md · 校园食集（Campus Eats）
 
 > 适用范围：本仓库三端（`app/`、`admin/`、`server/`）全部代码、文档与提交。
-> 当前版本基线：**v0.9.0**（以 `README.md`、三端 `package.json`、`app/src/manifest.json`、`app/src/utils/constants.js` 为准）。
+> 当前版本基线：**v0.9.7**（以 `README.md`、三端 `package.json`、`app/src/manifest.json`、`app/src/utils/constants.js` 为准）。
 > 跨工具通用：在 Trae（开启「将 AGENTS.md 包含在上下文中」）、Cursor、Claude Code、Windsurf 等 IDE 中均可生效。
 > Trae 模块专属补充规则见 `.trae/rules/`（`backend/`、`frontend/`、`app/`），提交信息规则见 `.trae/rules/git-message.md`。
 
