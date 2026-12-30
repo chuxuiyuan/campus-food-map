@@ -12,6 +12,7 @@
 - **前端**：启动时预热 `/health`；首页首次加载显示加载态；SSE 降级轮询 15s → 60s、未读兜底校准 60s → 180s，且页面隐藏时不轮询
 - **迁移**：新增 `20261230_v0_9_4_perf_rating_stats_indexes.sql`（执行前已备份生产数据，不删除现有数据）
 - **部署区域**：Railway 服务区域调整为 `ams`（europe-west4），与 Supabase `eu-west-1` 就近；`/health` 数据库往返耗时从约 180ms 降至 22.8ms，热请求服务端 p50 降至 2.7ms
+- **区域固定**：新增 `server/railway.json`（`deploy.multiRegionConfig.ams`），后续部署自动沿用同区域；复测数据库往返 18–22ms，服务端 p95 159.9ms
 
 ## v0.9.3 社区投票举报与后台处理（2026-12-29）
 

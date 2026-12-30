@@ -228,4 +228,6 @@ VITE_API_BASE_URL=https://api.example.com/api npm run build   # 产物 admin/dis
 | 冷启动首个请求 p50 | 750–2018ms | 750ms（仍受进程启动与连接建立影响） |
 | 店铺详情（8 条 SQL） | 1.5–3.4s | 0.9–1.5s |
 
-> 注意：修改区域会触发一次重新部署（短暂 502），请在低峰期执行；区域属于服务配置，不在仓库中保存，换环境部署时需重新确认。
+- 区域已通过 `server/railway.json` 的 `deploy.multiRegionConfig` 固定为 `ams`，每次 `railway up` 都会沿用；该文件属于 Railway 旧版 config-as-code（官方提示 2027-01-01 前继续可用），后续迁移到 `.railway/railway.ts` 时需保留同样的区域配置。
+- 最终复测（2026-12-30，`ams` 部署）：`/health` 数据库往返 18–22ms；服务端冷启动窗口 p50 0.5ms、p95 159.9ms、max 266.5ms；外部访问 p50：分类 / 榜单 / 投票 / 店铺详情约 200ms，店铺列表 441ms，帖子列表 287ms（含本机到 Railway 的 TLS 握手）。
+- 注意：修改区域会触发一次重新部署（短暂 502），请在低峰期执行；换环境部署前先确认 Supabase 所在区域，再选择对应 Railway 区域。
