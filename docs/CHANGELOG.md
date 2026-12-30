@@ -1,5 +1,13 @@
 # 版本更新说明
 
+## v0.9.6 板块级发帖审核（2026-12-30）
+
+- **发帖审核**：板块 `require_approval = true` 时新帖进入 `pending` 待审核，不进入公开列表、不推送粉丝通知；作者可在「我的帖子」看到「审核中」，详情页展示审核横幅，其他用户访问返回 404
+- **审核队列**：管理后台社区管理新增待审核 / 已驳回筛选与「审核通过 / 驳回」操作；驳回必填原因（≤300 字）并作为作者可见的驳回原因
+- **作者可改可重提**：`pending / rejected` 帖子作者可编辑，修改后自动重新进入审核；驳回帖在「我的帖子」显示原因与「修改」入口
+- **通知与日志**：审核结果在同一事务写入 `post_review` 站内短信（进入「消息 → 站内短信」），并写入 `admin_operation_logs`（`post_approve / post_reject`）
+- **数据**：迁移 `20261230_v0_9_6_post_approval.sql` 新增 `review_note / reviewed_by / reviewed_at`、扩展状态约束与待审核索引；执行前已备份生产库，未修改现有帖子数据
+
 ## v0.9.5 帖子板块（2026-12-30）
 
 - **数据**：新增 `post_boards`（name / description / icon / sort_order / status / require_approval / created_by / 时间戳）与 `posts.board_id`、`posts.board_name_snapshot`；迁移内创建默认板块「校园闲聊」并把历史帖子归入（不改写内容）

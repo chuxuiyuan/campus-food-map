@@ -44,6 +44,8 @@
             <el-select v-model="postFilters.status" placeholder="全部状态" clearable style="width: 140px" @change="searchPosts">
               <el-option label="正常展示" value="published" />
               <el-option label="已下架" value="hidden" />
+              <el-option label="待审核" value="pending" />
+              <el-option label="已驳回" value="rejected" />
             </el-select>
             <el-select v-model="postFilters.boardId" placeholder="全部板块" clearable style="width: 150px" @change="searchPosts">
               <el-option v-for="item in boardOptions" :key="item.id" :label="item.name" :value="item.id" />
@@ -103,9 +105,12 @@
             </el-table-column>
             <el-table-column label="状态" width="124">
               <template #default="{ row }">
-                <span class="status-tag" :class="row.status === 'published' ? 'status-tag--published' : 'status-tag--offline'">
-                  {{ row.status === 'published' ? '正常展示' : '已隐藏 / 删除' }}
+                <span class="status-tag" :class="statusTagClass(row.status)">
+                  {{ statusTagLabel(row.status) }}
                 </span>
+                <div v-if="row.status === 'rejected' && row.reviewNote" class="pin-meta">
+                  驳回：{{ row.reviewNote }}
+                </div>
                 <div v-if="row.isPinned" class="pin-meta">
                   {{ row.pinExpiresAt ? `置顶至 ${formatTime(row.pinExpiresAt)}` : '长期置顶' }}
                 </div>
@@ -119,6 +124,24 @@
               <template #default="{ row }">
                 <div class="row-actions">
                   <button
+                    v-if="row.status === 'pending'"
+                    type="button"
+                    class="act act--ok"
+                    @click="reviewPost(row, 'approve')"
+                  >审核通过</button>
+                  <button
+                    v-if="row.status === 'pending'"
+                    type="button"
+                    class="act act--danger"
+                    @click="reviewPost(row, 'reject')"
+                  >驳回</button>
+                  <button
+                    v-if="row.status === 'rejected'"
+                    type="button"
+                    class="act act--ok"
+                    @click="reviewPost(row, 'approve')"
+                  >直接通过</button>
+                  <button
                     v-if="row.status === 'published'"
                     type="button"
                     class="act act--soft"
@@ -131,7 +154,7 @@
                     @click="removePost(row)"
                   >删除违规</button>
                   <button
-                    v-if="row.status !== 'published'"
+                    v-if="row.status === 'hidden'"
                     type="button"
                     class="act act--ok"
                     @click="restorePost(row)"
@@ -399,6 +422,7 @@ import {
   hideAdminPost,
   listAdminComments,
   listAdminPosts,
+  reviewAdminPost,
   listAdminReports,
   pinAdminPost,
   restoreAdminPost,
@@ -579,6 +603,56 @@ async function removePost(row) {
   await deleteAdminPost(row.id)
   ElMessage.success('帖子已删除 / 下架')
   await loadPosts()
+}
+
+function statusTagLabel(status) {
+  if (status === 'pending') return '待审核'
+  if (status === 'rejected') return '已驳回'
+  if (status === 'hidden') return '已隐藏 / 删除'
+  return '正常展示'
+}
+
+function statusTagClass(status) {
+  if (status === 'pending') return 'status-tag--pending'
+  if (status === 'rejected') return 'status-tag--rejected'
+  if (status === 'hidden') return 'status-tag--offline'
+  return 'status-tag--published'
+}
+
+async function reviewPost(row, action) {
+  let reason = ''
+  try {
+    const result = await ElMessageBox.prompt(
+      action === 'approve'
+        ? `确认通过帖子「${row.title}」的板块审核吗？通过后将公开展示并通知作者。`
+        : `请填写驳回「${row.title}」的原因，作者会收到站内短信并可修改后重新提交。`,
+      action === 'approve' ? '审核通过' : '驳回帖子',
+      {
+        confirmButtonText: action === 'approve' ? '确认通过' : '确认驳回',
+        cancelButtonText: '取消',
+        inputType: 'textarea',
+        inputPlaceholder: action === 'approve' ? '审核说明（选填，最多 300 字）' : '驳回原因（必填，最多 300 字）',
+        inputValidator: (value) => {
+          const text = String(value || '').trim()
+          if (action === 'reject' && !text) return '驳回帖子必须填写原因'
+          if (text.length > 300) return '审核说明最多 300 个字符'
+          return true
+        }
+      }
+    )
+    reason = String(result.value || '').trim()
+  } catch (error) {
+    return
+  }
+  try {
+    await reviewAdminPost(row.id, action, reason)
+    ElMessage.success(
+      action === 'approve' ? '帖子已通过审核并公开 · 已通过站内短信通知作者' : '帖子已驳回 · 已通过站内短信通知作者'
+    )
+    await loadPosts()
+  } catch (error) {
+    ElMessage.error(error?.message || '审核失败')
+  }
 }
 
 async function hidePost(row) {
@@ -765,6 +839,8 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.status-tag--pending { background: rgba(201, 135, 58, 0.16); color: #9a5d18; }
+.status-tag--rejected { background: var(--cf-danger-soft); color: var(--cf-danger); }
 .board-tag {
   display: inline-flex;
   align-items: center;

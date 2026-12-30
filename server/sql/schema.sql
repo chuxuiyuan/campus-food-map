@@ -232,7 +232,7 @@ CREATE TABLE IF NOT EXISTS posts (
   is_pinned   BOOLEAN      NOT NULL DEFAULT FALSE,
   is_featured BOOLEAN      NOT NULL DEFAULT FALSE,
   status      VARCHAR(20)  NOT NULL DEFAULT 'published'
-              CHECK (status IN ('published', 'hidden')),
+              CHECK (status IN ('published', 'hidden', 'pending', 'rejected')),
   created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
   updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
   CONSTRAINT chk_posts_title_not_blank CHECK (char_length(btrim(title)) > 0),
@@ -2084,3 +2084,32 @@ ALTER TABLE public.posts
   ADD COLUMN IF NOT EXISTS board_name_snapshot VARCHAR(40) NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_posts_board_created
   ON public.posts (board_id, created_at DESC);
+
+-- v0.9.6 板块级发帖审核（与迁移 20261230_v0_9_6_post_approval.sql 一致）
+ALTER TABLE public.posts ADD COLUMN IF NOT EXISTS review_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.posts ADD COLUMN IF NOT EXISTS reviewed_by UUID NULL;
+ALTER TABLE public.posts ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ NULL;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'fk_posts_reviewed_by'
+  ) THEN
+    ALTER TABLE public.posts
+      ADD CONSTRAINT fk_posts_reviewed_by FOREIGN KEY (reviewed_by)
+      REFERENCES public.profiles(id) ON DELETE SET NULL;
+  END IF;
+END
+$$;
+-- 扩展帖子状态约束：published / hidden / pending（待审核）/ rejected（已驳回）
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'posts_status_check') THEN
+    ALTER TABLE public.posts DROP CONSTRAINT posts_status_check;
+  END IF;
+  ALTER TABLE public.posts
+    ADD CONSTRAINT posts_status_check
+    CHECK (status IN ('published', 'hidden', 'pending', 'rejected'));
+END
+$$;
+CREATE INDEX IF NOT EXISTS idx_posts_status_board_created
+  ON public.posts (status, board_id, created_at DESC);

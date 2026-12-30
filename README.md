@@ -31,6 +31,13 @@
 - **接口与迁移**：新增/增强 `/api/notifications`、`/api/notifications/unread-count`、`/api/notifications/stream`、`/api/notification-settings`、`/api/conversations` 系列、`/api/ratings/mine`、`/api/admin/notifications`、`/api/admin/notifications/announcements`；迁移 `server/sql/migrations/20261229_v0_9_0_notifications_realtime.sql`（执行前备份、可重复执行，不覆盖现有数据）
 - **测试**：`server/scripts/acceptance-v0_9_0-messages.py` 37 项全部通过；`server/scripts/rls-v0_9_0-messages-test.py` 23 项全部通过；三端构建、红线扫描与 `/health` 检查通过
 
+**v0.9.6 板块级发帖审核（2026-12-30）**：
+
+- 板块可开启「发帖需要审核」：新帖进入 `pending`，不公开、不推送；作者在「我的帖子」看到审核中 / 驳回原因，可编辑后重新提交
+- 管理后台社区管理新增待审核 / 已驳回筛选与审核通过 / 驳回（必填原因）；结果写入 `post_review` 站内短信与管理员操作日志
+- 公开接口与详情仅返回 `published`，待审核 / 已驳回仅作者本人与管理员可见
+- 迁移 `server/sql/migrations/20261230_v0_9_6_post_approval.sql`（执行前备份）
+
 **v0.9.5 帖子板块（2026-12-30）**：
 
 - 新增 `post_boards` 与 `posts.board_id / board_name_snapshot`；管理后台「帖子板块」支持新增、编辑名称 / 简介 / 图标 / 排序、启停与上下移动排序；正在使用的板块只能停用，删除前展示关联帖子数并要求原因与二次确认

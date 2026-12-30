@@ -459,18 +459,29 @@ async function onSubmit() {
       }
     }
 
+    const pendingReview = post && post.status === 'pending'
     if (postId.value) {
       setPostCategory(postId.value, form.category)
-      uni.showToast({ title: '修改成功', icon: 'none' })
+      uni.showToast({
+        title: pendingReview ? '已提交，等待板块审核' : '修改成功',
+        icon: 'none'
+      })
       setTimeout(() => {
         uni.redirectTo({ url: `/pages/community/detail?id=${encodeURIComponent(String(postId.value))}` })
-      }, 300)
+      }, 400)
     } else {
       if (post && post.id) setPostCategory(post.id, form.category)
-      uni.showToast({ title: '发布成功', icon: 'none' })
-      setTimeout(() => {
-        uni.reLaunch({ url: '/pages/community/index' })
-      }, 400)
+      if (pendingReview) {
+        uni.showToast({ title: '已提交，等待板块审核', icon: 'none' })
+        setTimeout(() => {
+          uni.redirectTo({ url: '/pages/community/my-posts' })
+        }, 500)
+      } else {
+        uni.showToast({ title: '发布成功', icon: 'none' })
+        setTimeout(() => {
+          uni.reLaunch({ url: '/pages/community/index' })
+        }, 400)
+      }
     }
   } catch (error) {
     uni.showToast({ title: (error && error.message) || '提交失败，请稍后重试', icon: 'none' })

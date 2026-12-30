@@ -44,14 +44,18 @@ export class PostBoardsService {
   /** 发帖 / 编辑时校验板块：必须存在且启用 */
   async requireActiveBoard(id: number) {
     const rows = await this.dataSource.query(
-      `SELECT id, name, status FROM post_boards WHERE id = $1 LIMIT 1`,
+      `SELECT id, name, status, require_approval AS "requireApproval" FROM post_boards WHERE id = $1 LIMIT 1`,
       [id],
     );
     if (!rows.length) throw new NotFoundException('板块不存在');
     if (rows[0].status !== 'active') {
       throw new BadRequestException('该板块已停用，请选择其他板块');
     }
-    return { id: Number(rows[0].id), name: rows[0].name as string };
+    return {
+      id: Number(rows[0].id),
+      name: rows[0].name as string,
+      requireApproval: Boolean(rows[0].requireApproval),
+    };
   }
 
   /* ───────────────────────── 管理接口 ───────────────────────── */

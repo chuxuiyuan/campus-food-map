@@ -1423,3 +1423,26 @@
 
 - 权限：未登录 401，普通用户 403；改名、启停、排序、删除均写入 `admin_operation_logs`（`post_board_create / update / enable / disable / reorder / delete`）。
 - `requireApproval` 为预留配置字段，当前不改变帖子发布状态（`posts` 暂无待审核状态）。
+
+---
+
+## v0.9.6 增量 · 板块级发帖审核（2026-12-30）
+
+### 1. 发帖与可见性
+
+- 板块 `require_approval = true` 时，`POST /api/posts` 创建的帖子 `status = pending`（待审核），**不进入公开列表、不推送粉丝通知**；`require_approval = false` 时仍为 `published`。
+- 帖子状态扩展为 `published / hidden / pending（待审核）/ rejected（已驳回）`。
+- 公开列表 `GET /api/posts` 与榜单等只返回 `published`；`GET /api/posts/:id` 对 `pending / rejected` 仅**作者本人与管理员**可见，其他访问返回 404。
+- `GET /api/posts/mine` 返回本人全部状态（含审核中 / 已驳回），响应新增 `reviewNote`（驳回原因）与 `reviewedAt`。
+- `PATCH /api/posts/:id`：作者可编辑 `pending / rejected` 帖子；在需要审核的板块内编辑内容后重新进入 `pending`，驳回帖修改后同样重新提交审核。
+
+### 2. 管理端审核队列
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/posts?status=pending` | 待审核队列；`status` 支持 `published / hidden / pending / rejected`，可叠加 `boardId` 与关键词筛选 |
+| PATCH | `/api/admin/posts/:id/review` | `{ action: 'approve' \| 'reject', reason? }`；仅 `pending` 可审核；`reject` 必填原因（≤300 字） |
+
+- 审核通过 → `published` 并公开展示；驳回 → `rejected`，`review_note` 作为作者可见的驳回原因。
+- 审核结果在同一事务内写入 `post_review` 站内短信（事项类型「帖子审核」，含结果、原因与详情入口），并写入 `admin_operation_logs`（`post_approve / post_reject`）。
+- 权限：未登录 401，普通用户 403。

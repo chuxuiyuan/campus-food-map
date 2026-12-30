@@ -2,6 +2,27 @@
   <view class="page-post ce-page ce-page--detail">
     <cf-nav :back="true" active="community" />
 
+    <view v-if="post && post.status && post.status !== 'published'" class="cf-container post-review-banner">
+      <view class="post-review-banner__bezel">
+        <view class="post-review-banner__inner">
+          <view class="post-review-banner__dot" :class="`is-${post.status}`" />
+          <view class="post-review-banner__text">
+            <text class="post-review-banner__title">
+              {{ post.status === 'pending' ? '帖子审核中' : post.status === 'rejected' ? '帖子已被驳回' : '帖子已下架' }}
+            </text>
+            <text class="post-review-banner__desc">
+              {{ post.status === 'pending'
+                ? '该帖子所在板块需要审核，通过后将自动公开，仅你本人可见当前内容。'
+                : post.status === 'rejected'
+                  ? `原因：${post.reviewNote || '未填写'}。可编辑修改后重新提交审核。`
+                  : '该帖子已被管理员下架，仅你本人可见。' }}
+            </text>
+          </view>
+          <text v-if="post.status === 'rejected'" class="post-review-banner__action" @click="goEdit">修改</text>
+        </view>
+      </view>
+    </view>
+
     <view v-if="loading && !post" class="ce-container post-state-plain">
       <text>正在加载帖子…</text>
     </view>
@@ -788,6 +809,69 @@ function formatTime(value) {
 </script>
 
 <style lang="scss">
+.post-review-banner {
+  padding-top: 16px;
+
+  &__bezel {
+    border: 1px solid var(--cf-hairline);
+    border-radius: 18px;
+    padding: 5px;
+    background: var(--cf-paper-deep);
+  }
+
+  &__inner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 13px 14px;
+    border-radius: 14px;
+    background: var(--cf-surface);
+  }
+
+  &__dot {
+    width: 8px;
+    height: 8px;
+    margin-top: 6px;
+    border-radius: 50%;
+    background: var(--cf-ink-3);
+    flex-shrink: 0;
+
+    &.is-pending {
+      background: #c9873a;
+    }
+
+    &.is-rejected {
+      background: var(--cf-danger);
+    }
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  &__title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--cf-ink);
+  }
+
+  &__desc {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--cf-ink-2);
+  }
+
+  &__action {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--cf-clay);
+  }
+}
 .post-main__board {
   color: var(--cf-clay);
 }

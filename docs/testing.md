@@ -396,3 +396,11 @@
 - 社区首页选中任一板块后出现「板块主页 ›」入口。
 - 构建：`app npm run build:h5` 通过；H5 已部署。
 - 截图：`/workspace/campus-food-map-screenshots/v4/board-page.png`、`board-page-hot.png`。
+
+## 十二、v0.9.6 板块级发帖审核验证（2026-12-30）
+
+- 开启「食堂测评」审核后发帖：`status=pending`，公开列表不包含，游客访问详情 404，作者本人 200 且 `status=pending`。
+- 权限：普通用户调用审核接口 403；提升为管理员后 `approve` 成功 → `published`，公开列表可见，作者收到 `post_review` 站内短信（审核通过 / 原因）。
+- 驳回：空原因返回 400「驳回帖子必须填写原因」；填写原因后 `status=rejected` 且 `reviewNote` 返回给作者；作者编辑内容后自动回到 `pending`。
+- 审计：`admin_operation_logs` 记录 `post_approve / post_reject` 与原因。
+- 迁移：迁移前备份至 `server/backups/prod-supabase-before-v0_9_6-20261230-171250.json`（未提交）；测试结束后已删除测试帖与测试账号，并关闭验证用审核开关。

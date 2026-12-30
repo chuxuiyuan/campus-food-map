@@ -6,7 +6,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-export type PostStatus = 'published' | 'hidden';
+export type PostStatus = 'published' | 'hidden' | 'pending' | 'rejected';
 export type PostCategory = 'food' | 'shop' | 'help';
 
 @Entity('posts')
@@ -56,6 +56,16 @@ export class Post {
 
   @Column({ type: 'varchar', length: 20, default: 'published' })
   status: PostStatus;
+
+  /** 审核说明：驳回时必填，作为作者可见的驳回原因 */
+  @Column({ name: 'review_note', type: 'text', default: '' })
+  reviewNote: string;
+
+  @Column({ name: 'reviewed_by', type: 'uuid', nullable: true })
+  reviewedBy: string | null;
+
+  @Column({ name: 'reviewed_at', type: 'timestamptz', nullable: true })
+  reviewedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

@@ -24,6 +24,7 @@ import {
   UpdateReportStatusDto,
 } from './dto/query-community.dto';
 import { PostsService } from './posts.service';
+import { ReviewPostDto } from './dto/review-post.dto';
 
 @ApiTags('社区内容管理（管理员）')
 @ApiBearerAuth()
@@ -39,6 +40,19 @@ export class AdminModerationController {
   })
   listPosts(@Query() query: AdminQueryPostsDto) {
     return this.postsService.adminListPosts(query);
+  }
+
+  @Patch('posts/:id/review')
+  @ApiOperation({
+    summary: '板块发帖审核（需管理员）',
+    description: '仅待审核（pending）帖子可审核：approve 通过后公开，reject 驳回必填原因；结果写入站内短信与操作日志。',
+  })
+  reviewPost(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReviewPostDto,
+  ) {
+    return this.postsService.adminReviewPost(user.id, id, dto);
   }
 
   @Delete('posts/:id')

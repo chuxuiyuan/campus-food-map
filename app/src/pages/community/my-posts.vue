@@ -27,13 +27,19 @@
           <view class="my-card__head">
             <text
               class="ce-tag"
-              :class="item.status === 'published' ? 'ce-tag--primary' : 'ce-tag--danger'"
-            >{{ item.status === 'published' ? '已发布' : '已下架' }}</text>
+              :class="statusClass(item.status)"
+            >{{ statusLabel(item.status) }}</text>
             <text class="my-card__time cf-num">{{ formatTime(item.createdAt) }}</text>
           </view>
 
           <text class="my-card__title" @click="goDetail(item)">{{ item.title }}</text>
           <text class="my-card__excerpt">{{ item.content }}</text>
+          <text v-if="item.status === 'rejected' && item.reviewNote" class="my-card__review">
+            驳回原因：{{ item.reviewNote }}
+          </text>
+          <text v-else-if="item.status === 'pending'" class="my-card__review my-card__review--pending">
+            正在等待板块审核，通过后自动公开
+          </text>
 
           <view class="my-card__foot">
             <view class="my-card__stats">
@@ -42,7 +48,7 @@
               <text class="cf-num">浏览 {{ viewsOf(item) }}</text>
             </view>
             <view class="my-card__ops">
-              <text v-if="item.status === 'published'" class="my-op" @click="goDetail(item)">查看</text>
+              <text class="my-op" @click="goDetail(item)">查看</text>
               <text class="my-op" @click="goEdit(item)">编辑</text>
               <text class="my-op my-op--danger" @click="onDelete(item)">删除</text>
             </view>
@@ -153,6 +159,19 @@ function onDelete(item) {
   })
 }
 
+function statusLabel(status) {
+  if (status === 'pending') return '审核中'
+  if (status === 'rejected') return '已驳回'
+  if (status === 'hidden') return '已下架'
+  return '已发布'
+}
+
+function statusClass(status) {
+  if (status === 'pending') return 'ce-tag--pending'
+  if (status === 'rejected' || status === 'hidden') return 'ce-tag--danger'
+  return 'ce-tag--primary'
+}
+
 function formatTime(value) {
   if (!value) return ''
   const date = new Date(value)
@@ -163,6 +182,26 @@ function formatTime(value) {
 </script>
 
 <style lang="scss">
+.my-card__review {
+  display: block;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(142, 42, 32, 0.08);
+  color: var(--cf-danger);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.my-card__review--pending {
+  background: rgba(201, 135, 58, 0.14);
+  color: #9a5d18;
+}
+
+.ce-tag--pending {
+  background: rgba(201, 135, 58, 0.16);
+  color: #9a5d18;
+}
 @import './community.scss';
 
 .page-my-posts {

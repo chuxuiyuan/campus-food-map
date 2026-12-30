@@ -17,6 +17,7 @@ import {
   QueryReportsDto,
   UpdateReportStatusDto,
 } from './dto/query-community.dto';
+import { ReviewPostDto } from './dto/review-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { AccountStatusService } from '../accounts/account-status.service';
 import { AuditService } from '../audit/audit.service';
@@ -207,11 +208,18 @@ export class PostsService {
   async findOnePublic(id: number, viewer?: Viewer) {
     await this.expirePins();
     const rows = await this.dataSource.query(
-      `${this.postSelectSql()} WHERE p.id = $2 AND p.status = 'published' LIMIT 1`,
+      `${this.postSelectSql()} WHERE p.id = $2 LIMIT 1`,
       [viewer?.id || null, id],
     );
     if (!rows.length) throw new NotFoundException('帖子不存在或已删除');
-    return this.serializePost(rows[0]);
+    const row = rows[0];
+    // 公开可见仅限 published；待审核 / 已驳回仅作者本人与管理员可查看
+    if (row.status !== 'published') {
+      const isOwner = viewer?.id && String(row.userId) === String(viewer.id);
+      const isAdmin = viewer?.role === 'admin' || viewer?.role === 'super_admin';
+      if (!isOwner && !isAdmin) throw new NotFoundException('帖子不存在或已删除');
+    }
+    return this.serializePost(row);
   }
 
   async listComments(postId: number, query: QueryCommentsDto) {
@@ -270,16 +278,21 @@ export class PostsService {
         boardNameSnapshot: board.name,
         isPinned: false,
         isFeatured: false,
-        status: 'published',
+        // 板块开启「发帖需要审核」时进入待审核队列，审核通过后才公开
+        status: board.requireApproval ? 'pending' : 'published',
       }),
     );
-    await this.notifyFollowers(userId, authorName, saved.title, saved.id);
+    // 待审核帖子不对粉丝推送，避免公开未审核内容
+    if (saved.status === 'published') {
+      await this.notifyFollowers(userId, authorName, saved.title, saved.id);
+    }
     return this.findOnePublic(saved.id, { id: userId });
   }
 
   async update(userId: string, id: number, dto: UpdatePostDto) {
     const post = await this.postRepository.findOne({ where: { id } });
-    if (!post || post.status !== 'published') {
+    // 已发布、待审核、已驳回的帖子均可由作者编辑；被管理员隐藏的帖子不可自行修改
+    if (!post || !['published', 'pending', 'rejected'].includes(post.status)) {
       throw new NotFoundException('帖子不存在或已删除');
     }
     if (post.userId !== userId) {
@@ -295,10 +308,28 @@ export class PostsService {
     if (dto.shopId !== undefined) post.shopId = dto.shopId === null ? null : Number(dto.shopId);
     if (dto.images !== undefined) post.images = this.normalizeImages(dto.images);
     if (dto.category !== undefined) post.category = dto.category;
+    let reviewBoard: { requireApproval: boolean } | null = null;
     if (dto.boardId !== undefined && Number(dto.boardId) !== Number(post.boardId)) {
       const board = await this.postBoardsService.requireActiveBoard(Number(dto.boardId));
       post.boardId = board.id;
       post.boardNameSnapshot = board.name;
+      reviewBoard = board;
+    }
+    // 编辑内容后：板块需要审核则重新进入待审核；帖子此前被驳回也重新提交审核
+    if (!reviewBoard) {
+      const currentRows = await this.dataSource.query(
+        `SELECT require_approval AS "requireApproval" FROM post_boards WHERE id = $1 LIMIT 1`,
+        [post.boardId],
+      );
+      reviewBoard = { requireApproval: Boolean(currentRows[0]?.requireApproval) };
+    }
+    const contentChanged =
+      dto.title !== undefined || dto.content !== undefined || dto.images !== undefined;
+    if (reviewBoard.requireApproval && (contentChanged || post.status === 'rejected')) {
+      post.status = 'pending';
+      post.reviewNote = '';
+      post.reviewedBy = null;
+      post.reviewedAt = null;
     }
     post.authorId = userId;
     post.authorName = authorName;
@@ -537,6 +568,69 @@ export class PostsService {
       pageSize,
       totalPages: Math.ceil(total / pageSize),
     };
+  }
+
+  /** 板块级发帖审核：待审核帖子通过 / 驳回（驳回必填原因），结果写入站内短信与操作日志 */
+  async adminReviewPost(adminId: string, id: number, dto: ReviewPostDto) {
+    const rows = await this.dataSource.query(
+      `SELECT p.id, p.user_id AS "userId", p.title, p.status, p.board_id AS "boardId",
+              COALESCE(NULLIF(btrim(b.name), ''), '') AS "boardName"
+       FROM posts p LEFT JOIN post_boards b ON b.id = p.board_id
+       WHERE p.id = $1 LIMIT 1`,
+      [id],
+    );
+    if (!rows.length) throw new NotFoundException('帖子不存在或已删除');
+    const post = rows[0];
+    if (post.status !== 'pending') {
+      throw new BadRequestException('该帖子不在待审核状态');
+    }
+    const note = String(dto.reason || '').trim().slice(0, 300);
+    if (dto.action === 'reject' && !note) {
+      throw new BadRequestException('驳回帖子必须填写原因');
+    }
+    const nextStatus = dto.action === 'approve' ? 'published' : 'rejected';
+    const result = dto.action === 'approve' ? '审核通过' : '审核驳回';
+    await this.dataSource.transaction(async (manager) => {
+      await manager.query(
+        `UPDATE posts
+         SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = NOW(), updated_at = NOW()
+         WHERE id = $1`,
+        [id, nextStatus, note, adminId],
+      );
+      await this.notificationsService.create(
+        {
+          userId: post.userId,
+          type: 'post_review',
+          title: `帖子审核结果：${result}`,
+          content:
+            `你发布的帖子「${post.title}」${dto.action === 'approve' ? '已通过审核并公开展示' : '未通过审核'}。` +
+            (note ? `原因：${note}。` : '') +
+            (dto.action === 'reject' ? '可在「我的帖子」中修改后重新提交。' : ''),
+          relatedType: 'post',
+          relatedId: id,
+          extra: {
+            itemType: 'post_review',
+            itemTypeLabel: '帖子审核',
+            status: nextStatus === 'published' ? 'approved' : 'rejected',
+            result,
+            reason: note,
+            relatedLabel: `帖子「${post.title}」${post.boardName ? ` · ${post.boardName}` : ''}`,
+            detailPath: `/pages/community/detail?id=${id}`,
+            detailLabel: '查看帖子',
+          },
+          eventKey: `post_review:${id}:${nextStatus}`,
+        },
+        manager,
+      );
+    });
+    await this.auditService.logOperation({
+      adminId,
+      action: dto.action === 'approve' ? 'post_approve' : 'post_reject',
+      targetType: 'post',
+      targetId: id,
+      reason: note || '审核通过',
+    });
+    return this.findOnePublic(id, { id: adminId, role: 'super_admin' });
   }
 
   async adminRemovePost(
@@ -998,6 +1092,7 @@ export class PostsService {
       SELECT p.id, p.user_id AS "userId", p.author_id AS "authorId", p.author_name AS "authorName",
              p.title, p.content, p.shop_id AS "shopId",
              p.board_id AS "boardId", p.board_name_snapshot AS "boardNameSnapshot",
+             p.review_note AS "reviewNote", p.reviewed_at AS "reviewedAt",
              b.name AS "boardCurrentName", b.icon AS "boardIcon", b.status AS "boardStatus",
              p.images, p.category, p.is_pinned AS "isPinned", p.is_featured AS "isFeatured",
              p.pin_expires_at AS "pinExpiresAt",
@@ -1042,6 +1137,8 @@ export class PostsService {
       pinExpiresAt,
       isFeatured: Boolean(row.isFeatured),
       status: row.status,
+      reviewNote: row.status === 'pending' || row.status === 'rejected' ? row.reviewNote || '' : '',
+      reviewedAt: row.status === 'pending' ? null : row.reviewedAt || null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       author: {

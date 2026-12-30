@@ -1030,3 +1030,12 @@ RLS 本地验证脚本：`server/scripts/rls-v0_9_0-messages-test.py`（23 项�
 ### 4. RLS
 
 `post_boards` 启用 RLS：`anon / authenticated` 仅能 `SELECT status='active'` 的板块（公开只看启用板块）；管理员通过 `public.is_admin()` 可查看全部；写入仅由后端服务（表 owner）完成。
+
+## v0.9.6 增量 · 板块级发帖审核
+
+迁移文件：`server/sql/migrations/20261230_v0_9_6_post_approval.sql`（执行前备份；可重复执行；不修改现有帖子状态与内容）。
+
+- `posts` 新增 `review_note TEXT NOT NULL DEFAULT ''`（驳回原因 / 审核说明）、`reviewed_by UUID`（FK `profiles` ON DELETE SET NULL）、`reviewed_at TIMESTAMPTZ`；
+- `posts_status_check` 约束扩展为 `published / hidden / pending / rejected`；
+- 新增索引 `idx_posts_status_board_created (status, board_id, created_at DESC)` 支撑待审核队列与板块内审核状态查询；
+- 审核与通知在服务层同一事务内完成：更新 `posts` 状态 + 写入 `notifications (type = 'post_review')`。
