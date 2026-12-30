@@ -825,10 +825,7 @@ onUnmounted(() => {
   flex-shrink: 0;
 
   &--entry {
-    border-color: rgba(181, 70, 44, 0.28);
-    background: var(--cf-clay-tint);
-    color: var(--cf-clay);
-    font-weight: 600;
+    border-style: dashed;
   }
 
   &__count {
