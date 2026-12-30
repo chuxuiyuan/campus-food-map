@@ -17,15 +17,6 @@
         <pc-nav active="community" />
 
         <view class="pc-col">
-          <view class="board-entry" @click="toBoards">
-            <view class="board-entry__copy">
-              <text class="pc-eyebrow">BOARD CATEGORIES</text>
-              <text class="board-entry__title">板块分类</text>
-              <text class="board-entry__desc">按板块浏览帖子，共 {{ boards.length }} 个板块</text>
-            </view>
-            <text class="board-entry__arrow">进入 →</text>
-          </view>
-
           <view class="pc-panel">
             <view class="pc-panel__head">
               <view>
@@ -292,10 +283,6 @@ function openBoard(post) {
 
 function openBoardById(boardId) {
   uni.navigateTo({ url: `/pages/pc/board?id=${encodeURIComponent(String(boardId))}` })
-}
-
-function toBoards() {
-  uni.navigateTo({ url: '/pages/pc/boards' })
 }
 
 function toCreate() {
