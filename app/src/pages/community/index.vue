@@ -63,6 +63,10 @@
           </view>
         </view>
       </scroll-view>
+      <view v-if="activeBoardId" class="ce-board-more" @click="goBoardPage">
+        <text>板块主页</text>
+        <cf-icon name="chevronRight" :size="13" />
+      </view>
     </view>
 
     <view v-if="boards.length" class="ce-container ce-board-row">
@@ -736,6 +740,11 @@ function goDetail(id) {
   uni.navigateTo({ url: `/pages/community/detail?id=${encodeURIComponent(String(id))}` })
 }
 
+function goBoardPage() {
+  if (!activeBoardId.value) return
+  uni.navigateTo({ url: `/pages/community/board?id=${encodeURIComponent(String(activeBoardId.value))}` })
+}
+
 function goCreate() {
   if (!requireLogin({ redirect: '/pages/community/create' })) return
   uni.navigateTo({ url: '/pages/community/create' })
@@ -819,6 +828,17 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss">
+.ce-board-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  align-self: flex-end;
+  margin-top: 8px;
+  padding: 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cf-clay);
+}
 .ce-board-row {
   margin-top: 10px;
 }

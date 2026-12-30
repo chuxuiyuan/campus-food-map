@@ -388,3 +388,11 @@
 - 板块主页 `pages/community/board?id=1`：标题「校园闲聊」、1 篇帖子、切换板块 chip 为其余 3 个启用板块；未登录点击「发帖」走登录引导并保留 `boardId`。
 - 构建：`server npm run build`、`admin npm run build`、`app npm run build:h5` 均通过；三端已部署。
 - 截图：`/workspace/campus-food-map-screenshots/v4/board-page.png`。
+
+## 十一、v0.9.5 板块页增强验证（2026-12-30）
+
+- 板块主页 `pages/community/board?id=1`：标题「校园闲聊」、`1 篇公开帖子 · 1 位同学参与`、切换板块 3 个、板块内搜索框、最新 / 热门分段、首帖精选卡（`置顶` + `BOARD PICK`）、末尾「已看到全部内容」。
+- 板块已停用或不存在时展示「板块不存在或已停用」并可返回社区；搜索无结果时显示「清除筛选」。
+- 社区首页选中任一板块后出现「板块主页 ›」入口。
+- 构建：`app npm run build:h5` 通过；H5 已部署。
+- 截图：`/workspace/campus-food-map-screenshots/v4/board-page.png`、`board-page-hot.png`。

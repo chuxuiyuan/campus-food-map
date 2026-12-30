@@ -77,6 +77,9 @@
       "path": "pages/community/board",
       "style": {
         "navigationBarTitleText": "板块",
+        "enablePullDownRefresh": true,
+        "onReachBottomDistance": 100,
+        "backgroundTextStyle": "dark",
         "backgroundColor": "#F5F6F8"
       }
     },
